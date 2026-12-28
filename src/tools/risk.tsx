@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import type { Access, RiskChoices } from '../core/appdata'
 import { money, pct, type Day } from '../core/format'
-import { bankOf, byBank, FSCS_LIMIT, FSCS_SOURCE, measures, mixOf, needsMix, reachOf, startingChoices, stress, type Reach } from '../core/risk'
+import { bankOf, bondsIn, byBank, FSCS_LIMIT, FSCS_SOURCE, measures, mixOf, needsMix, reachOf, startingChoices, stress, type Reach } from '../core/risk'
 import type { Sheet } from '../core/sheet'
 import { actions, useStore } from '../core/store'
 import { groupBy, totalOf, type Valued } from '../core/wealth'
@@ -14,9 +14,9 @@ function Check({ name, note, now, limit, state }: { name: string; note: string; 
   return <tr><th scope="row">{name}<span class="mu sm">{note}</span></th><td data-l="Now"><strong>{now}</strong></td><td data-l="Your limit">{limit}</td><td data-l="Result"><span class={state === 'ok' ? 'tag good' : 'tag'}>{words[state]}</span></td></tr>
 }
 
-function Percent({ label, value, set, blank }: { label: string; value: number | undefined; set: (v: number | undefined) => void; blank?: boolean }) {
+function Percent({ label, value, set, blank, hint }: { label: string; value: number | undefined; set: (v: number | undefined) => void; blank?: boolean; hint?: number }) {
   return (
-    <span class="percent"><input type="number" inputMode="decimal" min="0" max="100" step="any" aria-label={label} placeholder={blank ? '?' : ''} value={value == null ? '' : String(Math.round(value * 1000) / 10)}
+    <span class="percent"><input type="number" inputMode="decimal" min="0" max="100" step="any" aria-label={label} placeholder={hint != null ? String(Math.round(hint * 1000) / 10) : blank ? '?' : ''} value={value == null ? '' : String(Math.round(value * 1000) / 10)}
       onChange={(e) => {
         const n = e.currentTarget.valueAsNumber
         if (Number.isNaN(n)) { if (blank) set(undefined); else e.currentTarget.value = String((value ?? 0) * 100); return }
@@ -30,7 +30,7 @@ export function Risk({ items, sheet, day }: { items: Valued[]; sheet: Sheet; day
   const show = s.show
   const c: Choices = s.vault.app.risk ?? startingChoices()
   const save = (change: Partial<Choices>) => { const { limits, mix, access, banks } = { ...c, ...change }; actions.setRisk({ limits, mix, access, banks }) }
-  const [f, setF] = useState({ market: 0.2, company: 0.3, dollar: 0.1 })
+  const [f, setF] = useState({ market: 0.2, bond: 0.1, company: 0.3, dollar: 0.1 })
   const m = measures(items, c, sheet, day)
   const test = stress(items, c, sheet, f)
   const total = totalOf(items)
@@ -59,7 +59,7 @@ export function Risk({ items, sheet, day }: { items: Valued[]; sheet: Sheet; day
 
       <div class="grid">
         <section class="card stack w2"><h2>What if values fall?</h2>
-          {([['market', 'Share markets'], ['company', 'Company shares'], ['dollar', 'US dollar']] as const).map(([k, l]) => (
+          {([['market', 'Share markets'], ['bond', 'Bonds'], ['company', 'Company shares'], ['dollar', 'US dollar']] as const).map(([k, l]) => (
             <label><span class="split"><span>{l}</span><strong>{f[k] ? `-${Math.round(f[k] * 100)}%` : 'No fall'}</strong></span><input type="range" min="0" max="60" step="5" value={f[k] * 100} onInput={(e) => setF({ ...f, [k]: e.currentTarget.valueAsNumber / 100 })} /></label>))}
           <p class="mu sm">A test you set, not a forecast.</p></section>
         <section class="card stack w4"><div><p class="mid">{test.loss ? `-${money(test.loss, show)}` : 'No fall'}</p><p class="mu">{pct(total ? test.loss / total : 0)} of the total, leaving {money(total - test.loss, show)}</p></div>
@@ -69,10 +69,10 @@ export function Risk({ items, sheet, day }: { items: Valued[]; sheet: Sheet; day
       </div>
 
       {mixes.length > 0 && <section class="card stack"><h2>What is inside your funds</h2>
-        <p class="mu">Take these from each provider’s latest fund list. Leave a box empty if you do not know. Do not count funds hedged to pounds as US dollars.</p>
-        <table class="holdings"><thead><tr><th scope="col">Holding</th><th scope="col">In shares</th><th scope="col">In US dollars</th></tr></thead><tbody>
+        <p class="mu">Take these from each provider’s latest fund list. Leave a box empty if you do not know. If Bonds is empty, the app counts everything not in shares as bonds. Do not count funds hedged to pounds as US dollars.</p>
+        <table class="holdings"><thead><tr><th scope="col">Holding</th><th scope="col">In shares</th><th scope="col">In bonds</th><th scope="col">In US dollars</th></tr></thead><tbody>
           {mixes.map((h) => { const mix = mixOf(h, c, sheet); const set = (x: object) => save({ mix: { ...c.mix, [h.key]: { ...mix, ...x } } }); return (
-            <tr key={h.key}><th scope="row">{h.account}<span class="mu sm">{h.holder}</span></th><td data-l="In shares"><Percent blank label={`${h.account}, share in shares`} value={mix.shares} set={(v) => set({ shares: v })} /></td><td data-l="In US dollars"><Percent blank label={`${h.account}, share in US dollars`} value={mix.dollars} set={(v) => set({ dollars: v })} /></td></tr>) })}
+            <tr key={h.key}><th scope="row">{h.account}<span class="mu sm">{h.holder}</span></th><td data-l="In shares"><Percent blank label={`${h.account}, share in shares`} value={mix.shares} set={(v) => set({ shares: v })} /></td><td data-l="In bonds"><Percent blank hint={bondsIn(mix)} label={`${h.account}, share in bonds`} value={mix.bonds} set={(v) => set({ bonds: v })} /></td><td data-l="In US dollars"><Percent blank label={`${h.account}, share in US dollars`} value={mix.dollars} set={(v) => set({ dollars: v })} /></td></tr>) })}
         </tbody></table></section>}
 
       <section class="card stack"><h2>How soon could you reach the money?</h2>

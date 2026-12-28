@@ -40,10 +40,10 @@ export function byBank(items: Valued[], choices: Pick<RiskChoices, 'banks'>) {
 
 /** What a holding is made of. Undefined parts are not known, and are never guessed. */
 export function mixOf(h: Valued, choices: Pick<RiskChoices, 'mix'>, sheet: Pick<Sheet, 'shareCost'>): Mix {
-  if (isCash(h)) return { shares: 0, dollars: 0 }
+  if (isCash(h)) return { shares: 0, bonds: 0, dollars: 0 }
   const set = choices.mix[h.key] ?? {}
   // The share pool tab prices the company shares in dollars.
-  if (isCompany(h)) return { shares: 1, dollars: set.dollars ?? (sheet.shareCost != null ? 1 : undefined) }
+  if (isCompany(h)) return { shares: 1, bonds: 0, dollars: set.dollars ?? (sheet.shareCost != null ? 1 : undefined) }
   return set
 }
 export const needsMix = (h: Valued) => !isCash(h) && !isCompany(h) && h.value > 0
@@ -62,12 +62,15 @@ export function reachOf(h: Valued, choices: Pick<RiskChoices, 'access'>, sheet: 
   return 'days'
 }
 
-export interface Falls { market: number; company: number; dollar: number }
+/** Without a bond figure, everything that is not in shares counts as bonds. */
+export const bondsIn = (m: Mix) => (m.shares == null ? undefined : m.bonds ?? 1 - m.shares)
+
+export interface Falls { market: number; bond: number; company: number; dollar: number }
 export function stress(items: Valued[], choices: RiskChoices | Omit<RiskChoices, 'at'>, sheet: Sheet, f: Falls) {
   const rows = items.filter((h) => h.value > 0).map((h) => {
     const m = mixOf(h, choices, sheet)
     const known = m.shares != null && m.dollars != null
-    const fall = isCompany(h) ? f.company : (m.shares ?? 0) * f.market
+    const fall = isCompany(h) ? f.company : (m.shares ?? 0) * f.market + (bondsIn(m) ?? 0) * f.bond
     return { h, known, loss: known ? h.value * (1 - (1 - fall) * (1 - (m.dollars ?? 0) * f.dollar)) : 0 }
   })
   const untested = rows.filter((r) => !r.known).map((r) => r.h)

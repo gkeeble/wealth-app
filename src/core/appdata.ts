@@ -5,7 +5,7 @@ export interface Layout { order: string[]; hidden: string[]; at: number }
 export type Device = 'phone' | 'computer'
 /** The person's own choices for the Risk view. Holdings are named by their key, never with amounts. */
 export type Access = 'days' | 'year' | 'later'
-export interface Mix { shares?: number; dollars?: number }
+export interface Mix { shares?: number; bonds?: number; dollars?: number }
 export interface RiskChoices {
   limits: { company: number; dollars: number; locked: number; bank: number }
   mix: Record<string, Mix>

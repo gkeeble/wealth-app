@@ -155,11 +155,15 @@ describe('risk', () => {
     const s = sheet()
     const c = startingChoices()
     const fund = items().find((h) => h.assetClass === 'Funds')!
-    expect(stress([fund], c, s, { market: 0.2, company: 0, dollar: 0 })).toMatchObject({ loss: 0, untestedValue: 150_000 })
+    expect(stress([fund], c, s, { market: 0.2, bond: 0, company: 0, dollar: 0 })).toMatchObject({ loss: 0, untestedValue: 150_000 })
     c.mix[fund.key] = { shares: 0.5, dollars: 0.4 }
-    expect(stress([fund], c, s, { market: 0.2, company: 0, dollar: 0.1 }).loss).toBeCloseTo(150_000 * (1 - 0.9 * 0.96))
+    expect(stress([fund], c, s, { market: 0.2, bond: 0, company: 0, dollar: 0.1 }).loss).toBeCloseTo(150_000 * (1 - 0.9 * 0.96))
+    const bonds = { market: 0, bond: 0.1, company: 0, dollar: 0 }
+    expect(stress([fund], c, s, bonds).loss).toBeCloseTo(150_000 * 0.5 * 0.1)
+    c.mix[fund.key].bonds = 0.2
+    expect(stress([fund], c, s, bonds).loss).toBeCloseTo(150_000 * 0.2 * 0.1)
     const shares = items().find((h) => h.type === 'Shares')!
-    expect(stress([shares], c, s, { market: 0.5, company: 0.3, dollar: 0.1 }).loss).toBeCloseTo(69_650 * (1 - 0.7 * 0.9))
+    expect(stress([shares], c, s, { market: 0.5, bond: 0.5, company: 0.3, dollar: 0.1 }).loss).toBeCloseTo(69_650 * (1 - 0.7 * 0.9))
   })
 })
 
