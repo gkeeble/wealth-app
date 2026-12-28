@@ -1,0 +1,72 @@
+import type { Day } from './format'
+import type { Holding, Sheet } from './sheet'
+
+/** The last figure that could be read for a holding, kept in case the sheet shows an error later. */
+export type LastGood = Record<string, { value: number; day: Day }>
+
+export interface Valued extends Holding {
+  value: number
+  /** Set when the sheet shows an error and an earlier figure stands in for it. */
+  standInFrom?: Day
+  /** True when there is no figure at all, so it counts as nothing. */
+  missing?: boolean
+}
+export interface Point { day: Day; value: number }
+
+export function valueHoldings(sheet: Sheet, lastGood: LastGood): Valued[] {
+  return sheet.holdings.map((h) => {
+    if (h.amount != null) return { ...h, value: h.amount }
+    let best = lastGood[h.key]
+    for (const row of sheet.history) if (row.key === h.key && (!best || row.day > best.day)) best = { value: row.value, day: row.day }
+    return best ? { ...h, value: best.value, standInFrom: best.day } : { ...h, value: 0, missing: true }
+  })
+}
+
+export function rememberGood(sheet: Sheet, lastGood: LastGood, day: Day): LastGood {
+  const next = { ...lastGood }
+  for (const h of sheet.holdings) if (h.amount != null) next[h.key] = { value: h.amount, day }
+  return next
+}
+
+export const sum = <T,>(items: T[], pick: (t: T) => number) => items.reduce((a, t) => a + pick(t), 0)
+export const totalOf = (items: Valued[]) => sum(items, (h) => h.value)
+
+export function groupBy(items: Valued[], pick: (h: Valued) => string) {
+  const totals = new Map<string, number>()
+  for (const h of items) totals.set(pick(h), (totals.get(pick(h)) ?? 0) + h.value)
+  const all = totalOf(items)
+  return [...totals]
+    .filter(([, value]) => value !== 0)
+    .map(([name, value]) => ({ name, value, share: all ? value / all : 0 }))
+    .sort((a, b) => b.value - a.value)
+}
+
+/** Total for each snapshot, then today's figure. Can be limited to one owner. */
+export function trend(sheet: Sheet, total: number, day: Day, holder?: string): Point[] {
+  const totals = new Map<Day, number>()
+  const wanted = holder?.toLowerCase()
+  for (const r of sheet.history) {
+    if (wanted && r.key.replace(/\++$/, '').split('|')[3] !== wanted) continue
+    totals.set(r.day, (totals.get(r.day) ?? 0) + r.value)
+  }
+  totals.set(day, total)
+  return [...totals].map(([d, value]) => ({ day: d, value })).sort((a, b) => a.day - b.day)
+}
+
+export const maturing = (items: Valued[]) =>
+  items.filter((h) => h.matures != null && h.value > 0).sort((a, b) => a.matures! - b.matures!)
+
+export const outOfDate = (items: Valued[], day: Day, limit: number) =>
+  items
+    .filter((h) => h.value !== 0 && (h.updated == null || day - h.updated > limit))
+    .sort((a, b) => (a.updated ?? -1) - (b.updated ?? -1) || b.value - a.value)
+
+/** A year of interest on savings that have a stated rate. Assumed investment returns are left out. */
+export const yearlyInterest = (items: Valued[]) => sum(items, (h) => (h.rate ? h.value * h.rate : 0))
+
+export const withCost = (items: Valued[]) =>
+  items.filter((h) => h.paidIn != null && h.paidIn > 0).map((h) => ({ ...h, gain: h.value - h.paidIn!, gainShare: (h.value - h.paidIn!) / h.paidIn! }))
+
+export function holders(items: Holding[]) {
+  return [...new Set(items.map((h) => h.holder).filter(Boolean))].sort()
+}

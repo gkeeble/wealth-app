@@ -1,0 +1,26 @@
+# Wealth
+
+A private, installable view of a wealth spreadsheet kept in Google Sheets. This repository holds the program only. It must never contain financial data, names or file ids.
+
+## How it works
+
+- `src/core/google.ts` is the only code that talks to Google. `assertAllowed` blocks any request that could change the sheet.
+- `src/core/sheet.ts` reads the tabs by their headings. `src/core/wealth.ts` holds every calculation, so tools cannot disagree.
+- `src/core/vault.ts` encrypts the copy kept on the device (PBKDF2, AES-GCM). The passphrase is never stored.
+- `src/core/appdata.ts` describes the app's own Drive file. When its shape changes, raise `SCHEMA` and add a step to `steps`.
+- `src/tools/registry.ts` lists the tools. A new tool is one file plus one line there.
+- Raise `version` in `package.json` for each release. The first refresh on a new version makes a backup.
+
+## Google project
+
+`public/config.json` needs three values from one Google Cloud project. All three are visible to anyone who opens the app, which is how Google intends browser apps to work.
+
+- `clientId`: an OAuth client of type Web application, with this site as an authorised JavaScript origin.
+- `apiKey`: an API key limited to this site and `https://docs.google.com/*`, and to the Google Picker API.
+- `projectNumber`: the number of the same project.
+
+Turn on the Google Sheets, Google Drive and Google Picker APIs. The app asks for the `drive.file` permission only.
+
+## Commands
+
+`npm run dev`, `npm test`, `npm run build`

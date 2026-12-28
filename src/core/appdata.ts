@@ -1,0 +1,42 @@
+/** What the app keeps in its own Drive file. Account data stays in the sheet. */
+export const SCHEMA = 1
+
+export interface Layout { order: string[]; hidden: string[]; at: number }
+export type Device = 'phone' | 'computer'
+export interface AppData {
+  schema: number
+  sheet?: { id: string; name: string; at: number }
+  layouts: Partial<Record<Device, Layout>>
+  backup?: { at: number; version: string }
+}
+
+export const emptyAppData = (): AppData => ({ schema: SCHEMA, layouts: {} })
+
+/** One step per schema change: steps[1] turns schema 1 into schema 2, and so on. */
+const steps: Record<number, (d: any) => any> = {}
+
+export class NewerData extends Error {}
+
+export function migrate(data: any): AppData {
+  if (!data || typeof data.schema !== 'number') return emptyAppData()
+  if (data.schema > SCHEMA) throw new NewerData('Your settings were saved by a newer version of the app. Update the app on this device first.')
+  let d = structuredClone(data)
+  while (d.schema < SCHEMA) d = { ...steps[d.schema](d), schema: d.schema + 1 }
+  return d
+}
+
+const newer = <T extends { at: number }>(a?: T, b?: T) => (!a ? b : !b ? a : b.at > a.at ? b : a)
+
+/** Two devices may both have changes. The newest version of each part wins. */
+export function merge(a: AppData, b: AppData): AppData {
+  const out: AppData = { schema: SCHEMA, layouts: {} }
+  const sheet = newer(a.sheet, b.sheet)
+  const backup = newer(a.backup, b.backup)
+  if (sheet) out.sheet = sheet
+  if (backup) out.backup = backup
+  for (const d of ['phone', 'computer'] as Device[]) {
+    const layout = newer(a.layouts[d], b.layouts[d])
+    if (layout) out.layouts[d] = layout
+  }
+  return out
+}

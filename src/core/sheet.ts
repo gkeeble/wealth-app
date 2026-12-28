@@ -1,0 +1,133 @@
+import { fromSheetDay, type Day } from './format'
+
+/** Raw cells exactly as Google returns them (unformatted values, dates as serial numbers). */
+export type Cell = string | number | boolean | null | undefined
+export type RawSheet = Record<string, Cell[][]>
+
+export const RANGES: Record<string, string> = {
+  'Our Portfolio': "'Our Portfolio'!A1:O300",
+  History: 'History!A1:I5000',
+  Dashboard: 'Dashboard!A1:L80',
+  Assumptions: 'Assumptions!A1:E80',
+}
+const REQUIRED = ['Our Portfolio', 'History']
+
+export interface Holding {
+  key: string
+  institute: string
+  account: string
+  type: string
+  holder: string
+  assetClass: string
+  /** null when the sheet shows an error or no number. */
+  amount: number | null
+  matures: Day | null
+  rate: number | null
+  updated: Day | null
+  paidIn: number | null
+}
+export interface HistoryRow { key: string; day: Day; value: number; flow: number }
+export interface KeyDate { event: string; day: Day }
+export interface Sheet {
+  holdings: Holding[]
+  history: HistoryRow[]
+  keyDates: KeyDate[]
+  /** The total on the sheet's own Dashboard, or null when it shows an error. */
+  sheetTotal: number | null
+  staleAfterDays: number
+  maturingWithinDays: number
+}
+
+export class SheetProblem extends Error {}
+
+const text = (c: Cell) => (c == null ? '' : String(c).trim())
+const num = (c: Cell) => (typeof c === 'number' && Number.isFinite(c) ? c : null)
+const day = (c: Cell) => (typeof c === 'number' && c > 0 ? fromSheetDay(c) : null)
+const keyOf = (institute: string, account: string, type: string, holder: string) =>
+  [institute, account, type, holder].map((s) => s.toLowerCase()).join('|')
+
+/** Finds columns by their heading, so moving a column in the sheet does not mix up figures. */
+function table(rows: Cell[][], tab: string, needed: string[]) {
+  const at = rows.findIndex((r) => needed.every((n) => r.some((c) => text(c) === n)))
+  if (at < 0) throw new SheetProblem(`The ${tab} tab has changed. The app needs these column headings: ${needed.join(', ')}.`)
+  const head = rows[at].map(text)
+  const col = (r: Cell[], name: string) => {
+    const i = head.indexOf(name)
+    return i < 0 ? undefined : r[i]
+  }
+  return { body: rows.slice(at + 1), col }
+}
+
+function findLabel(rows: Cell[][], label: string) {
+  for (let r = 0; r < rows.length; r++) {
+    const c = rows[r].findIndex((x) => text(x) === label)
+    if (c >= 0) return { r, c }
+  }
+  return null
+}
+
+export function parseSheet(raw: RawSheet): Sheet {
+  for (const tab of REQUIRED) if (!raw[tab]) throw new SheetProblem(`This sheet has no ${tab} tab. Check that you chose the right file.`)
+
+  const p = table(raw['Our Portfolio'], 'Our Portfolio', ['Institute', 'Account', 'Type', 'Holder', 'Amount'])
+  const holdings: Holding[] = []
+  const seen = new Set<string>()
+  for (const r of p.body) {
+    const [institute, account, type, holder] = ['Institute', 'Account', 'Type', 'Holder'].map((h) => text(p.col(r, h)))
+    if (!institute && !account) continue // totals and notes below the table
+    let key = keyOf(institute, account, type, holder)
+    while (seen.has(key)) key += '+'
+    seen.add(key)
+    const amount = p.col(r, 'Amount')
+    holdings.push({
+      key, institute, account, type, holder,
+      assetClass: text(p.col(r, 'Asset class')) || 'Not set',
+      amount: text(amount) === '' ? 0 : num(amount),
+      matures: day(p.col(r, 'Maturing')),
+      rate: num(p.col(r, 'Fixed Interest')),
+      updated: day(p.col(r, 'Last updated')),
+      paidIn: num(p.col(r, 'Paid in')),
+    })
+  }
+  if (!holdings.length) throw new SheetProblem('The Our Portfolio tab has no holdings to show.')
+
+  const h = table(raw.History, 'History', ['Date', 'Institute', 'Account', 'Type', 'Holder', 'Value'])
+  const history: HistoryRow[] = []
+  const perDay = new Set<string>()
+  for (const r of h.body) {
+    const d = day(h.col(r, 'Date'))
+    const value = num(h.col(r, 'Value'))
+    if (d == null || value == null) continue
+    let key = keyOf(text(h.col(r, 'Institute')), text(h.col(r, 'Account')), text(h.col(r, 'Type')), text(h.col(r, 'Holder')))
+    while (perDay.has(`${d}|${key}`)) key += '+'
+    perDay.add(`${d}|${key}`)
+    history.push({ key, day: d, value, flow: num(h.col(r, 'Money in or out since last snapshot')) ?? 0 })
+  }
+
+  const dash = raw.Dashboard ?? []
+  const total = findLabel(dash, 'Total wealth')
+  const dates = findLabel(dash, 'Key dates')
+  const keyDates: KeyDate[] = []
+  if (dates) {
+    const dateCol = (dash[dates.r + 1] ?? []).findIndex((c, i) => i >= dates.c && text(c) === 'Date')
+    if (dateCol >= 0) {
+      for (const r of dash.slice(dates.r + 2)) {
+        const event = text(r[dates.c])
+        const d = day(r[dateCol])
+        if (!event || d == null) break
+        keyDates.push({ event, day: d })
+      }
+    }
+  }
+
+  const setting = (name: string, otherwise: number) => {
+    const row = (raw.Assumptions ?? []).find((r) => text(r[0]) === name)
+    return (row && num(row[1])) ?? otherwise
+  }
+  return {
+    holdings, history, keyDates,
+    sheetTotal: total ? num(dash[total.r + 1]?.[total.c]) : null,
+    staleAfterDays: setting('Value is out of date after (days)', 30),
+    maturingWithinDays: setting('Highlight maturities within (days)', 90),
+  }
+}

@@ -1,0 +1,72 @@
+import { useState } from 'preact/hooks'
+import { actions, useStore } from './core/store'
+import { tools } from './tools/registry'
+import { activateUpdate } from './update'
+
+function Gate({ fresh }: { fresh: boolean }) {
+  const s = useStore()
+  const [a, setA] = useState('')
+  const [b, setB] = useState('')
+  const [sure, setSure] = useState(false)
+  const [hint, setHint] = useState('')
+  const submit = (e: Event) => {
+    e.preventDefault()
+    if (!fresh) return void actions.unlock(a).then(() => setA(''))
+    if (a.length < 12) return setHint('Use at least 12 characters. Three or four unrelated words work well.')
+    if (a !== b) return setHint('The two passphrases do not match.')
+    setHint('')
+    void actions.create(a)
+  }
+  const message = hint || s.problem
+  return (
+    <div class="gate"><form class="card stack" onSubmit={submit}>
+      <h1>{fresh ? 'Set up Wealth' : 'Unlock Wealth'}</h1>
+      {fresh && <p>Choose a passphrase for this device. It encrypts the copy kept here, so you will need it each time you open the app. It cannot be recovered, but your sheet stays safe in Google Drive if you forget it.</p>}
+      <label>Passphrase<input type="password" autocomplete={fresh ? 'new-password' : 'current-password'} value={a} required autofocus onInput={(e) => setA(e.currentTarget.value)} /></label>
+      {fresh && <label>Type it again<input type="password" autocomplete="new-password" value={b} required onInput={(e) => setB(e.currentTarget.value)} /></label>}
+      {message && <p role="alert" style={{ color: 'var(--bad)' }}>{message}</p>}
+      <button class="main" disabled={!!s.busy}>{s.busy || (fresh ? 'Continue' : 'Unlock')}</button>
+      {!fresh && (sure
+        ? <div class="stack"><p>This removes the copy on this device, so you can set up again. Your sheet and backups stay in Google Drive.</p><div class="row"><button type="button" onClick={actions.forget}>Remove and start again</button><button type="button" onClick={() => setSure(false)}>Cancel</button></div></div>
+        : <button type="button" onClick={() => setSure(true)}>I forgot my passphrase</button>)}
+      {fresh && <button type="button" onClick={actions.startDemo}>Look around with made-up figures</button>}
+    </form></div>
+  )
+}
+
+const Connect = () => {
+  const s = useStore()
+  return (
+    <section class="card stack" style={{ maxWidth: '560px' }}><h2>Connect your sheet</h2>
+      <p>Sign in to Google, then choose your wealth sheet. The app can only open the file you choose and files it makes itself, not the rest of your Drive.</p>
+      {s.linked ? <div><button class="main" disabled={!!s.busy} onClick={() => actions.refresh()}>{s.busy || 'Sign in and choose sheet'}</button></div>
+        : <p class="mu">This copy of the app has not been linked to a Google project yet, so sign-in is not available.</p>}
+    </section>
+  )
+}
+
+export function App() {
+  const s = useStore()
+  const [id, setId] = useState('overview')
+  if (s.phase !== 'open') return <Gate key={s.phase} fresh={s.phase === 'new'} />
+  const tool = tools.find((t) => t.id === id)!
+  const View = tool.view
+  return (
+    <div class="shell">
+      <nav class="nav" aria-label="Tools"><p>Wealth</p>
+        {tools.map((t) => <button aria-current={t.id === id ? 'page' : undefined} onClick={() => { setId(t.id); scrollTo(0, 0) }}>{t.title}</button>)}</nav>
+      <main>
+        <header class="head"><h1>{tool.title}</h1>
+          <button class="switch" role="switch" aria-checked={s.show} onClick={actions.toggleShow}>Show values<span class="track" aria-hidden="true"><i /></span></button></header>
+        {s.demo && <section class="card note row"><span>These figures are made up.</span><button onClick={() => location.reload()}>Leave</button></section>}
+        {s.updateReady && <section class="card note row"><span>A new version is ready.</span><button class="main" onClick={activateUpdate}>Update now</button></section>}
+        <div role="status" class="stack">
+          {s.busy && s.sheet && <section class="card note">{s.busy}…</section>}
+          {s.problem && <section class="card note bad split"><span>{s.problem}</span><button onClick={actions.dismiss}>Close</button></section>}
+          {s.notice && <section class="card note split"><span>{s.notice}</span><button onClick={actions.dismiss}>Close</button></section>}
+        </div>
+        {tool.id === 'overview' && !s.sheet ? <Connect /> : <View key={id} />}
+      </main>
+    </div>
+  )
+}
