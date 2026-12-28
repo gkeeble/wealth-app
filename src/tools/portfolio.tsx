@@ -37,6 +37,8 @@ function Detail({ h, sheet, day, show }: { h: Valued; sheet: Sheet; day: Day; sh
     </div>
   )
 }
+/** Accounts that earn interest, where growth says nothing useful. */
+const saves = (h: Valued) => !!h.rate || h.assetClass === 'Cash savings'
 const pct2 = (v: number) => `${(v * 100).toFixed(2)}%`
 
 function Holdings({ items, everyone, sheet, day, show, owner }: { items: Valued[]; everyone: Valued[]; sheet: Sheet; day: Day; show: boolean; owner: string }) {
@@ -79,7 +81,7 @@ function Holdings({ items, everyone, sheet, day, show, owner }: { items: Valued[
       </div>
       <section class="card">
         <div class="split"><h2>{rows.length} holdings</h2><strong>{money(total, show)}</strong></div>
-        <table class="holdings"><thead><tr><th scope="col">Holding</th><th scope="col">Owner</th><th scope="col" class="n">Value</th><th scope="col" class="n">Growth</th><th scope="col">Value entered</th></tr></thead>
+        <table class="holdings"><thead><tr><th scope="col">Holding</th><th scope="col">Owner</th><th scope="col" class="n">Value</th><th scope="col" class="n">{!rows.some(saves) ? 'Growth' : rows.every(saves) ? 'Interest a year' : 'Interest or growth'}</th><th scope="col">Value entered</th></tr></thead>
           <tbody>{rows.map((h) => {
             const paid = cost(h)
             const old = h.updated == null || day - h.updated > sheet.staleAfterDays
@@ -87,14 +89,14 @@ function Holdings({ items, everyone, sheet, day, show, owner }: { items: Valued[
               <tr key={h.key}><th scope="row"><button class="link" aria-expanded={open === h.key} onClick={() => setOpen(open === h.key ? '' : h.key)}>{h.account}</button><span class="mu sm">{h.institute}, {h.type}{h.matures ? `, matures ${showDay(h.matures)}` : ''}</span>{h.value > 0 && <i class="mini" style={{ width: `${(h.value / largest) * 100}%`, background: colorOf(h) }} />}</th>
                 <td data-l="Owner">{h.holder}</td>
                 <td data-l="Value" class="n"><strong>{h.missing ? 'Error in sheet' : money(h.value, show)}</strong>{h.standInFrom != null && <span class="mu sm">from {showDay(h.standInFrom)}</span>}</td>
-                <td data-l="Growth" class="n">{paid ? <>{moneyChange(h.value - paid, show)}<span class="mu sm">{pct((h.value - paid) / paid)}</span></> : <span class="mu">Not known</span>}</td>
+                <td data-l={saves(h) ? 'Interest' : 'Growth'} class="n">{h.rate ? <>{money(h.value * h.rate, show)} a year<span class="mu sm">{pct2(h.rate)}</span></> : saves(h) ? <span class="mu">No set rate</span> : paid ? <>{moneyChange(h.value - paid, show)}<span class="mu sm">{pct((h.value - paid) / paid)}</span></> : <span class="mu">Not known</span>}</td>
                 <td data-l="Value entered">{h.value === 0 ? <span class="mu">Empty</span> : <span class={old ? 'tag' : ''}>{h.updated == null ? 'No date' : showDay(h.updated)}</span>}</td></tr>
               {open === h.key && <tr class="detail"><td colSpan={5}><Detail h={h} sheet={sheet} day={day} show={show} /></td></tr>}
             </>)
           })}</tbody></table>
         {none.length > 0 && <button onClick={() => setEmpty(!empty)}>{empty ? 'Hide empty accounts' : `Show ${none.length} empty ${none.length === 1 ? 'account' : 'accounts'}`}</button>}
         {raw && <Edit label="Add an account" make={() => accountForm(raw, sheet, day)} />}
-        <p class="mu sm">Growth compares the value with what was paid in, before any dividends paid out. For company shares it uses the pooled cost for tax. “Not known” means the sheet has no paid-in figure.</p>
+        <p class="mu sm">Interest is a year at today’s value and rate, before tax. Growth compares the value with what was paid in, before any dividends paid out. For company shares it uses the pooled cost for tax. “Not known” means the sheet has no paid-in figure.</p>
       </section>
       <PensionCard sheet={sheet} show={show} owner={owner} />
       <Growth sheet={sheet} show={show} owner={owner} />

@@ -83,7 +83,7 @@ label.inline{flex-direction:row;align-items:center;gap:8px}
   .holdings thead{display:none}.holdings,.holdings tbody,.holdings tr,.holdings th,.holdings td{display:block}
   .n+:not(.n){padding-left:0!important}
   .holdings tr{border-top:1px solid var(--ln);padding:10px 0}.holdings th,.holdings td{border:0;padding:2px 0}
-  .holdings td[data-l]{display:flex;justify-content:space-between;gap:12px;text-align:right!important}.holdings td[data-l]::before{content:attr(data-l);color:var(--mu)}
+  .holdings td[data-l]{display:flex;justify-content:space-between;gap:12px;text-align:right!important}.holdings td[data-l]::before{content:attr(data-l);color:var(--mu);margin-right:auto}
   .holdings td .mu.sm{display:inline;margin-left:6px}
   .event{flex-wrap:wrap;gap:4px 12px}.event>div{flex:1 1 60%}
   .nav button{padding:0 4px;font-size:14px}
