@@ -1,6 +1,7 @@
-import type { ComponentChildren } from 'preact'
-import { useState } from 'preact/hooks'
+import { createContext, type ComponentChildren } from 'preact'
+import { useContext, useEffect, useState } from 'preact/hooks'
 import { money, moneyBox, pct, readMoney, typedMoney } from '../core/format'
+import { heightNow, type Reach } from '../core/size'
 
 /**
  * A box to type in. What is typed stays as typed, even if the page redraws, and is saved only when the box is left.
@@ -57,12 +58,22 @@ export const Bars = ({ rows, show }: { rows: { name: string; value: number; shar
   ))}</>
 )
 
+/** Lets a widget's list or chart say how short and how tall it can go, and take the height chosen for it. */
+export const Fit = createContext<{ h?: number; tell: (r: Reach) => void } | null>(null)
+export function useFit(by: Reach['by'], min: number, max: number, start: number) {
+  const fit = useContext(Fit), tell = fit?.tell
+  useEffect(() => tell?.({ by, min, max, start }), [tell, by, min, max, start])
+  return { chosen: fit?.h != null, now: heightNow(fit?.h, { by, min, max, start }) }
+}
+
 export function Few<T>({ rows, draw, empty }: { rows: T[]; draw: (t: T) => ComponentChildren; empty: string }) {
   const [all, setAll] = useState(false)
+  const most = Math.min(rows.length, 20), { now: few } = useFit('rows', Math.min(2, most), most, Math.min(4, most))
+  useEffect(() => setAll(false), [few])
   if (!rows.length) return <p class="mu">{empty}</p>
   return (
-    <div>{(all ? rows : rows.slice(0, 4)).map((r) => <div class="line split">{draw(r)}</div>)}
-      {rows.length > 4 && <button onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button>}</div>
+    <div>{(all ? rows : rows.slice(0, few)).map((r) => <div class="line split">{draw(r)}</div>)}
+      {rows.length > few && <button onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button>}</div>
   )
 }
 

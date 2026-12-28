@@ -1,10 +1,11 @@
 import { mergeLearning, type Learning } from './learn'
 import type { Plans } from './plan'
+import type { Size } from './size'
 
 /** What the app keeps in its own Drive file. Account data stays in the sheet. */
 export const SCHEMA = 6
 
-export interface Layout { order: string[]; hidden: string[]; at: number }
+export interface Layout { order: string[]; hidden: string[]; sizes?: Record<string, Size>; at: number }
 export type Device = 'phone' | 'computer'
 /** The person's own choices for the Risk view. Holdings are named by their key, never with amounts. */
 export type Access = 'days' | 'year' | 'later'

@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { inForce, startLearning, suggestions } from '../core/learn'
 import { money, showDay, showTime, today } from '../core/format'
 import { startingPlans } from '../core/plan'
 import { startingChoices } from '../core/risk'
+import { heightNow, nearestWidth, nextWidth, seen, STEP, type Reach, type Size } from '../core/size'
 import { actions, choicesOf, device, isViewer, useStore } from '../core/store'
 import { arrange, holders, totalOf, valueHoldings } from '../core/wealth'
 import { Suggest } from './learning'
-import { Owners, Pills } from './parts'
-import { GROUPS, widgets, type Data } from './widgets'
+import { Fit, Owners, Pills } from './parts'
+import { GROUPS, widgets, type Data, type Widget } from './widgets'
 
 /** Slides widgets to their new places where the browser supports it. */
 function smoothly(change: () => void) {
@@ -33,6 +34,62 @@ function Library({ shown, data, add, remove }: { shown: string[]; data: Data; ad
   )
 }
 
+const TABLET = '(min-width: 761px) and (max-width: 1100px)'
+const same = (a: Reach | null, b: Reach) => !!a && a.by === b.by && a.min === b.min && a.max === b.max && a.start === b.start
+interface Editing { first: boolean; last: boolean; earlier: () => void; later: () => void; hide: () => void; hold: () => void; drop: () => void; resize: (s: Size | undefined) => void }
+
+/** One widget on the Overview. Its content decides how short and tall it can be, and its entry in the list how narrow and wide. */
+function Card({ w, data, size, edit }: { w: Widget; data: Data; size: Size; edit?: Editing }) {
+  const [reach, setReach] = useState<Reach | null>(null)
+  const [pulled, setPulled] = useState<Size | null>(null)
+  const from = useRef<{ x: number; y: number; w: number; h: number; column: number } | null>(null)
+  const phone = device() === 'phone', tablet = matchMedia(TABLET).matches
+  const at = pulled ?? size, width = Math.min(w.wide[1], Math.max(w.wide[0], at.w ?? w.size))
+  const fit = useMemo(() => ({ h: at.h, tell: (r: Reach) => setReach((old) => (same(old, r) ? old : r)) }), [at.h])
+  const height = reach && reach.max > reach.min ? heightNow(at.h, reach) : null
+  const slimmer = phone ? null : nextWidth(width, -1, w.wide, tablet), wider = phone ? null : nextWidth(width, 1, w.wide, tablet)
+  const canWide = slimmer != null || wider != null
+  const pull = (e: PointerEvent) => {
+    const f = from.current
+    if (!f) return
+    const next: Size = { ...size }
+    if (canWide) { const n = nearestWidth(f.w, (e.clientX - f.x) / f.column, w.wide, tablet); if (n !== f.w) next.w = n }
+    if (height != null) { const n = heightNow(f.h + Math.round((e.clientY - f.y) / (reach!.by === 'rows' ? 60 : STEP)), reach!); if (n !== f.h) next.h = n }
+    if (next.w !== pulled?.w || next.h !== pulled?.h) setPulled(next)
+  }
+  const release = (keep: boolean) => {
+    if (!from.current) return
+    from.current = null
+    if (keep && pulled && (pulled.w !== size.w || pulled.h !== size.h)) edit?.resize(pulled)
+    setPulled(null)
+  }
+  return (
+    <section class={`card stack w${width} ${edit ? 'moving' : ''} ${pulled ? 'sizing' : ''}`} style={{ viewTransitionName: `w-${w.id}` }} draggable={!!edit}
+      onDragStart={(e) => { if (from.current) e.preventDefault(); else edit?.hold() }} onDragOver={(e) => { if (edit) e.preventDefault() }} onDrop={(e) => { e.preventDefault(); edit?.drop() }}>
+      <div class="head"><h2>{w.title}</h2>
+        {edit && <div class="row"><button aria-label={`Move ${w.title} earlier`} disabled={edit.first} onClick={edit.earlier}>←</button>
+          <button aria-label={`Move ${w.title} later`} disabled={edit.last} onClick={edit.later}>→</button>
+          <button aria-label={`Hide ${w.title}`} onClick={edit.hide}>Hide</button></div>}</div>
+      {edit && (canWide || height != null) && <div class="row sizes">
+        {canWide && <div class="row" role="group" aria-label={`Width of ${w.title}`}><span class="mu sm" aria-live="polite">Width {seen(width, tablet)}/6</span>
+          <button aria-label={`Make ${w.title} narrower`} disabled={slimmer == null} onClick={() => edit.resize({ ...size, w: slimmer! })}>−</button>
+          <button aria-label={`Make ${w.title} wider`} disabled={wider == null} onClick={() => edit.resize({ ...size, w: wider! })}>+</button></div>}
+        {height != null && <div class="row" role="group" aria-label={`Height of ${w.title}`}><span class="mu sm" aria-live="polite">{reach!.by === 'rows' ? `Rows ${height}/${reach!.max}` : 'Height'}</span>
+          <button aria-label={`Make ${w.title} shorter`} disabled={height <= reach!.min} onClick={() => edit.resize({ ...size, h: height - 1 })}>−</button>
+          <button aria-label={`Make ${w.title} taller`} disabled={height >= reach!.max} onClick={() => edit.resize({ ...size, h: height + 1 })}>+</button></div>}
+        {(size.w != null || size.h != null) && <button class="back" aria-label={`Put ${w.title} back to its usual size`} onClick={() => edit.resize(undefined)}>Usual size</button>}</div>}
+      <Fit.Provider value={fit}>{w.body(data)}</Fit.Provider>
+      {edit && (canWide || height != null) && <div class={`corner ${!canWide ? 'tallonly' : height == null ? 'wideonly' : ''}`} aria-hidden="true" onMouseDown={(e) => e.preventDefault()}
+        onPointerDown={(e) => {
+          if (e.button) return
+          e.currentTarget.setPointerCapture(e.pointerId)
+          from.current = { x: e.clientX, y: e.clientY, w: width, h: height ?? 0, column: e.currentTarget.closest('.grid')!.clientWidth / 6 }
+          setPulled(size)
+        }} onPointerMove={pull} onPointerUp={() => release(true)} onPointerCancel={() => release(false)} />}
+    </section>
+  )
+}
+
 export function Overview() {
   const s = useStore()
   const [owner, setOwner] = useState('')
@@ -45,8 +102,12 @@ export function Overview() {
   const names = holders(everyone)
 
   // Making a window narrow or wide changes which layout is in use, so it is drawn again before anything can be saved.
-  const [, redraw] = useState('')
-  useEffect(() => { const m = matchMedia('(max-width: 760px)'), f = () => redraw(device()); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
+  const [, redraw] = useState(0)
+  useEffect(() => {
+    const all = ['(max-width: 760px)', TABLET].map((q) => matchMedia(q)), f = () => redraw((n) => n + 1)
+    for (const m of all) m.addEventListener('change', f)
+    return () => { for (const m of all) m.removeEventListener('change', f) }
+  }, [])
   const saved = s.vault.app.layouts[device()]
   const known = widgets.map((w) => w.id)
   const { order, hidden: away } = arrange(widgets, saved)
@@ -56,7 +117,7 @@ export function Overview() {
   order.sort((a, b) => Number(first.includes(b)) - Number(first.includes(a)))
   const hidden = away.filter((id) => !first.includes(id))
   const save = (o: string[], h: string[]) => smoothly(() => {
-    actions.setLayout({ order: o, hidden: h })
+    actions.setLayout({ order: o, hidden: h, ...(saved?.sizes && { sizes: saved.sizes }) })
     // Moving widgets by hand takes over from what was learned.
     if (first.length) actions.setLearning({ rules: learn.rules.map((r) => (r.on && r.id.startsWith('first:') ? { ...r, on: false, at: Date.now() } : r)) })
   })
@@ -93,20 +154,14 @@ export function Overview() {
       {gap >= 1 && <section class="card note warn">The app’s total and the sheet’s own total differ by {money(gap, s.show)}. Check the Our Portfolio and Dashboard tabs.</section>}
       {idea && !editing && <Suggest key={idea.id} s={idea} />}
       {editing && <Library shown={shown} data={data} add={(id) => save([...order.filter((x) => x !== id), id], hidden.filter((x) => x !== id))} remove={(id) => save(order, [...hidden, id])} />}
-      {editing && <p class="mu">Your Overview. Drag widgets into order, or use their buttons.</p>}
+      {editing && <p class="mu">Your Overview. Drag a widget to move it, or its bottom right corner to resize it. The buttons do the same. Each widget stops where its content would no longer fit or fill it.</p>}
       <div class="grid">
         {shown.map((id, i) => {
           const w = widgets.find((x) => x.id === id)!
-          return (
-            <section key={id} class={`card stack ${w.size} ${editing ? 'moving' : ''}`} style={{ viewTransitionName: `w-${id}` }} draggable={editing}
-              onDragStart={() => setHeld(id)} onDragOver={(e) => { if (editing) e.preventDefault() }} onDrop={(e) => { e.preventDefault(); place(held, id); setHeld('') }}>
-              <div class="head"><h2>{w.title}</h2>
-                {editing && <div class="row"><button aria-label={`Move ${w.title} earlier`} disabled={!i} onClick={() => place(id, shown[i - 1])}>←</button>
-                  <button aria-label={`Move ${w.title} later`} disabled={i === shown.length - 1} onClick={() => place(id, shown[i + 1])}>→</button>
-                  <button aria-label={`Hide ${w.title}`} onClick={() => save(order, [...hidden, id])}>Hide</button></div>}</div>
-              {w.body(data)}
-            </section>
-          )
+          return <Card key={id} w={w} data={data} size={saved?.sizes?.[id] ?? {}} edit={editing ? {
+            first: !i, last: i === shown.length - 1, earlier: () => place(id, shown[i - 1]), later: () => place(id, shown[i + 1]), hide: () => save(order, [...hidden, id]),
+            hold: () => setHeld(id), drop: () => { place(held, id); setHeld('') }, resize: (size) => actions.setSize(id, size),
+          } : undefined} />
         })}
       </div>
     </>

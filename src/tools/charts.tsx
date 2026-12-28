@@ -1,6 +1,9 @@
 import { useState } from 'preact/hooks'
 import type { DateKind } from '../core/appdata'
 import { money, moneyChange, pct } from '../core/format'
+import { STEP } from '../core/size'
+import { device } from '../core/store'
+import { useFit } from './parts'
 
 export interface Slice { name: string; value: number; share: number; color: string }
 
@@ -58,8 +61,9 @@ export function Meter({ now, limit, over }: { now: number; limit: number; over: 
 /** Columns to tap, one for each year or month. A column with no figure says so instead of looking like zero. */
 export function Columns({ items, picked, pick, high }: { items: { id: string; name: string; value: number | null; label: string; say: string }[]; picked: string; pick: (id: string) => void; high?: number }) {
   const most = high ?? Math.max(...items.map((i) => Math.abs(i.value ?? 0)), 1)
+  const { chosen, now } = useFit('chart', 4, 14, device() === 'phone' ? 4 : 6)
   return (
-    <div class="year" style={{ '--n': items.length }}>{items.map((i) => (
+    <div class="year" style={{ '--n': items.length, ...(chosen && { '--tall': `${now * STEP}px` }) }}>{items.map((i) => (
       <button key={i.id} class={picked === i.id ? 'on' : ''} aria-pressed={picked === i.id} aria-label={`${i.name}: ${i.say}`} onClick={() => pick(i.id)}>
         <span class="tall"><span class="sm">{i.label}</span>{!!i.value && <i class={i.value < 0 ? 'below' : ''} style={{ height: `calc((100% - 22px) * ${Math.abs(i.value) / most})` }} />}</span><strong>{i.name}</strong></button>))}</div>
   )

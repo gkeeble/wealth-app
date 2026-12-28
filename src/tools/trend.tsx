@@ -1,12 +1,16 @@
 import { useState } from 'preact/hooks'
 import { money, moneyShort, showDay } from '../core/format'
+import { STEP } from '../core/size'
 import type { Point } from '../core/wealth'
+import { useFit } from './parts'
 
-const W = 640, H = 220, TOP = 14, BOTTOM = 190
+const W = 640, TOP = 14
 
 export function Trend({ points, show }: { points: Point[]; show: boolean }) {
   const [at, setAt] = useState<number | null>(null)
-  if (points.length < 2) return <p class="mu">A line appears here once the History tab has a snapshot from an earlier day.</p>
+  const empty = points.length < 2
+  const H = useFit('chart', empty ? 11 : 7, empty ? 11 : 22, 11).now * STEP, BOTTOM = H - 30
+  if (empty) return <p class="mu">A line appears here once the History tab has a snapshot from an earlier day.</p>
   const values = points.map((p) => p.value)
   const low = Math.min(...values), high = Math.max(...values)
   const pad = (high - low || high || 1) * 0.12
@@ -27,7 +31,7 @@ export function Trend({ points, show }: { points: Point[]; show: boolean }) {
   return (
     <>
       <div class="chart" onPointerMove={move} onPointerDown={move} onPointerLeave={() => setAt(null)}>
-        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`Total from ${showDay(from)} to ${showDay(to)}`}>
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ height: `${H}px` }} role="img" aria-label={`Total from ${showDay(from)} to ${showDay(to)}`}>
           {(low === high ? [low] : ticks).map((t) => <line x1="0" x2={W} y1={y(t)} y2={y(t)} stroke="var(--ln)" vector-effect="non-scaling-stroke" />)}
           <path class="draw" d={line} pathLength={1} stroke-dasharray="1" fill="none" stroke="var(--s1)" stroke-width="2.5" stroke-linejoin="round" />
           {here && <line x1={x(here.day)} x2={x(here.day)} y1={TOP} y2={BOTTOM} stroke="var(--mu)" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />}

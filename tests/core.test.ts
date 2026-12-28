@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { heightNow, nearestWidth, nextWidth } from '../src/core/size'
 import { emptyAppData, fromShared, merge, migrate, NewerData, SCHEMA, toShare } from '../src/core/appdata'
 import { demoSheet } from '../src/core/demo'
 import { HIDDEN, fromSheetDay, money, moneyBox, moneyChange, moneyShort, readMoney, showDay, typedMoney } from '../src/core/format'
@@ -856,4 +857,13 @@ it('adds up what matures month by month', () => {
   const months = maturingByMonth([h('Past', 2026, 12, 20, 9), h('B', 2027, 1, 31, 20), h('A', 2027, 1, 7, 10), h('Last', 2027, 11, 30, 5), h('Too late', 2027, 12, 1, 7), h('Empty', 2027, 2, 1, 0)], day)
   expect(months.map((x) => x.value)).toEqual([0, 30, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5])
   expect(months[1].parts.map((x) => x.name)).toEqual(['A', 'B'])
+})
+
+it('keeps widget sizes inside what suits the content', () => {
+  expect([nextWidth(2, -1, [2, 4], false), nextWidth(2, 1, [2, 4], false), nextWidth(4, 1, [2, 4], false)]).toEqual([null, 3, null])
+  // A tablet shows halves and full rows, so a step goes straight to the next size that looks different.
+  expect([nextWidth(2, 1, [2, 4], true), nextWidth(6, -1, [3, 6], true), nextWidth(3, 1, [2, 3], true)]).toEqual([4, 3, null])
+  expect([nearestWidth(3, 9, [2, 4], false), nearestWidth(3, -9, [2, 4], false), nearestWidth(3, 0.3, [2, 4], false), nearestWidth(2, 0, [2, 4], true)]).toEqual([4, 2, 3, 2])
+  const rows = { by: 'rows' as const, min: 2, max: 3, start: 3 }
+  expect([heightNow(undefined, rows), heightNow(9, rows), heightNow(1, rows)]).toEqual([3, 3, 2])
 })

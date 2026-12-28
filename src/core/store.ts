@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { emptyAppData, fromShared, merge, migrate, toShare, type AppData, type Device, type Shareable, type Layout, type OwnDate, type RiskChoices, type TaxChoices } from './appdata'
+import type { Size } from './size'
 import { undo, say, type Change } from './edit'
 import { today } from './format'
 import * as google from './google'
@@ -310,6 +311,12 @@ export const actions = {
   switchAccount() {
     google.signOut()
     set({ needsSheet: false, problem: '', notice: '', undoable: 0 })
+  },
+
+  /** A new size leaves the order as it was saved, so widgets moved up by a suggestion are not fixed there. */
+  setSize(id: string, size?: Size) {
+    const saved = state.vault.app.layouts[device()], { [id]: _, ...sizes } = saved?.sizes ?? {}
+    actions.setLayout({ order: saved?.order ?? [], hidden: saved?.hidden ?? [], sizes: size ? { ...sizes, [id]: size } : sizes })
   },
 
   setLayout(layout: Omit<Layout, 'at'>) {
