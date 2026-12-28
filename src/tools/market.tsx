@@ -83,7 +83,7 @@ export function MarketTest({ v, marks }: { v: PlanView; marks: string[] }) {
           <button class="pick" disabled={!o} onClick={() => setPlan(c)}><span class="split"><span>{name}</span><strong>{o ? `${inHundred(o.lasts)} in 100` : 'Testing'}</strong></span>
             <i class="mini" style={{ width: `${(o?.lasts ?? 0) * 100}%`, background: 'var(--s3)' }} /></button>) })}
           <p class="mu sm">Tap one to use it in this plan.</p></div>
-        <div class="w3 stack"><Slide label="Usual yearly ups and downs" value={swing * 100} min={0} max={30} step={1} say={`${Math.round(swing * 100)}%`} set={(n, keep) => setPlan({ swing: n / 100 }, keep)} />
+        <div class="w3 stack"><Slide help="k-swing" label="Usual yearly ups and downs" value={swing * 100} min={0} max={30} step={1} say={`${Math.round(swing * 100)}%`} set={(n, keep) => setPlan({ swing: n / 100 }, keep)} />
           <p class="mu sm">In about two years out of three, returns fall within this much of the average.{plan.swing == null ? ` Set from what your holdings are made of${usual.unknown > 0 ? `. ${pct(usual.unknown)} of them are not known and count as shares` : ''}.` : ''}</p>
           {plan.swing != null && <div><button onClick={() => setPlan({ swing: undefined })}>Use my holdings: {Math.round(usual.swing * 100)}%</button></div>}</div>
       </div>

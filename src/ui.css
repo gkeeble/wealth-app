@@ -174,3 +174,5 @@ input[type=search]{min-height:44px;border:1px solid var(--mu);border-radius:10px
 .round{width:44px;padding:0;font-size:17px;border-radius:50%}
 @media(max-width:420px){.shell main>header{gap:6px}.shell main>header h1{font-size:22px}.shell main>header .row{gap:4px}.shell main>header button{padding:0 7px}.shell main>header .round{width:38px;padding:0;border-radius:10px}.shell main>header .switch{gap:6px;font-size:14px}}
 body:has(.corner){overflow-anchor:none}
+.slide{display:grid;gap:6px;font-weight:600}.slide .split{align-items:center}.slide .split>strong{white-space:nowrap}
+.titled+.slide,summary+.stack>.slide:first-child{margin-top:14px}.ask:focus-visible{outline:0}.ask:focus-visible span{outline:3px solid var(--ac);outline-offset:2px}

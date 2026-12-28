@@ -880,6 +880,7 @@ it('has help that can be found, and that every screen uses', () => {
   expect(findHelp('taper').words[0]).toBe('taper')
   expect(findHelp('seven gifts').topics).toEqual(expect.arrayContaining(['gifts', 'h-gifts']))
   expect(findHelp('BACKUPS').topics[0]).toBe('x-copies')
+  expect(findHelp('crash').topics[0]).toBe('k-crash')
   expect(findHelp('  ')).toEqual({ topics: [], words: [] })
   expect(findHelp('zebra')).toEqual({ topics: [], words: [] })
 })

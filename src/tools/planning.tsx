@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'preact/hooks'
+import { useId, useMemo, useState } from 'preact/hooks'
 import { money, pct, today, type Day } from '../core/format'
+import type { HelpId } from '../core/help'
 import { DEFAULT_LIFE, homeOf, incomesOf, paidInOf, payOf, peopleIn, runPlan, startingPlans, takesCash, type Facts, type Plan, type Plans, type PlanResult } from '../core/plan'
 import type { Sheet } from '../core/sheet'
 import { actions, choicesOf, useStore } from '../core/store'
@@ -9,7 +10,7 @@ import { Inheritance } from './inheritance'
 import { MoneyBox, Pills, Typed } from './parts'
 import { Retirement } from './retirement'
 import { Scenarios } from './scenarios'
-import { Title } from './help'
+import { Ask, Title } from './help'
 
 export interface PlanView {
   plans: Plans
@@ -29,9 +30,11 @@ export interface PlanView {
   save: (p: Plans) => void
 }
 
-export function Slide({ label, value, min, max, step, say, set }: { label: string; value: number; min: number; max: number; step: number; say: string; set: (v: number, keep: boolean) => void }) {
-  return <label><span class="split"><span>{label}</span><strong>{say}</strong></span>
-    <input type="range" min={min} max={max} step={step} value={value} aria-valuetext={say} onInput={(e) => set(e.currentTarget.valueAsNumber, false)} onChange={(e) => set(e.currentTarget.valueAsNumber, true)} /></label>
+/** The help button is beside the label, not inside it, so tapping one never moves the other. */
+export function Slide({ help, label, value, min, max, step, say, set }: { help: HelpId; label: string; value: number; min: number; max: number; step: number; say: string; set: (v: number, keep: boolean) => void }) {
+  const id = useId()
+  return <div class="slide"><div class="split"><span class="titled"><label for={id}>{label}</label><Ask id={help} /></span><strong>{say}</strong></div>
+    <input id={id} type="range" min={min} max={max} step={step} value={value} aria-valuetext={say} onInput={(e) => set(e.currentTarget.valueAsNumber, false)} onChange={(e) => set(e.currentTarget.valueAsNumber, true)} /></div>
 }
 
 /** An amount to type. It cannot be seen or changed while values are hidden. */

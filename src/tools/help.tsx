@@ -41,7 +41,7 @@ export function HelpPanel() {
         <div class="split middle-row"><h2 id="help-title" ref={head} tabIndex={-1}>{t ? t.title : 'Help'}</h2><button onClick={close}>Close</button></div>
         {t ? <>
           <p class="mu sm">{placeOf(t)}</p>
-          <div><h3>What it shows</h3><p>{t.shows}</p></div>
+          <div><h3>{t.slider ? 'What it means' : 'What it shows'}</h3><p>{t.shows}</p></div>
           {t.worked && <div><h3>How it works</h3><p>{t.worked}</p></div>}
           {t.use && <div><h3>What you can do</h3><p>{t.use}</p></div>}
           {!!t.words?.length && <div><h3>Words used here</h3><Meanings list={t.words} /></div>}

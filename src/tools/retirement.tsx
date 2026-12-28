@@ -34,15 +34,15 @@ export function Retirement({ v }: { v: PlanView }) {
         <div class="row facts"><span><strong>{money(r.spent, show)}</strong><span class="mu sm">spent in retirement</span></span><span><strong>{money(r.taxPaid, show)}</strong><span class="mu sm">tax on savings and pensions</span></span><span><strong>{money(r.end.left, show)}</strong><span class="mu sm">left at the end</span></span></div></section>
       <div class="grid">
         <section class="card stack w2"><Title help="n-change">Try a change</Title>
-          {working || now < 75 ? <Slide label={`${worker} retires at`} value={Math.max(plan.retire, now)} min={now} max={75} step={1} say={plan.retire <= now ? 'Now' : String(plan.retire)} set={(n, keep) => setPlan({ retire: n }, keep)} /> : null}
-          <Slide label="Spending a year, after tax" value={plan.spend} min={20_000} max={200_000} step={5_000} say={money(plan.spend, show)} set={(n, keep) => setPlan({ spend: n }, keep)} />
-          <Slide label="Investments grow, above inflation" value={plan.growth * 100} min={-1} max={6} step={0.5} say={pct(plan.growth)} set={(n, keep) => setPlan({ growth: n / 100 }, keep)} />
-          <Slide label="Fall in the first year of retirement" value={plan.crash * 100} min={0} max={50} step={5} say={plan.crash ? `-${Math.round(plan.crash * 100)}%` : 'No fall'} set={(n, keep) => setPlan({ crash: n / 100 }, keep)} />
+          {working || now < 75 ? <Slide help="k-retire" label={`${worker} retires at`} value={Math.max(plan.retire, now)} min={now} max={75} step={1} say={plan.retire <= now ? 'Now' : String(plan.retire)} set={(n, keep) => setPlan({ retire: n }, keep)} /> : null}
+          <Slide help="k-spend" label="Spending a year, after tax" value={plan.spend} min={20_000} max={200_000} step={5_000} say={money(plan.spend, show)} set={(n, keep) => setPlan({ spend: n }, keep)} />
+          <Slide help="k-growth" label="Investments grow, above inflation" value={plan.growth * 100} min={-1} max={6} step={0.5} say={pct(plan.growth)} set={(n, keep) => setPlan({ growth: n / 100 }, keep)} />
+          <Slide help="k-crash" label="Fall in the first year of retirement" value={plan.crash * 100} min={0} max={50} step={5} say={plan.crash ? `-${Math.round(plan.crash * 100)}%` : 'No fall'} set={(n, keep) => setPlan({ crash: n / 100 }, keep)} />
           <details><summary>More to change</summary><div class="stack">
-            {people.map((p) => { const a = ageOn(v.plans.facts.born[p], v.day)!; return <Slide label={`${p} lives to`} value={plan.lives[p] ?? DEFAULT_LIFE} min={Math.max(70, a + 2)} max={105} step={1} say={String(plan.lives[p] ?? DEFAULT_LIFE)} set={(n, keep) => setPlan({ lives: { ...plan.lives, [p]: n } }, keep)} /> })}
-            {people.length > 1 && <Slide label="Spending after the first death" value={plan.alone * 100} min={40} max={100} step={5} say={pct(plan.alone)} set={(n, keep) => setPlan({ alone: n / 100 }, keep)} />}
-            <Slide label="Savings grow, above inflation" value={plan.cash * 100} min={-2} max={4} step={0.5} say={pct(plan.cash)} set={(n, keep) => setPlan({ cash: n / 100 }, keep)} />
-            <Slide label="Inflation" value={plan.inflation * 100} min={0} max={6} step={0.5} say={pct(plan.inflation)} set={(n, keep) => setPlan({ inflation: n / 100 }, keep)} />
+            {people.map((p) => { const a = ageOn(v.plans.facts.born[p], v.day)!; return <Slide help="k-lives" label={`${p} lives to`} value={plan.lives[p] ?? DEFAULT_LIFE} min={Math.max(70, a + 2)} max={105} step={1} say={String(plan.lives[p] ?? DEFAULT_LIFE)} set={(n, keep) => setPlan({ lives: { ...plan.lives, [p]: n } }, keep)} /> })}
+            {people.length > 1 && <Slide help="k-alone" label="Spending after the first death" value={plan.alone * 100} min={40} max={100} step={5} say={pct(plan.alone)} set={(n, keep) => setPlan({ alone: n / 100 }, keep)} />}
+            <Slide help="k-cash" label="Savings grow, above inflation" value={plan.cash * 100} min={-2} max={4} step={0.5} say={pct(plan.cash)} set={(n, keep) => setPlan({ cash: n / 100 }, keep)} />
+            <Slide help="k-inflation" label="Inflation" value={plan.inflation * 100} min={0} max={6} step={0.5} say={pct(plan.inflation)} set={(n, keep) => setPlan({ inflation: n / 100 }, keep)} />
             <label class="inline"><input type="checkbox" checked={plan.isa} onChange={(e) => setPlan({ isa: e.currentTarget.checked })} />Move £20,000 of savings each into ISAs every year</label>
           </div></details></section>
         <section class="card stack w4"><div class="head"><Title help="n-years">{chart === 'have' ? 'What you have each year' : 'Where the money comes from'}</Title>

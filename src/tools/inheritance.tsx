@@ -63,9 +63,9 @@ export function Inheritance({ v }: { v: PlanView }) {
           {chosen ? <div><p class="split"><span>Inheritance Tax at {chosen.a}</span><strong>{money(chosen.r.end.estate.tax + chosen.r.end.estate.giftTax, show)}</strong></p><p class="split"><span>Left at the end</span><strong>{money(chosen.r.end.left, show)}</strong></p><p class="split"><span>Reaches your family</span><strong>{money(chosen.r.end.family, show)}</strong></p>{chosen.r.end.who !== who && <p class="mu sm">Here {chosen.r.end.who} is the last to die, at {chosen.r.end.age}.</p>}</div>
             : <p class="mu sm">Inheritance Tax in today’s money, using this plan’s spending and growth. Tap an age.</p>}</section>
         <section class="card stack w3"><Title help="h-change">Try a change</Title>
-          <Slide label="Give to family" value={plan.gift} min={0} max={1_000_000} step={25_000} say={plan.gift ? money(plan.gift, show) : 'Nothing extra'} set={(n, keep) => setPlan({ gift: n }, keep)} />
-          <Slide label={`When ${worker} is`} value={plan.giftAge} min={ageOn(facts.born[worker], day)!} max={90} step={1} say={String(plan.giftAge)} set={(n, keep) => setPlan({ giftAge: n }, keep)} />
-          <Slide label="Income Tax your family would pay on an inherited pension" value={facts.heirRate * 100} min={0} max={45} step={5} say={pct(facts.heirRate).replace('.0', '')} set={(n, keep) => { if (keep) setFacts({ heirRate: n / 100 }) }} />
+          <Slide help="k-gift" label="Give to family" value={plan.gift} min={0} max={1_000_000} step={25_000} say={plan.gift ? money(plan.gift, show) : 'Nothing extra'} set={(n, keep) => setPlan({ gift: n }, keep)} />
+          <Slide help="k-gift-age" label={`When ${worker} is`} value={plan.giftAge} min={ageOn(facts.born[worker], day)!} max={90} step={1} say={String(plan.giftAge)} set={(n, keep) => setPlan({ giftAge: n }, keep)} />
+          <Slide help="k-heirs" label="Income Tax your family would pay on an inherited pension" value={facts.heirRate * 100} min={0} max={45} step={5} say={pct(facts.heirRate).replace('.0', '')} set={(n, keep) => { if (keep) setFacts({ heirRate: n / 100 }) }} />
           <p class="mu sm">Gifts are part of the plan, so see “End of this plan” for their effect. A gift counts for seven years. Family pay Income Tax on an inherited pension when the owner died at 75 or over.</p></section>
       </div>
       <Gifts v={v} />
