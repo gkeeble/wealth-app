@@ -5,7 +5,7 @@ import { startingPlans } from '../core/plan'
 import { startingChoices } from '../core/risk'
 import { heightNow, nearestWidth, nextWidth, seen, STEP, type Reach, type Size } from '../core/size'
 import { actions, choicesOf, device, isViewer, useStore } from '../core/store'
-import { arrange, holders, totalOf, valueHoldings } from '../core/wealth'
+import { arrange, joined, holders, totalOf, valueHoldings } from '../core/wealth'
 import { Suggest } from './learning'
 import { Fit, Owners, Pills } from './parts'
 import { GROUPS, widgets, type Data, type Widget } from './widgets'
@@ -109,7 +109,7 @@ export function Overview() {
     for (const m of all) m.addEventListener('change', f)
     return () => { for (const m of all) m.removeEventListener('change', f) }
   }, [])
-  const saved = s.vault.app.layouts[device()]
+  const saved = joined(s.vault.app.layouts[device()])
   const known: string[] = widgets.map((w) => w.id)
   const { order, hidden: away } = arrange(widgets, saved)
   const learn = s.vault.app.learn ?? startLearning()

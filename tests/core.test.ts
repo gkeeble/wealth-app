@@ -18,7 +18,7 @@ import { a1, accountForm, canClose, clean, closeForm, confirmForm, differences, 
 import { movable, waysToSave } from '../src/core/ways'
 import { bandsFor, bandsNow, estateTax, homeBandPassed, personalTax } from '../src/core/tax'
 import { bankOf, measures, mixOf, reachOf, startingChoices, stress } from '../src/core/risk'
-import { arrange, byMaturity, chartGroups, dividendTotals, groupBy, growthSteps, maturing, outOfDate, rememberGood, totalOf, trend, trendOf, valueHoldings, withCost, yearlyInterest } from '../src/core/wealth'
+import { arrange, byMaturity, chartGroups, dividendTotals, groupBy, growthSteps, joined, kindOf, maturing, outOfDate, rememberGood, totalOf, trend, trendOf, valueHoldings, withCost, yearlyInterest } from '../src/core/wealth'
 
 const DAY = 20_800
 const SERIAL = DAY + 25_569
@@ -883,4 +883,17 @@ it('has help that can be found, and that every screen uses', () => {
   expect(findHelp('crash').topics[0]).toBe('k-crash')
   expect(findHelp('  ')).toEqual({ topics: [], words: [] })
   expect(findHelp('zebra')).toEqual({ topics: [], words: [] })
+})
+
+it('joins asset class and account type into one name', () => {
+  const kind = (type: string, assetClass: string) => kindOf({ type, assetClass })
+  expect([kind('ISA', 'Cash savings'), kind('ISA', 'Funds'), kind('GIA', 'Funds'), kind('Savings', 'Cash savings'), kind('Pension', 'Pension'), kind('VCT', 'VCT'), kind('Shares', 'Company shares')])
+    .toEqual(['Cash ISAs', 'Investment ISAs', 'Funds outside ISAs', 'Cash savings', 'Pension', 'VCT', 'Company shares'])
+  expect([kind('ISA', 'Not set'), kind('', 'Not set')]).toEqual(['ISA', 'Not set'])
+})
+it('keeps a place on Overview for someone who showed only the account types', () => {
+  const only = { order: ['total', 'types', 'assets', 'tax'], hidden: ['assets'] }
+  expect(joined(only)).toEqual({ order: ['total', 'assets', 'tax'], hidden: [] })
+  for (const same of [{ order: ['assets', 'types'], hidden: [] }, { order: ['assets', 'types'], hidden: ['assets', 'types'] }, { order: ['assets'], hidden: ['assets'] }]) expect(joined(same)).toBe(same)
+  expect(joined(undefined)).toBeUndefined()
 })

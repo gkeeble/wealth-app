@@ -13,7 +13,7 @@ import { RULES, sevenOn } from '../core/tax'
 import type { HELP, HelpId } from '../core/help'
 import { currentReturn, deadline, yearEnd } from '../core/taxreturn'
 import { earnings, waysToSave } from '../core/ways'
-import { chartGroups, groupBy, holders, maturing, outOfDate, sum, totalOf, trend, withCost, type Valued } from '../core/wealth'
+import { chartGroups, groupBy, holders, kindOf, maturing, outOfDate, sum, totalOf, trend, withCost, type Valued } from '../core/wealth'
 import { Columns, Donut, Meter } from './charts'
 import { Bars, Few, Name, Pills } from './parts'
 import { Trend } from './trend'
@@ -42,12 +42,13 @@ function Months({ months, show, first, line, none, part, minus }: { months: Mont
 }
 
 function Spread({ items, all, show, owner }: Data) {
-  const [by, setBy] = useState<'assetClass' | 'institute' | 'type'>('assetClass')
+  const [by, setBy] = useState<'kind' | 'institute'>('kind')
   const [picked, setPicked] = useState('')
+  const name = (h: Valued) => (by === 'kind' ? kindOf(h) : h.institute) || 'Not set'
   const total = totalOf(items) || 1
   // Colours come from everyone's holdings, so a group keeps its colour when one person is shown.
-  const slices = chartGroups(all, (h) => h[by] || 'Not set').map((g, i) => { const value = totalOf(items.filter((h) => g.names.includes(h[by] || 'Not set'))); return { name: g.name, value, share: value / total, color: `var(--s${i + 1})` } }).filter((g) => g.value > 0)
-  return (<><Pills label="Group by" value={by} pick={(b) => { setBy(b); setPicked('') }} options={[['assetClass', 'Asset class'], ['institute', 'Provider'], ['type', 'Account type']]} />
+  const slices = chartGroups(all, name).map((g, i) => { const value = totalOf(items.filter((h) => g.names.includes(name(h)))); return { name: g.name, value, share: value / total, color: `var(--s${i + 1})` } }).filter((g) => g.value > 0)
+  return (<><Pills label="Group by" value={by} pick={(b) => { setBy(b); setPicked('') }} options={[['kind', 'Type'], ['institute', 'Provider']]} />
     <Donut slices={slices} total={totalOf(items)} show={show} picked={picked} pick={setPicked} whole={owner || 'Everything'} /></>)
 }
 
@@ -74,7 +75,7 @@ function Total({ items, sheet, day, show, owner }: Data) {
 
 export const widgets: Widget[] = [
   { id: 'total', title: 'Total wealth', group: 'Wealth', about: 'Your total, how it has changed, and a line over time.', size: 4, wide: [3, 6], body: (d) => <Total {...d} /> },
-  { id: 'assets', title: 'Where it is', group: 'Wealth', about: 'Totals for cash, funds, pensions, shares and VCTs.', size: 2, wide: [2, 4], body: ({ items, show }) => <Bars rows={groupBy(items, (h) => h.assetClass)} show={show} /> },
+  { id: 'assets', title: 'Where it is', group: 'Wealth', about: 'Totals for savings, ISAs, funds, pensions, shares and VCTs.', size: 2, wide: [2, 4], body: ({ items, show }) => <Bars rows={groupBy(items, kindOf)} show={show} /> },
   { id: 'maturing', title: 'Savings maturing', group: 'Savings and income', about: 'Fixed accounts in the order they end.', size: 3, wide: [2, 4], body: ({ items, sheet, day, show }) => (
     <Few rows={maturing(items)} empty="No fixed savings with a maturity date." draw={(h) => (
       <><Name title={h.account} sub={`${h.holder}, ${money(h.value, show)}, ${showDay(h.matures!)}`} />
@@ -84,7 +85,6 @@ export const widgets: Widget[] = [
       <><Name title={e.title} sub={showDay(e.day)} /><span class="mu sm" style={{ whiteSpace: 'nowrap' }}>{daysAway(e.day, day)}</span></>)} />
       <div><button onClick={() => actions.open('calendar')}>Open calendar</button></div></>) },
   { id: 'owners', title: 'By owner', group: 'Wealth', about: 'How the total is split between you.', size: 2, wide: [2, 4], body: ({ items, show }) => <Bars rows={groupBy(items, (h) => h.holder)} show={show} /> },
-  { id: 'types', title: 'By account type', group: 'Wealth', about: 'Totals for ISAs, savings, pensions and other account types.', size: 2, wide: [2, 4], body: ({ items, show }) => <Bars rows={groupBy(items, (h) => h.type)} show={show} /> },
   { id: 'interest', title: 'Passive income', group: 'Savings and income', about: 'Interest and dividends for a year, by kind.', size: 2, wide: [2, 3], body: ({ items, sheet, day, show, owner }) => {
     const streams = passiveIncome(sheet, items, day, owner)
     const kinds = new Map<string, number>()
@@ -134,7 +134,7 @@ export const widgets: Widget[] = [
         {paid[p] != null && <div class="span" role="img" aria-label={`${pct(Math.min(1, paid[p] / RULES.isaYearly))} used`}><i style={{ width: `${Math.min(1, paid[p] / RULES.isaYearly) * 100}%` }} /></div>}</div>)}
       <div><button onClick={() => actions.open('tax', 'save')}>Open Save tax</button></div></>)
   } },
-  { id: 'spread', title: 'Spread chart', group: 'Wealth', about: 'A ring chart to tap, by asset class, provider or account type.', extra: true, size: 3, wide: [3, 6], body: (d) => <Spread {...d} /> },
+  { id: 'spread', title: 'Spread chart', group: 'Wealth', about: 'A ring chart to tap, by type or provider.', extra: true, size: 3, wide: [3, 6], body: (d) => <Spread {...d} /> },
   { id: 'largest', title: 'Largest holdings', group: 'Wealth', about: 'Your biggest accounts and their share of the total.', extra: true, size: 3, wide: [2, 4], body: ({ items, show }) => {
     const total = totalOf(items) || 1
     return <Few rows={items.filter((h) => h.value > 0).sort((a, b) => b.value - a.value)} empty="No holdings with a value." draw={(h) => (

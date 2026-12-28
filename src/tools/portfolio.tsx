@@ -3,7 +3,7 @@ import { daysAway, money, moneyChange, pct, quiet, showDay, today, type Day } fr
 import type { Sheet } from '../core/sheet'
 import { accountForm, canClose, closeForm, confirmForm, dividendForm, holdingForm, pensionForm } from '../core/edit'
 import { actions, useStore } from '../core/store'
-import { byMaturity, chartGroups, dividendTotals, growthSteps, holders, totalOf, trend, trendOf, valueHoldings, type Valued } from '../core/wealth'
+import { kindOf, byMaturity, chartGroups, dividendTotals, growthSteps, holders, totalOf, trend, trendOf, valueHoldings, type Valued } from '../core/wealth'
 import { Donut, PaidIn } from './charts'
 import { Edit } from './edit'
 import { Income } from './income'
@@ -15,7 +15,7 @@ import { Title } from './help'
 const SORTS = [['value', 'Largest first'], ['name', 'By name'], ['updated', 'Oldest value first'], ['matures', 'Maturing soonest first']] as const
 type Sort = (typeof SORTS)[number][0]
 
-const GROUPS = [['assetClass', 'Asset class'], ['type', 'Account type'], ['institute', 'Provider'], ['holder', 'Owner']] as const
+const GROUPS = [['kind', 'Type'], ['institute', 'Provider'], ['holder', 'Owner']] as const
 type Group = (typeof GROUPS)[number][0]
 const RANGES = [['92', '3 months'], ['366', '1 year'], ['', 'All']] as const
 
@@ -23,7 +23,7 @@ function Detail({ h, sheet, day, show }: { h: Valued; sheet: Sheet; day: Day; sh
   const past = sheet.history.filter((r) => r.key === h.key).sort((a, b) => b.day - a.day).slice(0, 6)
   const cost = h.type === 'Shares' ? sheet.shareCost : h.paidIn
   const facts: [string, string][] = [
-    ['Asset class', h.assetClass],
+    ['Type', kindOf(h)],
     ...(h.rate ? [['Interest rate', pct2(h.rate)], ['Interest a year, before tax', money(h.value * h.rate, show)]] as [string, string][] : []),
     ...(h.matures ? [['Matures', `${showDay(h.matures)} (${daysAway(h.matures, day).toLowerCase()})`]] as [string, string][] : []),
     ...past.map((p): [string, string] => [`Value on ${showDay(p.day)}`, money(p.value, show)]),
@@ -44,13 +44,13 @@ const saves = (h: Valued) => !!h.rate || h.assetClass === 'Cash savings'
 const pct2 = (v: number) => `${(v * 100).toFixed(2)}%`
 
 function Holdings({ items, everyone, sheet, day, show, owner }: { items: Valued[]; everyone: Valued[]; sheet: Sheet; day: Day; show: boolean; owner: string }) {
-  const [group, setGroup] = useState<Group>('assetClass')
+  const [group, setGroup] = useState<Group>('kind')
   const [picked, setPicked] = useState('')
   const [range, setRange] = useState<string>('')
   const [order, setSort] = useState<Sort>('value')
   const [open, setOpen] = useState('')
   const [empty, setEmpty] = useState(false)
-  const by = (h: Valued) => h[group] || 'Not set'
+  const by = (h: Valued) => (group === 'kind' ? kindOf(h) : h[group]) || 'Not set'
   // Colours come from the whole portfolio, so a group keeps its colour when one person is shown.
   const groups = chartGroups(everyone, by)
   const colorOf = (h: Valued) => `var(--s${groups.findIndex((g) => g.names.includes(by(h))) + 1 || 1})`

@@ -41,6 +41,16 @@ export function groupBy(items: Valued[], pick: (h: Valued) => string) {
     .sort((a, b) => b.value - a.value)
 }
 
+/**
+ * One name for what the money is in and how it is taxed, from the sheet's Asset class and Type columns.
+ * They only disagree for ISAs, which can hold cash or investments, and for funds, which can be inside an ISA or not.
+ */
+export function kindOf({ type, assetClass }: Pick<Holding, 'type' | 'assetClass'>) {
+  if (assetClass === 'Not set') return type || assetClass
+  if (type === 'ISA') return assetClass === 'Cash savings' ? 'Cash ISAs' : 'Investment ISAs'
+  return assetClass === 'Funds' ? 'Funds outside ISAs' : assetClass
+}
+
 /** Groups for a chart. The smallest are joined as "Other", so there are never more than there are colours. */
 export function chartGroups(items: Valued[], pick: (h: Valued) => string, most = 8) {
   const all = groupBy(items.filter((h) => h.value > 0), pick).map((g) => ({ ...g, names: [g.name] }))
@@ -82,6 +92,12 @@ export const yearlyInterest = (items: Valued[]) => sum(items, (h) => (h.rate ? h
 
 export const withCost = (items: Valued[]) =>
   items.filter((h) => h.paidIn != null && h.paidIn > 0).map((h) => ({ ...h, gain: h.value - h.paidIn!, gainShare: (h.value - h.paidIn!) / h.paidIn! }))
+
+/** "By account type" is now part of "Where it is". A layout that showed only the first shows the second in its place. */
+export function joined<L extends { order: string[]; hidden: string[] }>(saved?: L): L | undefined {
+  if (!saved?.order.includes('types') || saved.hidden.includes('types') || !saved.hidden.includes('assets')) return saved
+  return { ...saved, order: saved.order.filter((id) => id !== 'assets').map((id) => (id === 'types' ? 'assets' : id)), hidden: saved.hidden.filter((id) => id !== 'assets') }
+}
 
 /** The order of the widgets and which are put away. An extra that this device's layout has never held stays in the library. */
 export function arrange(widgets: { id: string; extra?: true }[], saved?: { order: string[]; hidden: string[] }) {
