@@ -1,5 +1,6 @@
 import { showTime } from '../core/format'
 import { actions, isViewer, useStore } from '../core/store'
+import { Title } from './help'
 
 /** What someone who can only view sees above every tool. */
 export function ViewerNote() {
@@ -19,13 +20,13 @@ export function Sharing() {
   if (s.demo || !s.vault.rights) return null
   const off = !!s.busy
   if (isViewer(s)) return (
-    <section class="card stack"><h2>View only</h2>
+    <section class="card stack"><Title help="x-viewer">View only</Title>
       <p>This Google account can view the sheet but not change it, so the app is read-only here. You can try changes in the planning tools. They are not saved.</p>
       <p>{s.vault.shared ? <>Plans, risk limits and dates come from {s.vault.shared.by || 'the sheet’s owner'}. Last read {showTime(s.vault.shared.readAt)}.</> : 'No shared plans have been opened yet.'}</p>
       <div><button disabled={off} onClick={actions.openShared}>{s.vault.shared ? 'Open a different file' : 'Open shared plans'}</button></div></section>
   )
   return (
-    <section class="card stack"><h2>Sharing your plans</h2>
+    <section class="card stack"><Title help="x-share">Sharing your plans</Title>
       <p>Let someone who can open your sheet also see your plans, risk limits, Save tax choices and added dates. They cannot change them. This includes the birth months, pay and pension amounts you typed in the app.</p>
       {s.people == null ? <div><button disabled={off} onClick={actions.loadPeople}>See who can open the sheet</button></div>
         : !s.people.length ? <p class="mu">Nobody else has been given the sheet by name. Share it in Google Sheets first, as Viewer.</p>

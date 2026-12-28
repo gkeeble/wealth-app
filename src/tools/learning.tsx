@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks'
 import { showDay, today } from '../core/format'
 import { daysSeen, startLearning, VIEWS, type Suggestion } from '../core/learn'
 import { actions, useStore } from '../core/store'
+import { Title } from './help'
 
 /** One suggestion at a time, so Overview stays about the figures. */
 export const Suggest = ({ s }: { s: Suggestion }) => (
@@ -17,7 +18,7 @@ export function Learned() {
   const used = Object.keys(VIEWS).map((v) => ({ v, n: daysSeen(l, v, day) })).filter((x) => x.n).sort((a, b) => b.n - a.n)
   const noticed = used.length > 0 || l.saves.length > 0 || Object.keys(l.starts).length > 0
   return (
-    <section class="card stack"><div class="head"><h2>Learning from use</h2>
+    <section class="card stack"><div class="head"><Title help="x-learn">Learning from use</Title>
       <button class="switch" role="switch" aria-checked={l.on} onClick={() => actions.setLearning({ on: !l.on })}>Make suggestions<span class="track" aria-hidden="true"><i /></span></button></div>
       <p>{l.on ? 'The app notes which views you open and the days you update your sheet, then suggests changes on Overview. Nothing changes until you say yes.' : 'Off. The app notes nothing new, and what it learned before has no effect.'}</p>
       <div><h3>What it has learned</h3>

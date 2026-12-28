@@ -10,6 +10,7 @@ import { byBank, measures } from '../core/risk'
 import type { Sheet } from '../core/sheet'
 import { actions } from '../core/store'
 import { RULES, sevenOn } from '../core/tax'
+import type { HELP, HelpId } from '../core/help'
 import { currentReturn, deadline, yearEnd } from '../core/taxreturn'
 import { earnings, waysToSave } from '../core/ways'
 import { chartGroups, groupBy, holders, maturing, outOfDate, sum, totalOf, trend, withCost, type Valued } from '../core/wealth'
@@ -19,7 +20,10 @@ import { Trend } from './trend'
 
 export interface Data { items: Valued[]; sheet: Sheet; day: Day; show: boolean; owner: string; own: OwnDate[]; all: Valued[]; plans: Plans; monthly: number[]; risk: Omit<RiskChoices, 'at'>; taxed?: TaxChoices }
 /** An extra stays in the library until it is added. `size` is the usual width in columns out of six, and `wide` the narrowest and widest its content suits. */
-export interface Widget { id: string; title: string; group: Group; about: string; extra?: true; size: number; wide: readonly [number, number]; body: (d: Data) => ComponentChildren }
+export interface Widget { id: WidgetId; title: string; group: Group; about: string; extra?: true; size: number; wide: readonly [number, number]; body: (d: Data) => ComponentChildren }
+
+/** Every widget needs help under the same name in help.ts. */
+type WidgetId = { [K in HelpId]: (typeof HELP)[K]['at'] extends readonly ['overview'] ? K : never }[HelpId]
 
 export const GROUPS = ['Wealth', 'Savings and income', 'Looking ahead', 'Tax and risk'] as const
 export type Group = (typeof GROUPS)[number]

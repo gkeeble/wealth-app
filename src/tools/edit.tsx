@@ -5,6 +5,7 @@ import { fromSheetDay, money, moneyChange, showDay } from '../core/format'
 import type { Cell } from '../core/sheet'
 import { actions, isViewer, useStore, whyNot } from '../core/store'
 import { Few, MoneyBox } from './parts'
+import { Title } from './help'
 
 const iso = (c: Cell) => (typeof c === 'number' ? new Date(fromSheetDay(c) * 86_400_000).toISOString().slice(0, 10) : '')
 const fromIso = (s: string): Cell => { const t = Date.parse(`${s}T00:00:00Z`); return Number.isFinite(t) ? toSheetDay(t / 86_400_000) : '' }
@@ -97,12 +98,12 @@ export function Changes() {
   const cell = (c: Cell) => (!s.show ? 'hidden' : typeof c === 'number' ? (Number.isInteger(c) && c < 1000 ? String(c) : money(c, true)) : c == null || c === '' ? '(blank)' : String(c))
   return (
     <>
-      {why !== 'viewer' && <section class="card stack"><h2>Changing the sheet</h2>
+      {why !== 'viewer' && <section class="card stack"><Title help="x-edit">Changing the sheet</Title>
         {why === 'demo' ? <p>Not available with made-up figures.</p>          : why === 'refresh' ? <p>Press Refresh above first, so the app can check that your Google account may change the sheet.</p>
             : <><div><button class="switch" role="switch" aria-checked={!!s.vault.editing} onClick={() => actions.setEditing(!s.vault.editing)}>Allow changes from this device<span class="track" aria-hidden="true"><i /></span></button></div>
               <p>{s.vault.editing ? 'You see every change before it is saved. The app checks that the sheet has not changed since it was read, never touches formulas, and adds a row to the Change Log. It makes a backup before the first change of the day.' : 'Off, so the app only reads the sheet.'}</p>
               <p class="mu sm">Share the sheet as Viewer to let someone look without changing it. Google and the app both enforce that.</p></>}</section>}
-      {(made.length > 0 || (s.sheet?.log.length ?? 0) > 0) && <section class="card stack"><h2>Recent changes</h2>
+      {(made.length > 0 || (s.sheet?.log.length ?? 0) > 0) && <section class="card stack"><Title help="x-recent">Recent changes</Title>
         {made.length > 0 && <><h3>From this device</h3><Few rows={made} empty="" draw={(m) => <><span>{m.change.title}<br /><span class="mu sm">{showDay(Math.floor((m.at - new Date(m.at).getTimezoneOffset() * 60_000) / 86_400_000))}</span></span>{m.undone ? <span class="tag plain">Undone</span> : <button disabled={!!s.busy || !!why} onClick={() => void actions.undoChange(m.at)}>Undo</button>}</>} /></>}
         {!!s.sheet?.log.length && <details><summary>Everything in the Change Log</summary><Few rows={s.sheet.log} empty="" draw={(l) => <span>{l.item}<br /><span class="mu sm">{showDay(l.day)}, {l.tab} {l.cell}, {l.by}. {s.show ? `From ${cell(l.from)} to ${cell(l.to)}` : 'Show values to see the figures'}</span></span>} /></details>}</section>}
     </>

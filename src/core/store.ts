@@ -49,6 +49,8 @@ export interface State {
   tool: string
   /** The part of a tool to open first, when a link asks for one. */
   part: string
+  /** Goes up when a view has to be drawn afresh. */
+  visit: number
   vault: Vault
   sheet: Sheet | null
   /** Changes a viewer is trying out. They are never saved anywhere. */
@@ -62,7 +64,7 @@ const LOCK_AFTER = 10 * 60_000
 
 let state: State = {
   phase: vaultExists() ? 'locked' : 'new',
-  linked: true, demo: false, show: false, busy: '', problem: '', notice: '', undoable: 0, updateReady: false, needsSheet: false, tool: 'overview', part: '',
+  linked: true, demo: false, show: false, busy: '', problem: '', notice: '', undoable: 0, updateReady: false, needsSheet: false, tool: 'overview', part: '', visit: 0,
   vault: emptyVault(), sheet: null, trial: {}, people: null,
 }
 let key: Key | null = null
@@ -209,8 +211,9 @@ export const actions = {
     return write(undo(made.change), (_, list) => list.map((m) => (m.at === at ? { ...m, undone: true } : m)), `Undone: ${made.change.title}.`)
   },
   toggleShow: () => set({ show: !state.show }),
-  open(tool: string, part = '') {
-    set({ tool, part, notice: '', undoable: 0 })
+  /** Opening a view afresh leaves the one showing now, even in the same tool. */
+  open(tool: string, part = '', afresh = false) {
+    set({ tool, part, visit: state.visit + (afresh ? 1 : 0), notice: '', undoable: 0 })
     scrollTo(0, 0)
     if (tool !== 'settings' && tool !== 'overview') firstOpened(tool)
     actions.saw(tool, part)

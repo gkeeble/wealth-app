@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { findHelp, HELP, placeOf, topicOf, WORDS, type HelpId } from '../src/core/help'
 import { heightNow, nearestWidth, nextWidth } from '../src/core/size'
 import { emptyAppData, fromShared, merge, migrate, NewerData, SCHEMA, toShare } from '../src/core/appdata'
 import { demoSheet } from '../src/core/demo'
@@ -866,4 +867,19 @@ it('keeps widget sizes inside what suits the content', () => {
   expect([nearestWidth(3, 9, [2, 4], false), nearestWidth(3, -9, [2, 4], false), nearestWidth(3, 0.3, [2, 4], false), nearestWidth(2, 0, [2, 4], true)]).toEqual([4, 2, 3, 2])
   const rows = { by: 'rows' as const, min: 2, max: 3, start: 3 }
   expect([heightNow(undefined, rows), heightNow(9, rows), heightNow(1, rows)]).toEqual([3, 3, 2])
+})
+
+it('has help that can be found, and that every screen uses', () => {
+  const source = Object.values(import.meta.glob('../src/tools/*.tsx', { query: '?raw', import: 'default', eager: true })).join('\n')
+  for (const id of Object.keys(HELP) as HelpId[]) {
+    expect(placeOf(topicOf(id))).toBeTruthy()
+    expect(source.includes(`help="${id}"`) || source.includes(`Ask id="${id}"`) || source.includes(`{ id: '${id}', title`), id).toBe(true)
+  }
+  const used = Object.keys(HELP).flatMap((id) => topicOf(id as HelpId).words ?? [])
+  expect(used.every((w) => w in WORDS)).toBe(true)
+  expect(findHelp('taper').words[0]).toBe('taper')
+  expect(findHelp('seven gifts').topics).toEqual(expect.arrayContaining(['gifts', 'h-gifts']))
+  expect(findHelp('BACKUPS').topics[0]).toBe('x-copies')
+  expect(findHelp('  ')).toEqual({ topics: [], words: [] })
+  expect(findHelp('zebra')).toEqual({ topics: [], words: [] })
 })

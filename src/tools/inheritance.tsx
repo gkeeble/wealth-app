@@ -9,6 +9,7 @@ import { Columns } from './charts'
 import { Edit } from './edit'
 import { Pills } from './parts'
 import { Amount, Slide, type PlanView } from './planning'
+import { Ask, Title } from './help'
 
 const CHANGE = Date.UTC(2027, 3, 6) / 86_400_000
 
@@ -41,15 +42,15 @@ export function Inheritance({ v }: { v: PlanView }) {
   return (
     <>
       <Pills label="When" value={when} pick={setWhen} options={[...(day < CHANGE ? [['now', 'Today'], ['after', 'From April 2027']] as const : [['after', 'Today']] as const), ['end', 'End of this plan']]} />
-      <section class="card head"><div><p class="big">{money(tax, show)}</p><p class="mu">Inheritance Tax {end ? `when ${who} dies at ${result.end.age}, in today’s money` : 'if you both died with what you have now'}</p></div>
+      <section class="card head"><div><div class="titled"><p class="big">{money(tax, show)}</p><Ask id="h-total" /></div><p class="mu">Inheritance Tax {end ? `when ${who} dies at ${result.end.age}, in today’s money` : 'if you both died with what you have now'}</p></div>
         <div class="row facts"><span><strong>{pct(tax / all)}</strong><span class="mu sm">of what you leave</span></span><span><strong>{money(family, show)}</strong><span class="mu sm">reaches your family</span></span></div></section>
       {homeValue == null && <p class="note warn">Your home is not included. Add its value below, because it changes both the tax and the allowances.</p>}
       <div class="grid">
-        <section class="card stack w3"><h2>Where it goes</h2>
+        <section class="card stack w3"><Title help="h-flow">Where it goes</Title>
           <div class="flow" role="img" aria-label={flow.map(([n, x]) => `${n} ${pct(x / all)}`).join(', ')}>{flow.filter(([, x]) => x > 0).map(([n, x, c]) => <i key={n} style={{ width: `${(x / all) * 100}%`, background: c }} />)}</div>
           <div class="keys one">{flow.filter(([, x]) => x > 0).map(([n, x, c]) => <span><i style={{ background: c }} />{n}<strong>{money(x, show)}</strong><span class="mu">{pct(x / all)}</span></span>)}</div>
           {outside > 0 && <p class="mu sm">Before 6 April 2027 most unused pensions are outside Inheritance Tax. After that they count.</p>}</section>
-        <section class="card stack w3"><h2>How the tax is worked out</h2>
+        <section class="card stack w3"><Title help="h-steps">How the tax is worked out</Title>
           <div>{steps.filter(([, x]) => Math.abs(x) >= 1).map(([n, x]) => <p class="line split"><span>{n}</span><strong>{money(x, show)}</strong></p>)}
             <p class="line split"><span>Tax-free band{people.length > 1 && ', both of you'}<br /><span class="mu sm">{e.giftsCounted > 0 ? `After ${money(e.giftsCounted, show)} of gifts in the last seven years` : 'No recent gifts use it'}</span></span><strong>-{money(e.nil, show)}</strong></p>
             <p class="line split"><span>Home allowance<br /><span class="mu sm">{homeValue == null ? 'Needs a home value' : !facts.toChildren ? 'Only if it goes to children or grandchildren' : e.homeLost > 0 ? `Reduced by ${money(e.homeLost, show)}, because the total is above £2 million` : 'In full'}</span></span><strong>{e.homeBand > 0 && '-'}{money(e.homeBand, show)}</strong></p>
@@ -57,18 +58,18 @@ export function Inheritance({ v }: { v: PlanView }) {
             <p class="line split"><span>Tax at {pct(RULES.estateRate).replace('.0', '')}{e.giftTax > 0 && ', plus tax on gifts'}</span><strong>{money(tax, show)}</strong></p></div></section>
       </div>
       <div class="grid">
-        <section class="card stack w3"><h2>If {who} lives to a different age</h2>
+        <section class="card stack w3"><Title help="h-ages">If {who} lives to a different age</Title>
           <Columns items={byAge.map(({ a, r }) => { const t = r.end.estate.tax + r.end.estate.giftTax; return { id: String(a), name: String(a), value: t, label: show ? moneyShort(t, true) : '', say: money(t, show) } })} picked={age} pick={(a) => setAge(a === age ? '' : a)} />
           {chosen ? <div><p class="split"><span>Inheritance Tax at {chosen.a}</span><strong>{money(chosen.r.end.estate.tax + chosen.r.end.estate.giftTax, show)}</strong></p><p class="split"><span>Left at the end</span><strong>{money(chosen.r.end.left, show)}</strong></p><p class="split"><span>Reaches your family</span><strong>{money(chosen.r.end.family, show)}</strong></p>{chosen.r.end.who !== who && <p class="mu sm">Here {chosen.r.end.who} is the last to die, at {chosen.r.end.age}.</p>}</div>
             : <p class="mu sm">Inheritance Tax in today’s money, using this plan’s spending and growth. Tap an age.</p>}</section>
-        <section class="card stack w3"><h2>Try a change</h2>
+        <section class="card stack w3"><Title help="h-change">Try a change</Title>
           <Slide label="Give to family" value={plan.gift} min={0} max={1_000_000} step={25_000} say={plan.gift ? money(plan.gift, show) : 'Nothing extra'} set={(n, keep) => setPlan({ gift: n }, keep)} />
           <Slide label={`When ${worker} is`} value={plan.giftAge} min={ageOn(facts.born[worker], day)!} max={90} step={1} say={String(plan.giftAge)} set={(n, keep) => setPlan({ giftAge: n }, keep)} />
           <Slide label="Income Tax your family would pay on an inherited pension" value={facts.heirRate * 100} min={0} max={45} step={5} say={pct(facts.heirRate).replace('.0', '')} set={(n, keep) => { if (keep) setFacts({ heirRate: n / 100 }) }} />
           <p class="mu sm">Gifts are part of the plan, so see “End of this plan” for their effect. A gift counts for seven years. Family pay Income Tax on an inherited pension when the owner died at 75 or over.</p></section>
       </div>
       <Gifts v={v} />
-      <section class="card stack"><h2>Your home and debts</h2>
+      <section class="card stack"><Title help="h-home">Your home and debts</Title>
         <div class="fields"><Amount label="Home value today" hint={facts.home == null && sheet.home != null ? '(from your sheet)' : ''} value={homeValue} show={show} set={(n) => setFacts({ home: n })} /><Amount label="Mortgage and other debts" value={facts.debts} show={show} set={(n) => setFacts({ debts: n ?? 0 })} />
           <label class="inline"><input type="checkbox" checked={facts.toChildren} onChange={(ev) => setFacts({ toChildren: ev.currentTarget.checked })} />The home goes to children or grandchildren</label></div>
         {raw && sheet.home != null && <Edit label="Update the value in your sheet" make={() => homeForm(raw, day)} saved={() => setFacts({ home: null })} />}
@@ -82,7 +83,7 @@ function Gifts({ v: { sheet, day, show } }: { v: PlanView }) {
   const [open, setOpen] = useState(-1)
   const live = sheet.gifts.filter((g) => !g.exempt && sevenOn(g.day) > day), exempt = sheet.gifts.filter((g) => g.exempt)
   return (
-    <section class="card stack"><h2>Gifts and the seven-year rule</h2>
+    <section class="card stack"><Title help="h-gifts">Gifts and the seven-year rule</Title>
       {!sheet.gifts.length && <p class="mu">No gifts were read from the sheet. If it has gift tabs, press Refresh on Overview.</p>}
       <div>{live.map((g, i) => { const end = sevenOn(g.day), gone = Math.min(1, Math.max(0, (day - g.day) / (end - g.day))); const years = Math.floor(gone * 7); return (
         <button class={open === i ? 'pick on' : 'pick'} aria-expanded={open === i} onClick={() => setOpen(open === i ? -1 : i)}><span class="split"><span><strong>{g.to}</strong> {g.item}</span><strong>{money(g.amount, show)}</strong></span>

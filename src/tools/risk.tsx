@@ -7,6 +7,7 @@ import { actions, choicesOf, useStore } from '../core/store'
 import { Meter } from './charts'
 import { MoneyBox, Typed } from './parts'
 import { groupBy, totalOf, type Valued } from '../core/wealth'
+import { Title } from './help'
 
 const REACH: Record<Reach, string> = { days: 'Within days, after selling if needed', year: 'Within a year', later: 'Later than a year', unknown: 'Not known yet' }
 type Choices = Omit<RiskChoices, 'at'>
@@ -42,7 +43,7 @@ export function Risk({ items, sheet, day }: { items: Valued[]; sheet: Sheet; day
 
   return (
     <>
-      <section class="card stack"><h2>Checks against your limits</h2>
+      <section class="card stack"><Title help="r-checks">Checks against your limits</Title>
         <table class="holdings"><thead><tr><th scope="col">Risk</th><th scope="col">Now</th><th scope="col">Your limit</th><th scope="col">Result</th></tr></thead><tbody>
           {m.company.share > 0 && <Check name="One company" note={m.company.name} full={[m.company.share, c.limits.company]} now={pct(m.company.share)} limit={pct(c.limits.company)} state={share(m.company.share, 0, c.limits.company)} />}
           <Check full={[m.dollars.share, c.limits.dollars]} name="US dollars" note={m.dollars.unknown > 0 ? `Not known for ${pct(m.dollars.unknown)} of the total` : 'Including inside funds'} now={`${m.dollars.unknown > 0 ? 'At least ' : ''}${pct(m.dollars.share)}`} limit={pct(c.limits.dollars)} state={share(m.dollars.share, m.dollars.unknown, c.limits.dollars)} />
@@ -56,7 +57,7 @@ export function Risk({ items, sheet, day }: { items: Valued[]; sheet: Sheet; day
       </section>
 
       <div class="grid">
-        <section class="card stack w2"><h2>What if values fall?</h2>
+        <section class="card stack w2"><Title help="r-falls">What if values fall?</Title>
           {([['market', 'Share markets'], ['bond', 'Bonds'], ['company', 'Company shares'], ['dollar', 'US dollar']] as const).map(([k, l]) => (
             <label><span class="split"><span>{l}</span><strong>{f[k] ? `-${Math.round(f[k] * 100)}%` : 'No fall'}</strong></span><input type="range" min="0" max="60" step="5" value={f[k] * 100} onInput={(e) => setF({ ...f, [k]: e.currentTarget.valueAsNumber / 100 })} /></label>))}
           <p class="mu sm">A test you set, not a forecast.</p></section>
@@ -67,20 +68,20 @@ export function Risk({ items, sheet, day }: { items: Valued[]; sheet: Sheet; day
         </section>
       </div>
 
-      {mixes.length > 0 && <section class="card stack"><h2>What is inside your funds</h2>
+      {mixes.length > 0 && <section class="card stack"><Title help="r-inside">What is inside your funds</Title>
         <p class="mu">The app reads these from the sheet’s Assumptions tab. You can also type them here from each provider’s latest fund list, and clearing a box goes back to the sheet. Leave a box empty if you do not know. If Bonds is empty, the app counts everything not in shares as bonds. Do not count funds hedged to pounds as US dollars.</p>
         <table class="holdings"><thead><tr><th scope="col">Holding</th><th scope="col">In shares</th><th scope="col">In bonds</th><th scope="col">In US dollars</th></tr></thead><tbody>
           {mixes.map((h) => { const mix = mixOf(h, c, sheet); const set = (x: object) => save({ mix: { ...c.mix, [h.key]: { ...c.mix[h.key], ...x } } }); return (
             <tr key={h.key}><th scope="row">{h.account}<span class="mu sm">{h.holder}{insideOf(h, sheet) ? c.mix[h.key] && Object.values(c.mix[h.key]).some((v) => v != null) ? ', changed in the app' : ', from your sheet' : ''}</span></th><td data-l="In shares"><Percent blank label={`${h.account}, share in shares`} value={mix.shares} set={(v) => set({ shares: v })} /></td><td data-l="In bonds"><Percent blank hint={bondsIn(mix)} label={`${h.account}, share in bonds`} value={mix.bonds} set={(v) => set({ bonds: v })} /></td><td data-l="In US dollars"><Percent blank label={`${h.account}, share in US dollars`} value={mix.dollars} set={(v) => set({ dollars: v })} /></td></tr>) })}
         </tbody></table></section>}
 
-      <section class="card stack"><h2>How soon could you reach the money?</h2>
+      <section class="card stack"><Title help="r-reach">How soon could you reach the money?</Title>
         {m.reach.filter((r) => r.value > 0).map((r) => <div><div class="split"><span>{REACH[r.reach]}</span><span><strong>{money(r.value, show)}</strong> <span class="mu">{pct(r.share)}</span></span></div><div class="bar" style={{ width: pct(r.share) }} /></div>)}
         {unsureReach.length > 0 && <div class="fields">{unsureReach.map((h) => <label key={h.key}>{h.account} ({h.holder})<select value={c.access[h.key] ?? ''} onChange={(e) => { const access = { ...c.access }; const v = e.currentTarget.value; if (v) access[h.key] = v as Access; else delete access[h.key]; save({ access }) }}>
           <option value="">Not known</option>{(['days', 'year', 'later'] as Access[]).map((r) => <option value={r}>{REACH[r]}</option>)}</select></label>)}</div>}
         <p class="mu sm">Fixed savings use their maturity date, and the VCT its holding period. Tax and charges for taking money out are not included.</p></section>
 
-      {m.banks.length > 0 && <section class="card stack"><h2>Savings with each bank</h2>
+      {m.banks.length > 0 && <section class="card stack"><Title help="r-banks">Savings with each bank</Title>
         <table class="holdings"><thead><tr><th scope="col">Bank</th><th scope="col">Owner</th><th scope="col" class="n">Total</th><th scope="col">Against {money(c.limits.bank, true)}</th></tr></thead><tbody>
           {m.banks.map((b) => { const st = bankState(b.value); return <tr key={b.holder + b.bank}><th scope="row">{b.bank}</th><td data-l="Owner">{b.holder}</td><td data-l="Total" class="n"><strong>{money(b.value, show)}</strong></td><td data-l="Result"><span class={st === 'ok' ? 'tag good' : 'tag'}>{st === 'ok' ? 'Within' : st === 'at' ? 'At the limit' : 'Over'}</span></td></tr> })}
         </tbody></table>

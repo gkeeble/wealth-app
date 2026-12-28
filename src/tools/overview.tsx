@@ -9,6 +9,7 @@ import { arrange, holders, totalOf, valueHoldings } from '../core/wealth'
 import { Suggest } from './learning'
 import { Fit, Owners, Pills } from './parts'
 import { GROUPS, widgets, type Data, type Widget } from './widgets'
+import { Title } from './help'
 
 /** Slides widgets to their new places where the browser supports it. */
 function smoothly(change: () => void) {
@@ -22,7 +23,7 @@ function Library({ shown, data, add, remove }: { shown: string[]; data: Data; ad
   const [said, setSaid] = useState('')
   const list = widgets.filter((w) => (group === 'new' ? !shown.includes(w.id) : !group || w.group === group)), spare = widgets.length - shown.length
   return (
-    <section class="card stack"><div class="head"><h2>Widget library</h2><span class="mu sm">{shown.length} on your Overview, {spare} more to add</span></div>
+    <section class="card stack"><div class="head"><Title help="library">Widget library</Title><span class="mu sm">{shown.length} on your Overview, {spare} more to add</span></div>
       <Pills label="Kind of widget" value={group} pick={setGroup} options={[['new', 'Not added yet'], ...GROUPS.map((g) => [g, g] as const), ['', 'All']]} />
       <div class="library">{list.map((w) => { const on = shown.includes(w.id); return (
         <article key={w.id} class={on ? 'has' : ''}>
@@ -66,7 +67,7 @@ function Card({ w, data, size, edit }: { w: Widget; data: Data; size: Size; edit
   return (
     <section class={`card stack w${width} ${edit ? 'moving' : ''} ${pulled ? 'sizing' : ''}`} style={{ viewTransitionName: `w-${w.id}` }} draggable={!!edit}
       onDragStart={(e) => { if (from.current) e.preventDefault(); else edit?.hold() }} onDragOver={(e) => { if (edit) e.preventDefault() }} onDrop={(e) => { e.preventDefault(); edit?.drop() }}>
-      <div class="head"><h2>{w.title}</h2>
+      <div class="head">{edit ? <h2>{w.title}</h2> : <Title help={w.id}>{w.title}</Title>}
         {edit && <div class="row"><button aria-label={`Move ${w.title} earlier`} disabled={edit.first} onClick={edit.earlier}>←</button>
           <button aria-label={`Move ${w.title} later`} disabled={edit.last} onClick={edit.later}>→</button>
           <button aria-label={`Hide ${w.title}`} onClick={edit.hide}>Hide</button></div>}</div>
@@ -109,7 +110,7 @@ export function Overview() {
     return () => { for (const m of all) m.removeEventListener('change', f) }
   }, [])
   const saved = s.vault.app.layouts[device()]
-  const known = widgets.map((w) => w.id)
+  const known: string[] = widgets.map((w) => w.id)
   const { order, hidden: away } = arrange(widgets, saved)
   const learn = s.vault.app.learn ?? startLearning()
   // Widgets moved up by a suggestion come first without changing the saved layout, so switching that off puts them back.

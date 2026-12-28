@@ -7,6 +7,7 @@ import { useMarkets } from './market'
 import { Typed } from './parts'
 import type { PlanView } from './planning'
 import { ORDERS, yearName } from './retirement'
+import { Title } from './help'
 
 const COLORS = ['var(--s1)', 'var(--s2)', 'var(--s3)']
 
@@ -25,7 +26,7 @@ export function Scenarios({ v, open }: { v: PlanView; open: () => void }) {
   ] as [string, (x: (typeof runs)[number]) => number][]
   return (
     <>
-      <section class="card stack"><h2>What you would have, plan by plan</h2>
+      <section class="card stack"><Title help="s-lines">What you would have, plan by plan</Title>
         <Lines lines={runs.map((x, i) => ({ name: x.plan.name, color: COLORS[i], values: x.r.years.map((y) => y.total) }))} marks={marks} at={Math.min(at, marks.length - 1)} pick={setAt} show={show} label="Total each year for every plan" /></section>
       <div class="grid">{runs.map(({ plan, r }, i) => (
         <section key={i} class="card stack w2"><div class="split"><i class="dot" style={{ background: COLORS[i] }} /><Typed class="title" type="text" maxLength={40} aria-label={`Name of plan ${i + 1}`} value={plan.name} done={(t) => edit(i, { name: t || `Plan ${i + 1}` })} /></div>

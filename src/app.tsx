@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks'
 import { actions, isViewer, useStore } from './core/store'
+import { askHelp, HelpPanel } from './tools/help'
 import { tools } from './tools/registry'
 import { ViewerNote } from './tools/sharing'
 import { activateUpdate } from './update'
@@ -77,7 +78,7 @@ export function App() {
         {tools.map((t) => <button class={t.id === 'settings' ? 'wide' : ''} aria-current={t.id === id ? 'page' : undefined} onClick={() => actions.open(t.id)}>{t.title}</button>)}</nav>
       <main>
         <header class="head"><div class="named"><h1>{tool.title}</h1>{isViewer(s) && <span class="tag plain">View only</span>}</div>
-          <div class="row"><button class="narrow" aria-label="Settings" aria-current={id === 'settings' ? 'page' : undefined} onClick={() => actions.open('settings')}><Gear /></button><button class="switch" role="switch" aria-checked={s.show} onClick={actions.toggleShow}>Show values<span class="track" aria-hidden="true"><i /></span></button></div></header>
+          <div class="row"><button class="round" aria-label="Help" aria-haspopup="dialog" onClick={() => askHelp()}>?</button><button class="narrow" aria-label="Settings" aria-current={id === 'settings' ? 'page' : undefined} onClick={() => actions.open('settings')}><Gear /></button><button class="switch" role="switch" aria-checked={s.show} onClick={actions.toggleShow}>Show values<span class="track" aria-hidden="true"><i /></span></button></div></header>
         {s.demo && <section class="card note row"><span>These figures are made up.</span><button onClick={() => location.reload()}>Leave</button></section>}
         {s.updateReady && <section class="card note row"><span>A new version is ready.</span><button class="main" onClick={activateUpdate}>Update now</button></section>}
         <div role="status" class="stack">
@@ -86,8 +87,9 @@ export function App() {
           {s.notice && <section class="card note split"><span>{s.notice}</span><span class="row">{s.undoable > 0 && <button onClick={() => void actions.undoChange(s.undoable)}>Undo</button>}<button onClick={actions.dismiss}>Close</button></span></section>}
         </div>
         <ViewerNote />
-        {tool.id !== 'settings' && !s.sheet ? <Connect /> : <View key={id} />}
+        {tool.id !== 'settings' && !s.sheet ? <Connect /> : <View key={`${id}${s.visit}`} />}
       </main>
+      <HelpPanel />
     </div>
   )
 }

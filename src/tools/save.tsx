@@ -11,6 +11,7 @@ import { sum, valueHoldings, type Valued } from '../core/wealth'
 import { Columns } from './charts'
 import { Pills } from './parts'
 import { Amount, Slide } from './planning'
+import { Title } from './help'
 
 const whole = (p: number) => `${Math.round(p * 100)}%`
 const NOTHING = { match: null, drawRate: 0.2, isa: { year: '', paid: {} } }
@@ -84,7 +85,7 @@ function Pension({ pay, sheet, items, show }: { pay: Pay; sheet: Sheet; items: V
   const put = (change: Partial<typeof saved>) => { const { match, drawRate, isa } = { ...saved, ...change }; actions.setTax({ match, drawRate, isa }) }
   return (
     <>
-      <div class="head"><h2>{pay.holder}’s pension allowance</h2><Pills label="Tax year" value={which} pick={setWhich} options={[['this', n.year], ['next', nextYear(n.year)]]} /></div>
+      <div class="head"><Title help="v-allowance">{pay.holder}’s pension allowance</Title><Pills label="Tax year" value={which} pick={setWhich} options={[['this', n.year], ['next', nextYear(n.year)]]} /></div>
       {onCash && <p class="note">{onCash === 'shown' ? `The newest payslip shows no pension payment, so the months still to come are counted as cash instead of pension.` : `Your sheet says ${pay.holder} has switched to cash instead of pension${c?.cash?.since != null ? ` on ${showDay(c.cash.since)}` : ''}. The newest payslip does not show it yet. The figures here count cash from the next one.`}{!base.cash && ' The sheet does not give the amount of cash, so none is counted.'}</p>}
       <section class="card stack">
         <div class="head"><div><p class="big">{then.over > 0 ? `${money(then.over, show)} over` : 'Within the allowance'}</p>
@@ -95,7 +96,7 @@ function Pension({ pay, sheet, items, show }: { pay: Pay; sheet: Sheet; items: V
         {spent ? <p class="mu sm">Nothing is carried forward, because the last three tax years were all over the allowance.</p> : <p class="mu sm">Any unused allowance from the last three tax years is not counted here. It could reduce the charge.</p>}
       </section>
       <div class="grid">
-        <section class="card stack w3"><h2>Try a change</h2>
+        <section class="card stack w3"><Title help="v-try">Try a change</Title>
           {canMix && now.months > 0 && <Slide label="Months in the pension, then cash" value={stay} min={0} max={now.months} step={1} say={stay === 0 ? 'Cash throughout' : stay === now.months ? 'Pension throughout' : `${stay} pension, ${now.months - stay} cash`} set={(v) => setStay(v === now.months ? 12 : v)} />}
           {stay === 0 && canMix ? null : c && salary ? <Slide label={`${pay.holder} pays in, share of salary`} value={Math.round((own / salary) * 100)} min={0} max={Math.round(mostOf(c) * 100)} step={1} say={`${Math.round((own / salary) * 100)}%, ${money(own, show)} a month`} set={(v) => { setOwn(v === Math.round(c.chosen * 100) ? base.own : (salary * v) / 100); setUsed(false) }} />
             : <Slide label={`${pay.holder} pays in, a month`} value={own} min={0} max={top} step={10} say={money(own, show)} set={(v) => setOwn(Math.min(v, base.own))} />}
@@ -109,7 +110,7 @@ function Pension({ pay, sheet, items, show }: { pay: Pay; sheet: Sheet; items: V
           {saved.match == null ? <p class="note warn">Ask payroll for this figure before cutting anything. Below it you could lose employer money, which is still worth having.</p> : own < least - 1 && <p class="note warn">This is below what you need for the full employer amount. The app has not taken off the employer money you would lose.</p>}</>}
           {(Math.abs(own - base.own) > 1 || taxable !== base.taxable || stay !== (onCash ? 0 : now.months)) && <div><button onClick={() => { setOwn(base.own); setTaxable(base.taxable); setStays({ this: onCash ? 0 : 12, next: onCash ? 0 : 12 }); setUsed(false) }}>Back to today’s figures</button></div>}
         </section>
-        <section class="card stack w3"><h2>{changed ? `What that does in ${then.year}` : 'Where the charge stops'}</h2>
+        <section class="card stack w3"><Title help="v-result">{changed ? `What that does in ${then.year}` : 'Where the charge stops'}</Title>
           {changed && canMix && <p class="mu sm">Compared with {asWas} going into the pension throughout.</p>}
           {changed ? <div>
             <p class="line split"><span>More take-home pay</span><strong>{hand < 0 ? '-' : '+'}{money(Math.abs(hand), show)}</strong></p>
@@ -129,11 +130,11 @@ function Pension({ pay, sheet, items, show }: { pay: Pay; sheet: Sheet; items: V
       </div>
       {c && salary && <Compare pay={pay} c={c} salary={salary} taxable={taxable} other={other} worth={worth} own={own} stay={which === 'next' ? stay : null} pick={(p, m) => { setOwn(p === c.chosen ? base.own : p ? salary * p : own); if (canMix) { setWhich('next'); setStay(m, 'next') } }} drawRate={saved.drawRate} show={show} />}
       <div class="grid">
-        <section class="card stack w3"><h2>What £100 of pay is worth after all tax</h2>
+        <section class="card stack w3"><Title help="v-hundred">What £100 of pay is worth after all tax</Title>
           <Pills label="Income Tax when the pension is taken" value={String(saved.drawRate)} pick={(v) => put({ drawRate: Number(v) })} options={RULES.main.map((r) => [String(r), `${Math.round(r * 100)}% later`] as const)} />
           <div>{options.map(([id, name, v]) => <button class={cost === id ? 'pick on' : 'pick'} aria-expanded={cost === id} onClick={() => setCost(id)}><span class="split"><span>{name}</span><strong>£{Math.round(v * 100)}</strong></span><i class="mini" style={{ width: `${Math.max(0, v) * 100}%`, background: id === 'pay' ? 'var(--s2)' : id === 'inside' ? 'var(--s1)' : 'var(--s4)' }} />{cost === id && <span class="mu sm">{why[id]}</span>}</button>)}</div>
           <p class="mu sm">Employer money over the allowance is worth £{Math.round(worth.employerOver * 100)} for each £100, and costs you no pay. The buttons set the Income Tax rate you expect when you take the pension. Growth is left out, because it is tax-free in a pension and in an ISA.</p></section>
-        {pay.past.length > 0 && <section class="card stack w3"><h2>Over the allowance in earlier years</h2>
+        {pay.past.length > 0 && <section class="card stack w3"><Title help="v-past">Over the allowance in earlier years</Title>
           <Columns items={pay.past.map((p) => ({ id: p.year, name: p.year, value: p.over, label: show ? moneyShort(p.over, true) : '', say: money(p.over, show) }))} picked={picked} pick={setPicked} />
           {past && <div><p class="line split"><span>{past.year} allowance</span><strong>{money(past.allowance, show)}</strong></p><p class="line split"><span>Over by</span><strong>{money(past.over, show)}</strong></p><p class="line split"><span>Charge on the sheet’s estimate</span><strong>{money(past.charge, show)}</strong></p></div>}
           <p class="mu sm">From the sheet’s Pay tab. A charge goes on the tax return for its year. Past returns shows what was declared.</p></section>}
@@ -157,7 +158,7 @@ function Compare({ pay, c, salary, taxable, other, worth, own, stay, pick, drawR
   const shown = here ?? (c.cash && stay != null ? fullYear(pay, c, salary, taxable, other, worth, share, stay) : now)
   return (
     <>
-      <section class="card stack"><h2>What each percentage is worth in a full year</h2>
+      <section class="card stack"><Title help="v-percent">What each percentage is worth in a full year</Title>
         <p>{best.own === 0 ? (c.cash ? 'Cash all year comes out best' : 'Paying nothing in comes out best') : <><strong>{whole(best.own)}</strong> comes out best</>} on these figures{best.own !== now.own && <>, by <strong>{money(best.worth - now.worth, show)}</strong> a year over {whole(now.own)}</>}. This is after Income Tax, National Insurance, the pension charge and {whole(drawRate)} tax later, compared with {c.cash ? 'no pension and no cash' : 'paying nothing in'}.</p>
         <Columns items={list.map((x) => ({ id: id(x.own), name: name(x.own), value: x.worth, label: show ? thousands(x.worth) : '', say: money(x.worth, show) }))} picked={here ? id(here.own) : ''} pick={(p) => pick(Number(p) / 100, Number(p) ? 12 : 0)} />
         <div><p class="line split"><span>{shown.stay === 0 ? 'With cash all year' : `At ${mixName(shown)}`}, {pay.holder} pays</span><strong>{money(shown.mine, show)}</strong></p><p class="line split"><span>The company pays</span><strong>{money(shown.company, show)}</strong></p>{c.cash && <p class="line split"><span>Cash before tax</span><strong>{money(shown.cash, show)}</strong></p>}<p class="line split"><span>Pension charge</span><strong>{money(shown.charge, show)}</strong></p><p class="line split"><span>Worth after all tax</span><strong>{money(shown.worth, show)}</strong></p></div>
@@ -177,7 +178,7 @@ function Mix({ pay, c, salary, taxable, other, worth, share, stay, pick, show }:
   const offer = (x: Choice, title: string, more: string) => (
     <button class={on(x) ? 'pick on' : 'pick'} aria-pressed={on(x)} onClick={() => pick(x.own, x.stay)}><span class="split"><span>{title}: {mixName(x)}</span><strong>{money(x.worth, show)}</strong></span><i class="mini" style={{ width: `${Math.max(0, x.worth / best.worth) * 100}%`, background: 'var(--s1)' }} /><span class="mu sm">{more}</span></button>)
   return (
-    <section class="card stack"><h2>Pension for some months, then cash</h2>
+    <section class="card stack"><Title help="v-months">Pension for some months, then cash</Title>
       <p>The first months use up the allowance and collect the company’s money. Cash then avoids the charge. Tap one to try it above.</p>
       <div>{offer(best, same ? 'Best' : 'Highest', best.over > 0 ? `${money(best.over, show)} over the allowance, with a charge of ${money(best.charge, show)} already taken off. The charge has to go on a tax return.` : 'No pension charge.')}
         {!same && offer(free, 'Best with no charge', `${money(best.worth - free.worth, show)} a year less, and nothing extra to report.`)}</div>
@@ -195,7 +196,7 @@ function Ways({ sheet, items, people, year, show }: { sheet: Sheet; items: Value
   const unknown = people.filter((p) => !e[p].dividends)
   if (!list.length) return null
   return (
-    <section class="card stack"><h2>Other ways to pay less tax</h2><p class="mu">Estimated tax saved in {nextYear(year)}, largest first. Tap one to see how it works and what to check.</p>
+    <section class="card stack"><Title help="v-ways">Other ways to pay less tax</Title><p class="mu">Estimated tax saved in {nextYear(year)}, largest first. Tap one to see how it works and what to check.</p>
       <div>{list.map((w) => <button key={w.id} class={open === w.id ? 'pick on' : 'pick'} aria-expanded={open === w.id} onClick={() => setOpen(open === w.id ? '' : w.id)}>
         <span class="split"><span>{w.title}{w.kind === 'inheritance' && <> <span class="tag plain">Inheritance Tax</span></>}</span><strong>{money(w.saves, show)}</strong></span><i class="mini" style={{ width: `${(w.saves / most) * 100}%`, background: w.kind === 'yearly' ? 'var(--s3)' : 'var(--s4)' }} />
         {open === w.id && <span class="mu sm">{w.how}</span>}{open === w.id && <span class="mu sm"><strong>Check:</strong> {w.check}</span>}</button>)}</div>
@@ -210,7 +211,7 @@ function Isa({ people, year, day, show }: { people: string[]; year: string; day:
   const last = yearEnd(year)
   const set = (p: string, n: number | null) => { const next = { ...paid }; if (n == null) delete next[p]; else next[p] = n; actions.setTax({ match: saved.match, drawRate: saved.drawRate, isa: { year, paid: next } }) }
   return (
-    <section class="card stack"><div class="head"><h2>ISA allowance for {year}</h2><span class="tag">{daysAway(last, day)} left</span></div>
+    <section class="card stack"><div class="head"><Title help="v-isa">ISA allowance for {year}</Title><span class="tag">{daysAway(last, day)} left</span></div>
       <p class="mu">Up to {money(RULES.isaYearly, true)} each by {showDay(last)}. It cannot be carried forward. Type what each of you has paid in since 6 April, not counting transfers.</p>
       <div class="fields">{people.map((p) => <div class="stack tight"><Amount label={`${p} has paid in`} value={paid[p] ?? null} show={show} set={(n) => set(p, n)} />
         {paid[p] != null && <><div class="span" role="img" aria-label={`${pct(Math.min(1, paid[p] / RULES.isaYearly))} used`}><i style={{ width: `${Math.min(1, paid[p] / RULES.isaYearly) * 100}%` }} /></div>

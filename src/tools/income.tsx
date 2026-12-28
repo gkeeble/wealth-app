@@ -6,6 +6,7 @@ import { totalOf, type Valued } from '../core/wealth'
 import { Columns, Donut, type Slice } from './charts'
 import { Pills } from './parts'
 import { PensionCard } from './portfolio'
+import { Ask, Title } from './help'
 
 const GROUPS = [['kind', 'Source'], ['tax', 'Tax'], ['provider', 'Provider'], ['holder', 'Owner']] as const
 type Group = (typeof GROUPS)[number][0]
@@ -42,13 +43,13 @@ export function Income({ items, sheet, day, show, owner }: { items: Valued[]; sh
   if (!streams.length) return <><section class="card"><p class="mu">The sheet shows no interest or dividends{owner && ` for ${owner}`}.</p></section><PensionCard sheet={sheet} show={show} owner={owner} /></>
   return (
     <>
-      <section class="card head"><div><p class="big">{money(total, show)}</p><p class="mu">passive income a year, before tax</p></div>
+      <section class="card head"><div><div class="titled"><p class="big">{money(total, show)}</p><Ask id="i-total" /></div><p class="mu">passive income a year, before tax</p></div>
         <div class="row facts"><span><strong>{money(total / 12, show)}</strong><span class="mu sm">a month on average</span></span><span><strong>{pct(worth ? total / worth : 0)}</strong><span class="mu sm">of {owner ? `${owner}’s` : 'your'} wealth</span></span><span><strong>{pct(yearlyTotal(streams.filter((s) => s.taxFree)) / total)}</strong><span class="mu sm">tax-free</span></span></div></section>
       <div class="grid">
-        <section class="card stack w3"><h2>Where it comes from</h2>
+        <section class="card stack w3"><Title help="i-source">Where it comes from</Title>
           <Pills label="Group income by" value={group} pick={(g) => { setGroup(g as Group); setPicked('') }} options={GROUPS.filter(([g]) => g !== 'holder' || !owner)} />
           <Donut slices={slices} total={total} show={show} picked={chosen?.name ?? ''} pick={setPicked} whole="A year" /></section>
-        <section class="card stack w3"><h2>{chart === 'ahead' ? 'If nothing is renewed' : 'Dividends received'}</h2>
+        <section class="card stack w3"><Title help="i-months">{chart === 'ahead' ? 'If nothing is renewed' : 'Dividends received'}</Title>
           <Pills label="Chart" value={chart} pick={(c) => { setChart(c); setColumn('') }} options={[['ahead', 'Next 12 months'], ['paid', 'Dividends paid']]} />
           <Columns items={months.map((m) => ({ id: String(m.month), name: month.format(m.month * MS), value: m.value, label: m.value ? moneyShort(m.value, show).replace('£XXX,XXX', '') : '', say: `${money(m.value, show)}${m.parts.length ? `, ${m.parts.length} ${chart === 'ahead' ? 'ending' : 'paid'}` : ''}` }))}
             picked={column} pick={(id) => setColumn(id === column ? '' : id)} />
@@ -56,7 +57,7 @@ export function Income({ items, sheet, day, show, owner }: { items: Valued[]; sh
             {here.parts.map((p) => <p class="split sm"><span>{p.name} {chart === 'ahead' ? 'ends' : 'paid'} {showDay(p.day)}</span><strong>{chart === 'ahead' ? '-' : ''}{money(p.value, show)}</strong></p>)}{!here.parts.length && <p class="mu sm">{chart === 'ahead' ? 'No fixed account ends this month.' : 'No dividends paid this month.'}</p>}</>
             : <p class="mu sm">{chart === 'ahead' ? 'The yearly amount left as each fixed account ends, if you did not renew it. Tap a month to see which.' : 'What arrived in each of the last 12 months. Tap a month to see it.'}</p>}</div></section>
       </div>
-      <section class="card"><div class="head"><h2>{chosen ? chosen.name : 'Every source'}</h2>{chosen && <button onClick={() => setPicked('')}>Show everything</button>}</div>
+      <section class="card"><div class="head"><Title help="i-list">{chosen ? chosen.name : 'Every source'}</Title>{chosen && <button onClick={() => setPicked('')}>Show everything</button>}</div>
         <table class="holdings"><thead><tr><th scope="col">Source</th><th scope="col">Owner</th><th scope="col">How it is worked out</th><th scope="col">Tax</th><th scope="col" class="n">A year</th></tr></thead><tbody>
           {list.map((s) => <tr key={s.key}><th scope="row">{s.name}<span class="mu sm">{s.kind}{s.ends != null && `, ends ${showDay(s.ends)}`}</span><i class="mini" style={{ width: `${(s.yearly / largest) * 100}%`, background: slices.find((x) => x.names.includes(by(s, group)))?.color }} /></th>
             <td data-l="Owner">{s.holder || 'Not set'}</td><td data-l="Basis">{s.rate ? `${(s.rate * 100).toFixed(2)}% on today’s balance` : 'Paid in the last 12 months'}</td><td data-l="Tax">{s.taxFree ? <span class="tag good">Tax-free</span> : 'Taxable'}</td><td data-l="A year" class="n"><strong>{money(s.yearly, show)}</strong></td></tr>)}

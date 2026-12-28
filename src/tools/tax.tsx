@@ -7,6 +7,7 @@ import { Columns } from './charts'
 import { Edit } from './edit'
 import { Pills } from './parts'
 import { SaveTax } from './save'
+import { Title } from './help'
 
 const count = new Intl.NumberFormat('en-GB')
 const words = (e: Entry, label: string, show: boolean) =>
@@ -44,26 +45,26 @@ function Return({ data, name, year, setYear, day, show }: { data: TaxReturns; na
   return (
     <>
       <div class="grid">
-        <section class="card stack w3"><h2>{due >= day ? (finished ? `Send the ${year} return` : `${year} is still running`) : `The ${year} deadline has passed`}</h2>
+        <section class="card stack w3"><Title help="t-due">{due >= day ? (finished ? `Send the ${year} return` : `${year} is still running`) : `The ${year} deadline has passed`}</Title>
           <div><p class="big">{due >= day ? daysAway(finished ? due : yearEnd(year), day) : showDay(due)}</p>
             <p class="mu">{due < day ? (lastChange(year) >= day ? `If you sent it, you can change it until ${showDay(lastChange(year))}` : 'The usual time to change it has ended') : finished ? `until ${showDay(due)}, to send it online and pay` : `until the tax year ends on ${showDay(yearEnd(year))}. The return is due by ${showDay(due)}`}</p></div>
           {due >= day && <div class="span" role="img" aria-label={`${Math.round(share * 100)}% of the time has gone`}><i style={{ width: `${share * 100}%` }} /></div>}</section>
-        <section class="card stack w3"><h2>What is still needed</h2>
+        <section class="card stack w3"><Title help="t-needed">What is still needed</Title>
           {papers.length > 0 && <><div class="split"><span>Papers collected</span><strong>{got} of {papers.length}</strong></div><div class="chips" aria-hidden="true">{papers.map((p) => <i class={p.have ? 'done' : ''} />)}</div></>}
           <div class="split"><span>Lines not complete</span><strong>{gaps.length} of {person.lines.length}</strong></div><div class="chips" aria-hidden="true">{person.lines.map((l) => <i class={missing(l) ? '' : 'done'} />)}</div>
           {typeof person.missing[at] === 'number' && <p class="mu sm">The sheet counts {person.missing[at]} missing items, because it also counts each blank interest and dividend cell.</p>}</section>
       </div>
       <div class="grid">
-        <section class="card w3 stack"><div class="head"><h2>Figures for {year}</h2>{gaps.length > 0 && <button class={only ? 'on' : ''} aria-pressed={only} onClick={() => setOnly(!only)}>Only what is missing</button>}</div>
+        <section class="card w3 stack"><div class="head"><Title help="t-figures">Figures for {year}</Title>{gaps.length > 0 && <button class={only ? 'on' : ''} aria-pressed={only} onClick={() => setOnly(!only)}>Only what is missing</button>}</div>
           <div>{PAGES.map((page) => { const rows = shown.filter((l) => l.page === page); return rows.length > 0 && <div class="part"><h3>{page}</h3>{rows.map((l) => (<div key={l.label}>
             <button class={l === chosen ? 'pick on' : 'pick'} aria-pressed={l === chosen} onClick={() => setLine(l.label === line ? '' : l.label)}><span class="split"><span>{l.label}</span>{partial(l) ? <span class="tag">Not complete</span> : lineGap(l, at) ? <span class="tag">{words(l.values[at], l.label, show)}</span> : l.values[at] == null ? <span class="mu">None</span> : <strong>{words(l.values[at], l.label, show)}</strong>}</span></button>{l.label === line && <div class="inplace stack">{detail}</div>}</div>))}</div> })}</div></section>
         <section class="card w3 stack side"><h2>{chosen.label}</h2>{detail}</section>
       </div>
-      {interest.length > 0 && cell >= 0 && <section class="card stack"><div class="head"><h2>Interest received outside ISAs</h2>{inSheet()}</div>
+      {interest.length > 0 && cell >= 0 && <section class="card stack"><div class="head"><Title help="t-interest">Interest received outside ISAs</Title>{inSheet()}</div>
         <p class="mu">Take these from each provider’s yearly statement. The estimate uses today’s balances and rates, so it is a guide, not a figure for the return.</p>
         <table class="holdings"><thead><tr><th scope="col">Provider</th><th scope="col">{year}</th><th scope="col" class="n">Estimate for a year now</th></tr></thead><tbody>{interest.map((r) => <tr><th scope="row">{r.provider}<span class="mu sm">{quiet(r.note, show)}</span>{raw && <Edit plain label={`Enter ${year}`} make={() => interestForm(raw, r.provider, r.holder, year)} />}</th>
           <td data-l={year}>{isGap(r.values[cell]) ? <span class="tag">Not entered</span> : words(r.values[cell], '', show)}</td><td data-l="Estimate now" class="n">{r.estimate == null ? <span class="mu">None</span> : money(r.estimate, show)}</td></tr>)}</tbody></table></section>}
-      {papers.length > 0 && <section class="card stack"><div class="head"><h2>Papers for {year}</h2>{inSheet()}</div>
+      {papers.length > 0 && <section class="card stack"><div class="head"><Title help="t-papers">Papers for {year}</Title>{inSheet()}</div>
         <div>{[...papers].sort((a, b) => +a.have - +b.have).map((p) => <div key={p.name}><button class={open === p.name ? 'pick on' : 'pick'} aria-expanded={open === p.name} onClick={() => setOpen(open === p.name ? '' : p.name)}><span class="split"><span>{p.name}</span><span class={p.have ? 'tag good' : 'tag'}>{p.status || 'To get'}</span></span>{open === p.name && <span class="mu sm">{quiet(p.where, show)}{p.who === 'Both' && '. Needed for each of you.'}</span>}</button>{open === p.name && raw && <Edit label="Change the status" make={() => paperForm(raw, p.name)} />}</div>)}</div></section>}
     </>
   )
@@ -83,12 +84,12 @@ function Past({ data, name, day, show }: { data: TaxReturns; name: string; day: 
   const most = Math.max(...extras.map((r) => (typeof r.value === 'number' ? r.value : 0)), 1)
   return (
     <>
-      <section class="card stack"><h2>Possible extra tax if a return is corrected</h2>
+      <section class="card stack"><Title help="t-extra">Possible extra tax if a return is corrected</Title>
         <Columns items={past.years.map((y) => { const v = extra.total[extra.years.indexOf(y)]; const n = typeof v === 'number' ? v : null; return { id: y, name: y, value: n, label: n == null ? 'Not known' : moneyShort(n, show).replace('£XXX,XXX', ''), say: n == null ? 'Not known' : money(n, show) } })} picked={year} pick={setYear} />
         <p class="mu sm">An estimate to take to an accountant, not a tax bill. It leaves out interest and penalties.{unsettled > 0 && ` It includes ${money(unsettled, show)} that is still an open question.`} {lastChange(year) >= day ? `You can still change the ${year} return yourself until ${showDay(lastChange(year))} (${daysAway(lastChange(year), day).toLowerCase()}).` : `The usual time to change the ${year} return yourself has ended.`}</p>
         <div>{extras.map((r) => <button key={r.item} class={open === r.item ? 'pick on' : 'pick'} aria-expanded={open === r.item} onClick={() => setOpen(open === r.item ? '' : r.item)}><span class="split"><span>{r.item}{isOpen(r.note) && <> <span class="tag plain">Open question</span></>}</span>{typeof r.value === 'number' ? <strong>{money(r.value, show)}</strong> : <span class="tag">{words(r.value, r.item, show)}</span>}</span>
           {typeof r.value === 'number' && r.value > 0 && <i class="mini" style={{ width: `${(r.value / most) * 100}%`, background: 'var(--s1)' }} />}{open === r.item && <span class="mu sm">{quiet(r.note, show)}</span>}</button>)}</div></section>
-      <section class="card stack"><h2>{year}: filed compared with your records</h2>
+      <section class="card stack"><Title help="t-filed">{year}: filed compared with your records</Title>
         <div>{rows.sort((a, b) => order[a.match] - order[b.match]).map((r) => { const f = r.filed[at], k = r.records[at]; const top = Math.max(...[f, k].map((v) => (typeof v === 'number' ? Math.abs(v) : 0)), 1); return (
           <button key={r.item} class={open === `f${r.item}` ? 'pick on' : 'pick'} aria-expanded={open === `f${r.item}`} onClick={() => setOpen(open === `f${r.item}` ? '' : `f${r.item}`)}><span class="split"><span>{r.item}</span><span class={isOpen(r.note) ? 'tag plain' : r.match === 'same' ? 'tag good' : r.match === 'different' ? 'tag' : 'tag plain'}>{isOpen(r.note) ? 'Open question' : tags[r.match]}</span></span>
             {r.match !== 'same' && <span class="pair sm"><span class="mu">Filed</span><span>{typeof f === 'number' && f !== 0 && <i style={{ width: `${(Math.abs(f) / top) * 70}%` }} />}{words(f, r.item, show)}</span><span class="mu">Records</span><span>{typeof k === 'number' && k !== 0 && <i class="two" style={{ width: `${(Math.abs(k) / top) * 70}%` }} />}{words(k, r.item, show)}</span></span>}

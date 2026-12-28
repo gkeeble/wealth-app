@@ -7,6 +7,7 @@ import { actions, choicesOf, useStore } from '../core/store'
 import { sum, valueHoldings } from '../core/wealth'
 import { Mark } from './charts'
 import { Pills } from './parts'
+import { Title } from './help'
 
 const KINDS: DateKind[] = ['Savings', 'Tax', 'Investments', 'Gifts', 'Other']
 const MS = 86_400_000
@@ -69,19 +70,19 @@ export function Calendar() {
         <div class="row"><button onClick={() => setAdding(!adding)}>{adding ? 'Cancel' : 'Add a date'}</button><button disabled={!shown.length} onClick={download}>Save to my calendar</button></div></div>
       {adding && <form class="card fields" onSubmit={add}><label>What is due<input name="title" type="text" required maxLength={120} /></label><label>Date<input name="day" type="date" required min={new Date(day * MS).toISOString().slice(0, 10)} /></label>
         <label>Type<select name="kind">{KINDS.map((k) => <option selected={k === 'Other'}>{k}</option>)}</select></label><button class="main">Add</button></form>}
-      <section class="card stack"><div class="head"><h2>Next 12 months</h2><span class="mu sm">Bars show savings maturing. Marks show each type of date.</span></div>
+      <section class="card stack"><div class="head"><Title help="c-year">Next 12 months</Title><span class="mu sm">Bars show savings maturing. Marks show each type of date.</span></div>
         <div class="year">{months.map((m) => { const found = inMonth(m); const value = cash(m); const id = monthOf(m); return (
           <button key={id} class={month === id ? 'on' : ''} aria-pressed={month === id} aria-label={`${longMonth.format(m * MS)}, ${found.length} ${found.length === 1 ? 'date' : 'dates'}${value ? `, ${money(value, s.show)} maturing` : ''}`} onClick={() => go(id)}>
             <span class="tall">{value > 0 && <><span class="sm">{moneyShort(value, s.show)}</span><i style={{ height: `calc((100% - 22px) * ${value / most})` }} /></>}</span>
             <span class="marks">{kinds(found).map((k) => <Mark kind={k} />)}</span><strong>{monthName.format(m * MS)}</strong></button>) })}</div>
         {later > 0 && <div><button class={month === 'later' ? 'on' : ''} aria-pressed={month === 'later'} onClick={() => go('later')}>{later} after the next 12 months</button></div>}</section>
       <div class="grid">
-        <section class="card stack w3"><div class="split middle-row"><button aria-label="Month before" disabled={place === 0} onClick={() => step(-1)}>←</button><h2>{longMonth.format(open * MS)}</h2><button aria-label="Month after" disabled={place === 11} onClick={() => step(1)}>→</button></div>
+        <section class="card stack w3"><div class="split middle-row"><button aria-label="Month before" disabled={place === 0} onClick={() => step(-1)}>←</button><Title help="c-month">{longMonth.format(open * MS)}</Title><button aria-label="Month after" disabled={place === 11} onClick={() => step(1)}>→</button></div>
           <div class="days">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <span class="mu sm">{d}</span>)}
             {monthDays(open).map((d) => { if (d == null) return <span />; const found = list.filter((e) => e.day === d); const n = new Date(d * MS).getUTCDate(); return found.length
               ? <button key={d} class={picked === d ? 'has on' : 'has'} aria-pressed={picked === d} aria-label={`${showDay(d)}: ${found.map((e) => e.title).join(', ')}`} title={found.map((e) => e.title).join(', ')} onClick={() => { setPicked(picked === d ? null : d); setMonth(monthOf(open)) }}>{n}<span class="marks">{kinds(found).map((k) => <Mark kind={k} />)}</span></button>
               : <span key={d} class={d === day ? 'now' : d < day ? 'mu' : ''}>{n}</span> })}</div></section>
-        <section class="card stack w3"><div class="head"><h2>{picked != null ? showDay(picked) : month === 'later' ? 'After the next 12 months' : month ? longMonth.format(open * MS) : 'Everything coming up'}</h2>
+        <section class="card stack w3"><div class="head"><Title help="c-list">{picked != null ? showDay(picked) : month === 'later' ? 'After the next 12 months' : month ? longMonth.format(open * MS) : 'Everything coming up'}</Title>
           {month && <button onClick={() => { setMonth(''); setPicked(null) }}>Show everything</button>}</div>
           <div class="scroll">{shown.length ? shown.map(row) : <p class="mu">Nothing due. Pick another month or type.</p>}</div></section>
       </div>

@@ -10,6 +10,7 @@ import { Income } from './income'
 import { Bars, Few, Owners, Pills } from './parts'
 import { Risk } from './risk'
 import { Trend } from './trend'
+import { Title } from './help'
 
 const SORTS = [['value', 'Largest first'], ['name', 'By name'], ['updated', 'Oldest value first'], ['matures', 'Maturing soonest first']] as const
 type Sort = (typeof SORTS)[number][0]
@@ -70,10 +71,10 @@ function Holdings({ items, everyone, sheet, day, show, owner }: { items: Valued[
   return (
     <>
       <div class="grid">
-        <section class="card stack w3"><h2>How it is spread</h2>
+        <section class="card stack w3"><Title help="p-spread">How it is spread</Title>
           <Pills label="Group by" value={group} pick={(g) => { setGroup(g as Group); setPicked('') }} options={GROUPS.filter(([g]) => g !== 'holder' || !owner)} />
           <Donut slices={slices} total={worth} show={show} picked={chosen?.name ?? ''} pick={setPicked} whole={owner || 'Everything'} /></section>
-        <section class="card stack w3"><h2>{chosen ? `${chosen.name} over time` : 'Value over time'}</h2>
+        <section class="card stack w3"><Title help="p-time">{chosen ? `${chosen.name} over time` : 'Value over time'}</Title>
           <Pills label="Time shown" value={range} pick={setRange} options={RANGES} />
           <Trend key={range + owner + group + picked} points={points.filter((p) => !range || day - p.day <= +range)} show={show} />
           <p class="mu sm">Includes money paid in or taken out. The line grows with each snapshot on the History tab.</p></section>
@@ -83,7 +84,7 @@ function Holdings({ items, everyone, sheet, day, show, owner }: { items: Valued[
         <label class="inline">Sort<select value={sort} onChange={(e) => setSort(e.currentTarget.value as Sort)}>{SORTS.filter(([v]) => v !== 'matures' || dated).map(([v, l]) => <option value={v}>{l}</option>)}</select></label>
       </div>
       <section class="card">
-        <div class="split"><h2>{rows.length} holdings</h2><strong>{money(total, show)}</strong></div>
+        <div class="split"><Title help="p-list">{rows.length} holdings</Title><strong>{money(total, show)}</strong></div>
         <table class="holdings"><thead><tr><th scope="col">Holding</th><th scope="col">Owner</th><th scope="col" class="n">Value</th><th scope="col" class="n">{!rows.some(saves) ? 'Growth' : rows.every(saves) ? 'Interest a year' : 'Interest or growth'}</th><th scope="col">Value entered</th></tr></thead>
           <tbody>{rows.map((h) => {
             const paid = cost(h)
@@ -111,7 +112,7 @@ function Holdings({ items, everyone, sheet, day, show, owner }: { items: Valued[
 function Growth({ sheet, show, owner }: { sheet: Sheet; show: boolean; owner: string }) {
   const steps = growthSteps(sheet, owner || undefined)
   return (
-    <section class="card stack"><h2>Growth, apart from new money</h2>
+    <section class="card stack"><Title help="p-growth">Growth, apart from new money</Title>
       {steps.length ? <table><thead><tr><th scope="col">Between snapshots</th><th scope="col" class="n">Money in or out</th><th scope="col" class="n">Growth</th></tr></thead>
         <tbody>{steps.map((s) => <tr><td>{showDay(s.from)} to {showDay(s.day)}</td><td class="n">{moneyChange(s.flow, show)}</td><td class="n">{moneyChange(s.growth, show)}</td></tr>)}</tbody></table>
         : <p class="mu">This fills in once the History tab has a second snapshot. It then separates money you paid in from real growth.</p>}
@@ -124,7 +125,7 @@ export function PensionCard({ sheet, show, owner, later }: { sheet: Sheet; show:
   const { raw } = useStore().vault
   if (!list.length) return null
   return (
-    <section class="card stack"><h2>{later ? 'Pensions still to come' : 'Pensions that pay an income'}</h2>
+    <section class="card stack"><Title help="p-pensions">{later ? 'Pensions still to come' : 'Pensions that pay an income'}</Title>
       <p class="mu">{later ? 'Not in the figure above. ' : ''}These are an income rather than a pot of money, so they are not part of your total wealth.</p>
       {list.map((p) => <div>
         <div class="split line"><span><strong>{p.name}</strong><span class="mu">, {p.holder}</span></span><strong>{p.yearly == null ? 'Error in sheet' : `${money(p.yearly, show)} a year`}</strong></div>
@@ -141,7 +142,7 @@ function VctCard({ sheet, show, day }: { sheet: Sheet; show: boolean; day: Day }
   if (!v) return null
   const rows: [string, number | null, boolean?][] = [['Invested', v.invested], ['Value now', v.value], ['Dividends received', v.dividends], ['Return before tax relief', v.returnBefore, true], ['Return including tax relief', v.returnAfter, true]]
   return (
-    <section class="card stack w3"><h2>VCT</h2>
+    <section class="card stack w3"><Title help="p-vct">VCT</Title>
       <div>{rows.map(([k, n, change]) => <div class="split line"><span>{k}</span><strong>{n == null ? 'Error in sheet' : change ? moneyChange(n, show) : money(n, show)}</strong></div>)}</div>
       {v.holdUntil != null && <p class="mu sm">{v.holdUntil > day ? `Five-year holding period ends ${showDay(v.holdUntil)}. Selling sooner can mean losing the Income Tax relief.` : `The five-year holding period ended ${showDay(v.holdUntil)}.`}</p>}
     </section>
@@ -154,7 +155,7 @@ function DividendCard({ sheet, show, day }: { sheet: Sheet; show: boolean; day: 
   const guesses = sheet.dividends.filter((x) => x.estimated).sort((a, b) => b.day - a.day)
   const d = dividendTotals(sheet.dividends, day)
   return (
-    <section class="card stack w3"><h2>Dividends</h2>
+    <section class="card stack w3"><Title help="p-dividends">Dividends</Title>
       <div><p class="mid">{money(d.lastYear, show)}</p><p class="mu">paid in the last 12 months</p></div>
       {d.byHolding.length > 0 && <Bars rows={d.byHolding} show={show} />}
       <details><summary>By tax year</summary><table><tbody>{d.byTaxYear.map((y) => <tr><td>{y.name}</td><td>{money(y.value, show)}</td></tr>)}</tbody></table></details>

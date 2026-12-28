@@ -9,6 +9,7 @@ import { Inheritance } from './inheritance'
 import { MoneyBox, Pills, Typed } from './parts'
 import { Retirement } from './retirement'
 import { Scenarios } from './scenarios'
+import { Title } from './help'
 
 export interface PlanView {
   plans: Plans
@@ -60,7 +61,7 @@ function Details({ v }: { v: PlanView }) {
   const incomes = incomesOf(sheet, facts), onCash = takesCash(sheet, worker)
   const put = (key: 'pay' | 'paidIn' | 'statePension', p: string, n: number | null) => { const next = { ...facts[key] }; if (n == null) delete next[p]; else next[p] = n; setFacts({ [key]: next }) }
   return (
-    <section class="card stack"><h2>What these plans know about you</h2>
+    <section class="card stack"><Title help="n-about">What these plans know about you</Title>
       <p class="mu">Balances, pensions and gifts come from your sheet. These extra details are kept in the app’s own file in your Drive.</p>
       <BirthMonths people={people} facts={facts} set={setFacts} />
       <div class="fields">
@@ -84,7 +85,7 @@ function Gaps({ v }: { v: PlanView }) {
     ...(homeOf(sheet, facts) == null ? ['No home value is entered, so the home is left out of Inheritance Tax.'] : []),
     ...(payOf(sheet, facts, worker, v.day) > 0 && !paidInOf(sheet, facts, worker) ? [`Nothing is added to ${worker}’s pension or savings before retiring.${takesCash(sheet, worker) ? ` The sheet shows ${worker} on cash instead of pension, and that cash is not counted as saved. To plan for paying in again, see Tax, Save tax.` : ''}`] : [`Any tax charge for paying more than the pension allowance is not taken off. See Tax, Save tax.`]),
   ]
-  return list.length ? <section class="card note stack"><h2>Not counted yet</h2><ul>{list.map((t) => <li>{t}</li>)}</ul></section> : null
+  return list.length ? <section class="card note stack"><Title help="n-gaps">Not counted yet</Title><ul>{list.map((t) => <li>{t}</li>)}</ul></section> : null
 }
 
 export function Planning() {
