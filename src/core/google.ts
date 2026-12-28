@@ -1,5 +1,5 @@
 import { GIFTS, giftTab, TABS, SheetProblem, text, type Cell, type RawSheet } from './sheet'
-import type { AppData } from './appdata'
+import type { AppData, SharedFile } from './appdata'
 import { differences, FORMULAS, formulaCells, landed, LOG_HEAD, logRows, onlyEdits, requests, rowsOf, type Change, type Difference, type Look } from './edit'
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file'
@@ -7,6 +7,7 @@ const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets'
 const DRIVE = 'https://www.googleapis.com/drive/v3/files'
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files'
 const APP_FILE = { name: 'Wealth app data.json', tag: { wealthApp: 'data' } }
+const SHARED_FILE = { name: 'Wealth plans to view.json', tag: { wealthApp: 'shared' } }
 
 interface Config { clientId: string; apiKey: string; projectNumber: string }
 declare global { interface Window { google?: any; gapi?: any } }
@@ -78,20 +79,26 @@ export function signOut() {
   chooseAccount = true
 }
 
+/** One named person who may look and nothing more: never a link for anyone, an editor or a new owner. */
+const onlyViewer = (b: any) => Object.keys(b).sort().join() === 'emailAddress,role,type' && b.type === 'user' && b.role === 'reader' && typeof b.emailAddress === 'string'
+
 /** What one request may touch besides reading. */
-interface Allowed { ownFileId?: string; sheetId?: string }
+interface Allowed { ownFileId?: string; sheetId?: string; sharedFileId?: string }
 
 /**
- * The only route to Google. Everything may be read, but only two things may be changed: files the app made, and
- * single cells in the chosen sheet, through the short list of requests in edit.ts.
+ * The only route to Google. Everything may be read, but only three things may be changed: files the app made, who may
+ * view the shared copy of the plans, and single cells in the chosen sheet, through the short list of requests in edit.ts.
  */
-export function assertAllowed(url: string, method: string, { ownFileId, sheetId }: Allowed = {}, body?: unknown) {
+export function assertAllowed(url: string, method: string, { ownFileId, sheetId, sharedFileId }: Allowed = {}, body?: unknown) {
   if (method === 'GET') return
   const u = new URL(url)
   const path = u.pathname
   if (u.hostname === 'www.googleapis.com') {
     if (method === 'POST' && (path === '/drive/v3/files' || path === '/upload/drive/v3/files' || /^\/drive\/v3\/files\/[^/]+\/copy$/.test(path))) return
     if (method === 'PATCH' && ownFileId && path === `/upload/drive/v3/files/${ownFileId}`) return
+    const people = `/drive/v3/files/${sharedFileId}/permissions`
+    if (method === 'POST' && sharedFileId && path === people && typeof body === 'string' && onlyViewer(JSON.parse(body))) return
+    if (method === 'DELETE' && sharedFileId && path.startsWith(`${people}/`) && !path.slice(people.length + 1).includes('/')) return
   }
   if (u.hostname === 'sheets.googleapis.com' && method === 'POST' && sheetId && path === `/v4/spreadsheets/${encodeURIComponent(sheetId)}:batchUpdate` && typeof body === 'string' && onlyEdits(JSON.parse(body))) return
   throw new Error('Blocked: the app may not make this change.')
@@ -111,14 +118,19 @@ async function call(url: string, init: RequestInit = {}, allowed: Allowed = {}):
   throw new GoogleProblem(`Google refused the request (${r.status}). ${detail ?? ''}`.trim(), r.status)
 }
 
-export async function pickSheet(): Promise<{ id: string; name: string } | null> {
+type Picked = { id: string; name: string } | null
+export const pickSheet = () => pick('Choose your wealth sheet', (picker) => new picker.DocsView(picker.ViewId.SPREADSHEETS))
+/** Google lets the app open a file from someone else only after the person has picked it once. */
+export const pickShared = () => pick(`Choose “${SHARED_FILE.name}”`, (picker) => new picker.DocsView(picker.ViewId.DOCS).setMimeTypes('application/json').setOwnedByMe(false))
+
+async function pick(title: string, make: (picker: any) => any): Promise<Picked> {
   await script('https://apis.google.com/js/api.js')
   await new Promise<void>((ok, bad) => window.gapi.load('picker', { callback: ok, onerror: () => bad(new GoogleProblem('Google’s file chooser did not load.')) }))
   const { picker } = window.google
   return new Promise((done) => {
-    const view = new picker.DocsView(picker.ViewId.SPREADSHEETS).setMode(picker.DocsViewMode.LIST)
+    const view = make(picker).setMode(picker.DocsViewMode.LIST)
     new picker.PickerBuilder()
-      .setTitle('Choose your wealth sheet')
+      .setTitle(title)
       .addView(view)
       .setOAuthToken(token!.value)
       .setDeveloperKey(config!.apiKey)
@@ -170,7 +182,7 @@ const multipart = (meta: object, body: string) => {
 
 export async function findAppFile(): Promise<{ id: string; data: unknown } | null> {
   const q = new URLSearchParams({
-    q: "trashed = false and appProperties has { key='wealthApp' and value='data' }",
+    q: "trashed = false and 'me' in owners and appProperties has { key='wealthApp' and value='data' }",
     orderBy: 'createdTime', pageSize: '1', fields: 'files(id)',
   })
   const { files } = await (await call(`${DRIVE}?${q}`)).json()
@@ -187,6 +199,39 @@ export async function saveAppFile(id: string | undefined, data: AppData): Promis
   const r = await call(`${UPLOAD}?uploadType=multipart&fields=id`, { method: 'POST', ...multipart({ name: APP_FILE.name, appProperties: APP_FILE.tag }, text) })
   return (await r.json()).id
 }
+
+/** Makes the copy that others may view, or brings it up to date. */
+export async function saveShared(id: string | undefined, data: SharedFile): Promise<string> {
+  const text = JSON.stringify(data, null, 1)
+  if (id) {
+    await call(`${UPLOAD}/${id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: text }, { ownFileId: id })
+    return id
+  }
+  const r = await call(`${UPLOAD}?uploadType=multipart&fields=id`, { method: 'POST', ...multipart({ name: SHARED_FILE.name, appProperties: SHARED_FILE.tag }, text) })
+  return (await r.json()).id
+}
+
+/** A shared copy this person has opened before, perhaps on another device. */
+export async function findShared(): Promise<string | undefined> {
+  const q = new URLSearchParams({ q: "trashed = false and not 'me' in owners and appProperties has { key='wealthApp' and value='shared' }", pageSize: '1', fields: 'files(id)' })
+  return (await (await call(`${DRIVE}?${q}`)).json()).files[0]?.id
+}
+
+/** Null when the file is gone or no longer shared with this person. */
+export async function readShared(id: string): Promise<unknown> {
+  return call(`${DRIVE}/${encodeURIComponent(id)}?alt=media`).then((r) => r.json()).catch((e) => { if (e instanceof GoogleProblem && e.status === 404) return null; throw e })
+}
+
+export interface Person { name: string; email: string; canEdit: boolean; permission: string }
+/** People given a file by name, without its owner. */
+export async function peopleOn(id: string): Promise<Person[]> {
+  const { permissions = [] } = await (await call(`${DRIVE}/${encodeURIComponent(id)}?fields=permissions(id,type,role,emailAddress,displayName,deleted)`)).json()
+  return permissions.filter((p: any) => p.type === 'user' && p.role !== 'owner' && p.emailAddress && !p.deleted)
+    .map((p: any) => ({ name: p.displayName || p.emailAddress, email: p.emailAddress, canEdit: p.role === 'writer', permission: p.id }))
+}
+export const letView = (id: string, email: string) => call(`${DRIVE}/${encodeURIComponent(id)}/permissions?sendNotificationEmail=false`,
+  { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'user', role: 'reader', emailAddress: email }) }, { sharedFileId: encodeURIComponent(id) })
+export const stopView = (id: string, permission: string) => call(`${DRIVE}/${encodeURIComponent(id)}/permissions/${encodeURIComponent(permission)}`, { method: 'DELETE' }, { sharedFileId: encodeURIComponent(id) })
 
 async function backupFolder(): Promise<string> {
   const q = new URLSearchParams({ q: "trashed = false and appProperties has { key='wealthApp' and value='backups' }", pageSize: '1', fields: 'files(id)' })

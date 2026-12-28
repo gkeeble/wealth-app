@@ -4,7 +4,7 @@ A private, installable view of a wealth spreadsheet kept in Google Sheets. This 
 
 ## How it works
 
-- `src/core/google.ts` is the only code that talks to Google. `assertAllowed` blocks every change except to files the app made and single-cell edits to the chosen sheet.
+- `src/core/google.ts` is the only code that talks to Google. `assertAllowed` blocks every change except to files the app made and single-cell edits to the chosen sheet, and read-only sharing of one copy of the plans.
 - `src/core/edit.ts` builds every edit: which cells, what they held when read, and what they will hold. `writeChange` in `google.ts` reads those cells again, stops if anything differs, writes them with their Change Log rows in one request, and reads them back. Formulas are never overwritten.
 - `src/core/sheet.ts` reads the tabs by their headings. `src/core/wealth.ts` holds every calculation, so tools cannot disagree.
 - `src/core/tax.ts` holds the tax rules as data, with a source and check date for each. `src/core/plan.ts` runs a plan year by year from today to the second death.
@@ -13,6 +13,7 @@ A private, installable view of a wealth spreadsheet kept in Google Sheets. This 
 - `src/core/learn.ts` holds the rules that turn use into suggestions. It records views and days, never amounts, and nothing changes without a yes.
 - `src/core/vault.ts` encrypts the copy kept on the device (PBKDF2, AES-GCM). The passphrase is never stored.
 - `src/core/appdata.ts` describes the app's own Drive file. When its shape changes, raise `SCHEMA` and add a step to `steps`.
+- Someone with view access to the sheet gets a read-only app. `choicesOf` in `store.ts` gives them the owner's plans from the shared copy, and any change they try stays in memory. They get no backups.
 - `src/tools/registry.ts` lists the tools. A new tool is one file plus one line there.
 - Raise `version` in `package.json` for each release. The first refresh on a new version makes a backup.
 

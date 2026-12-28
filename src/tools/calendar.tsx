@@ -3,7 +3,7 @@ import type { DateKind } from '../core/appdata'
 import { entries, monthDays, toIcs, type Entry } from '../core/calendar'
 import { daysAway, money, moneyShort, showDay, today } from '../core/format'
 import { inForce } from '../core/learn'
-import { actions, useStore } from '../core/store'
+import { actions, choicesOf, useStore } from '../core/store'
 import { sum, valueHoldings } from '../core/wealth'
 import { Mark } from './charts'
 import { Pills } from './parts'
@@ -22,7 +22,7 @@ export function Calendar() {
   const [adding, setAdding] = useState(false)
   const day = today()
   const sheet = s.sheet!
-  const own = s.vault.app.dates?.items ?? []
+  const own = choicesOf(s).dates?.items ?? []
   const start = new Date(day * MS)
   const months = Array.from({ length: 12 }, (_, i) => Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + i, 1) / MS)
   const nextYear = Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 12, 1) / MS

@@ -3,7 +3,7 @@ import type { Access, RiskChoices } from '../core/appdata'
 import { money, pct, type Day } from '../core/format'
 import { bankOf, bondsIn, byBank, FSCS_LIMIT, FSCS_SOURCE, insideOf, measures, mixOf, needsMix, reachOf, startingChoices, stress, type Reach } from '../core/risk'
 import type { Sheet } from '../core/sheet'
-import { actions, useStore } from '../core/store'
+import { actions, choicesOf, useStore } from '../core/store'
 import { Meter } from './charts'
 import { MoneyBox, Typed } from './parts'
 import { groupBy, totalOf, type Valued } from '../core/wealth'
@@ -26,7 +26,7 @@ function Percent({ label, value, set, blank, hint }: { label: string; value: num
 export function Risk({ items, sheet, day }: { items: Valued[]; sheet: Sheet; day: Day }) {
   const s = useStore()
   const show = s.show
-  const c: Choices = s.vault.app.risk ?? startingChoices()
+  const c: Choices = choicesOf(s).risk ?? startingChoices()
   const save = (change: Partial<Choices>) => { const { limits, mix, access, banks } = { ...c, ...change }; actions.setRisk({ limits, mix, access, banks }) }
   const [f, setF] = useState({ market: 0.2, bond: 0.1, company: 0.3, dollar: 0.1 })
   const m = measures(items, c, sheet, day)

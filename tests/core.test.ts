@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { merge, migrate, NewerData, SCHEMA } from '../src/core/appdata'
+import { emptyAppData, fromShared, merge, migrate, NewerData, SCHEMA, toShare } from '../src/core/appdata'
 import { demoSheet } from '../src/core/demo'
 import { HIDDEN, fromSheetDay, money, moneyBox, moneyChange, moneyShort, readMoney, showDay, typedMoney } from '../src/core/format'
 import { assertAllowed } from '../src/core/google'
@@ -747,5 +747,28 @@ describe('learning from use', () => {
     const cleared = mergeLearning(a, { ...startLearning(), cleared: DAY * 86_400_000 + 1, at: DAY * 86_400_000 + 1 })
     expect(cleared.seen).toEqual({})
     expect(cleared.rules).toHaveLength(1)
+  })
+})
+
+describe('sharing plans', () => {
+  const plans = { ...startingPlans(), at: 4 }, risk = { ...startingChoices(), at: 5 }
+  it('shares plans and choices, and nothing about the sheet, layout or use', () => {
+    const file = toShare({ ...emptyAppData(), plans, risk, sheet: { id: 'SECRET', name: 'x', at: 1 }, layouts: { phone: { order: [], hidden: [], at: 1 } }, learn: startLearning(), sharing: { id: 'f', at: 1 } }, 'Alex')
+    expect(Object.keys(file).sort()).toEqual(['by', 'kind', 'plans', 'risk', 'schema'])
+    expect(fromShared(JSON.parse(JSON.stringify(file)))).toEqual({ by: 'Alex', parts: { plans, risk } })
+  })
+  it('refuses other files and newer ones', () => {
+    expect(fromShared({ schema: SCHEMA, layouts: {}, plans })).toBeNull()
+    expect(fromShared(null)).toBeNull()
+    expect(() => fromShared({ kind: 'wealth-plans', schema: 99 })).toThrow(NewerData)
+  })
+  it('can only add one named viewer, and only to the shared copy', () => {
+    const at = (id: string) => `https://www.googleapis.com/drive/v3/files/${id}/permissions`, good = { type: 'user', role: 'reader', emailAddress: 'a@b.c' }
+    const send = (body: object, id = 'shared', method = 'POST', rest = '') => () => assertAllowed(at(id) + rest, method, { sharedFileId: 'shared', sheetId: 'sheet', ownFileId: 'own' }, JSON.stringify(body))
+    expect(send(good)).not.toThrow()
+    expect(send({}, 'shared', 'DELETE', '/12')).not.toThrow()
+    for (const id of ['sheet', 'own']) { expect(send(good, id)).toThrow(); expect(send({}, id, 'DELETE', '/12')).toThrow() }
+    for (const bad of [{ ...good, role: 'writer' }, { ...good, role: 'owner' }, { type: 'anyone', role: 'reader' }, { ...good, type: 'domain' }, { ...good, transfer: true }]) expect(send(bad)).toThrow()
+    expect(send({}, 'shared', 'DELETE')).toThrow()
   })
 })

@@ -4,7 +4,7 @@ import { inHundred, outcomeOf, PAST, pathOf, PATHS, summarise, swingOf, type Mar
 import { DEFAULT_LIFE, type Plan } from '../core/plan'
 import { startingChoices } from '../core/risk'
 import type { Sheet } from '../core/sheet'
-import { useStore } from '../core/store'
+import { choicesOf, useStore } from '../core/store'
 import { Fan } from './layers'
 import { Slide, type PlanView } from './planning'
 
@@ -13,7 +13,7 @@ const done = new WeakMap<Sheet, Map<string, Market>>()
 
 /** The market test for each plan, worked out in short bursts so the screen stays smooth. Undefined until ready. */
 export function useMarkets(v: PlanView, plans: Plan[]): { markets: (Market | undefined)[]; progress: number } {
-  const risk = useStore().vault.app.risk ?? startingChoices()
+  const risk = choicesOf(useStore()).risk ?? startingChoices()
   const usual = useMemo(() => swingOf(v.items, risk, v.sheet).swing, [v.items, risk, v.sheet])
   const kept = done.get(v.sheet) ?? new Map<string, Market>()
   done.set(v.sheet, kept)
@@ -49,7 +49,7 @@ const Dots = ({ share }: { share: number }) => {
 
 export function MarketTest({ v, marks }: { v: PlanView; marks: string[] }) {
   const { plan, show, worker, setPlan, items, sheet, result } = v
-  const risk = useStore().vault.app.risk ?? startingChoices()
+  const risk = choicesOf(useStore()).risk ?? startingChoices()
   const usual = useMemo(() => swingOf(items, risk, sheet), [items, risk, sheet])
   const working = result.years[0].retired < 1
   const changes: [string, Partial<Plan>][] = [

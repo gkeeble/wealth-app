@@ -1,9 +1,10 @@
 import { useState } from 'preact/hooks'
 import { showTime } from '../core/format'
-import { actions, useStore } from '../core/store'
+import { actions, isViewer, useStore } from '../core/store'
 import { Changes } from './edit'
 import { Learned } from './learning'
 import { tools } from './registry'
+import { Sharing } from './sharing'
 
 export const THEME = 'wealth.theme'
 export function applyTheme() {
@@ -15,7 +16,7 @@ export function Settings() {
   const s = useStore()
   const [theme, setTheme] = useState(localStorage.getItem(THEME) ?? '')
   const [sure, setSure] = useState(false)
-  const { app } = s.vault
+  const { app } = s.vault, viewer = isViewer(s)
   const off = !!s.busy || s.demo
   const pick = (t: string) => { t ? localStorage.setItem(THEME, t) : localStorage.removeItem(THEME); setTheme(t); applyTheme() }
   return (
@@ -23,11 +24,12 @@ export function Settings() {
       <section class="card stack"><h2>Your sheet</h2>
         <p>{app.sheet ? <>The app reads <strong>{app.sheet.name}</strong>.{s.vault.readAt && ` Last read ${showTime(s.vault.readAt)}.`}</> : 'No sheet chosen yet.'}</p>
         <div class="row"><button disabled={off} onClick={() => actions.refresh()}>Refresh</button><button disabled={off} onClick={() => actions.refresh(true)}>Choose another sheet</button></div></section>
+      <Sharing />
       <Changes />
       <Learned />
-      <section class="card stack"><h2>Backups</h2>
-        <p>{app.backup ? `Last backup ${showTime(app.backup.at)}.` : 'No backup yet.'} A copy of the sheet and your settings goes in the “Wealth app backups” folder in your Google Drive the first time you use each new version.</p>
-        <div class="row"><button disabled={off} onClick={actions.backUpNow}>Back up now</button><button disabled={off} onClick={actions.exportAll}>Download as Excel</button></div></section>
+      <section class="card stack"><h2>{viewer ? 'Copies' : 'Backups'}</h2>
+        <p>{viewer ? 'The app never puts a copy of the sheet in your Google Drive. It keeps only your own screen layout there.' : <>{app.backup ? `Last backup ${showTime(app.backup.at)}.` : 'No backup yet.'} A copy of the sheet and your settings goes in the “Wealth app backups” folder in your Google Drive the first time you use each new version.</>}</p>
+        <div class="row">{!viewer && <button disabled={off} onClick={actions.backUpNow}>Back up now</button>}<button disabled={off} onClick={actions.exportAll}>Download as Excel</button></div></section>
       <section class="card stack"><h2>Appearance</h2>
         <div class="row">{[['', 'Match this device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => <button class={theme === v ? 'on' : ''} aria-pressed={theme === v} onClick={() => pick(v)}>{l}</button>)}</div></section>
       <section class="card stack"><h2>This device</h2>

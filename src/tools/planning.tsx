@@ -2,7 +2,7 @@ import { useMemo, useState } from 'preact/hooks'
 import { money, pct, today, type Day } from '../core/format'
 import { DEFAULT_LIFE, homeOf, incomesOf, paidInOf, payOf, peopleIn, runPlan, startingPlans, type Facts, type Plan, type Plans, type PlanResult } from '../core/plan'
 import type { Sheet } from '../core/sheet'
-import { actions, useStore } from '../core/store'
+import { actions, choicesOf, useStore } from '../core/store'
 import { RULES } from '../core/tax'
 import { valueHoldings, type Valued } from '../core/wealth'
 import { Inheritance } from './inheritance'
@@ -94,7 +94,7 @@ export function Planning() {
   const [view, setView] = useState<'retirement' | 'inheritance' | 'scenarios'>(s.part === 'inheritance' || s.part === 'scenarios' ? s.part : 'retirement')
   const [draft, setDraft] = useState<Plans | null>(null)
   const items = useMemo(() => valueHoldings(sheet, s.vault.lastGood), [sheet, s.vault.lastGood])
-  const plans: Plans = draft ?? s.vault.app.plans ?? startingPlans()
+  const plans: Plans = draft ?? choicesOf(s).plans ?? startingPlans()
   const people = peopleIn(items)
   const save = ({ facts, list, pick }: Plans) => { setDraft(null); actions.setPlans({ facts, list, pick }) }
   const setFacts = (change: Partial<Facts>) => save({ ...plans, facts: { ...plans.facts, ...change } })

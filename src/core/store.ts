@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import { emptyAppData, merge, migrate, type AppData, type Device, type Layout, type OwnDate, type RiskChoices, type TaxChoices } from './appdata'
+import { emptyAppData, fromShared, merge, migrate, toShare, type AppData, type Device, type Shareable, type Layout, type OwnDate, type RiskChoices, type TaxChoices } from './appdata'
 import { undo, say, type Change } from './edit'
 import { today } from './format'
 import * as google from './google'
@@ -22,10 +22,14 @@ interface Vault {
   /** Whether the person turned on changes to the sheet on this device. */
   editing?: boolean
   rights?: google.Rights
+  /** Plans, limits and dates that the sheet's owner lets this person view. */
+  shared?: { id: string; by: string; parts: Shareable; readAt: number }
   /** Changes made from this device, newest first, so they can be undone. */
   changes?: Made[]
 }
 export interface Made { at: number; change: Change; undone?: boolean }
+
+export interface Sharer extends google.Person { shared?: string }
 
 export interface State {
   phase: 'new' | 'locked' | 'open'
@@ -46,6 +50,10 @@ export interface State {
   part: string
   vault: Vault
   sheet: Sheet | null
+  /** Changes a viewer is trying out. They are never saved anywhere. */
+  trial: Shareable
+  /** Who can open the sheet, once asked for. Never kept. */
+  people: Sharer[] | null
 }
 
 const emptyVault = (): Vault => ({ app: emptyAppData(), unsaved: false, lastGood: {} })
@@ -54,7 +62,7 @@ const LOCK_AFTER = 10 * 60_000
 let state: State = {
   phase: vaultExists() ? 'locked' : 'new',
   linked: true, demo: false, show: false, busy: '', problem: '', notice: '', undoable: 0, updateReady: false, needsSheet: false, tool: 'overview', part: '',
-  vault: emptyVault(), sheet: null,
+  vault: emptyVault(), sheet: null, trial: {}, people: null,
 }
 let key: Key | null = null
 const listeners = new Set<() => void>()
@@ -74,6 +82,11 @@ export function useStore(): State {
   return state
 }
 
+/** Google says this account may look at the sheet but not change it. */
+export const isViewer = (s: State) => s.vault.rights?.canEdit === false
+/** The plans, limits, tax choices and dates in force: a viewer's come from the owner, never from the viewer's own file. */
+export const choicesOf = (s: State): Shareable => (isViewer(s) ? { ...s.vault.shared?.parts, ...s.trial } : s.vault.app)
+
 export const device = (): Device => (matchMedia('(max-width: 760px)').matches ? 'phone' : 'computer')
 
 let saving: Promise<void> = Promise.resolve()
@@ -92,6 +105,21 @@ function changeApp(change: Partial<AppData>) {
   void keep({ app: { ...state.vault.app, ...change }, unsaved: true })
     .then(() => (google.signedIn() && !state.busy ? saveSettings() : undefined))
     .catch((e) => set({ problem: words(e) }))
+}
+
+/** For the parts a viewer may not change, a change lasts only until it is put back. */
+function changeShared(change: Shareable) {
+  if (isViewer(state)) set({ trial: { ...state.trial, ...change } })
+  else changeApp(change)
+}
+
+/** Reads what the owner shares. When it is no longer shared, the copy here goes too. */
+async function readSharedPlans(id = state.vault.shared?.id) {
+  id ??= await google.findShared()
+  const got = id ? await google.readShared(id) : null
+  const found = got ? fromShared(got) : null
+  await keep({ shared: id && found ? { id, ...found, readAt: Date.now() } : undefined })
+  return !!found
 }
 
 /** Notes about use wait on this device and go to Drive with the next save, so opening a view never causes a request. */
@@ -217,14 +245,14 @@ export const actions = {
     if (state.demo || state.phase !== 'open') return
     key = null
     google.forgetToken()
-    set({ phase: 'locked', vault: emptyVault(), sheet: null, needsSheet: false, show: false, problem: '', notice: '', undoable: 0 })
+    set({ phase: 'locked', vault: emptyVault(), sheet: null, trial: {}, people: null, needsSheet: false, show: false, problem: '', notice: '', undoable: 0 })
   },
 
   forget() {
     google.signOut()
     eraseVault()
     key = null
-    set({ phase: 'new', vault: emptyVault(), sheet: null, needsSheet: false, show: false, problem: '', notice: '', undoable: 0 })
+    set({ phase: 'new', vault: emptyVault(), sheet: null, trial: {}, people: null, needsSheet: false, show: false, problem: '', notice: '', undoable: 0 })
   },
 
   /** Signs in if needed, reads the sheet, backs up once per version, then saves settings. */
@@ -234,15 +262,20 @@ export const actions = {
     const found = await google.findAppFile()
     let app = found ? merge(state.vault.app, migrate(found.data)) : state.vault.app
     if (!app.sheet && !chooseAgain) return set({ needsSheet: true })
+    set({ trial: {}, people: null })
     if (chooseAgain) {
       const picked = await google.pickSheet()
       if (!picked) return
       app = { ...app, sheet: { ...picked, at: Date.now() } }
     }
+    // If Google does not answer, someone known to be a viewer stays one.
+    const rights = await google.readRights(app.sheet!.id).catch(() => (isViewer(state) ? state.vault.rights : undefined))
+    await keep({ rights })
     app = await readInto(app, found?.id)
     set({ needsSheet: false })
-    await keep({ rights: await google.readRights(app.sheet!.id).catch(() => undefined) })
-    if (app.backup?.version !== __VERSION__) {
+    if (isViewer(state)) await readSharedPlans()
+    // A backup would put a copy of the whole sheet in the Drive of whoever is signed in, so only someone who can change it gets one.
+    if (rights?.canEdit && app.backup?.version !== __VERSION__) {
       set({ busy: 'Making a backup' })
       await google.backUp(app.sheet!, (found?.data as AppData) ?? app, new Date())
       await keep({ app: { ...state.vault.app, backup: { at: Date.now(), version: __VERSION__ } } })
@@ -256,6 +289,7 @@ export const actions = {
     await google.signIn()
     const { app } = state.vault
     if (!app.sheet) throw new SheetProblem('Choose your sheet first.')
+    if (!state.vault.rights?.canEdit) throw new Error('Only someone who can change the sheet can make a backup. Press Refresh if that is you.')
     await google.backUp(app.sheet, app, new Date())
     await keep({ app: { ...app, backup: { at: Date.now(), version: __VERSION__ } }, unsaved: true })
     await saveSettings()
@@ -282,9 +316,9 @@ export const actions = {
     changeApp({ layouts: { ...state.vault.app.layouts, [device()]: { ...layout, at: Date.now() } } })
   },
 
-  setRisk: (risk: Omit<RiskChoices, 'at'>) => changeApp({ risk: { ...risk, at: Date.now() } }),
-  setPlans: (plans: Plans) => changeApp({ plans: { ...plans, at: Date.now() } }),
-  setTax: (tax: Omit<TaxChoices, 'at'>) => changeApp({ tax: { ...tax, at: Date.now() } }),
+  setRisk: (risk: Omit<RiskChoices, 'at'>) => changeShared({ risk: { ...risk, at: Date.now() } }),
+  setPlans: (plans: Plans) => changeShared({ plans: { ...plans, at: Date.now() } }),
+  setTax: (tax: Omit<TaxChoices, 'at'>) => changeShared({ tax: { ...tax, at: Date.now() } }),
   setLearning(change: Partial<Learning>) { changeApp({ learn: { ...(state.vault.app.learn ?? startLearning()), ...change, at: Date.now() } }) },
   /** Nothing a suggestion offers happens until this is called. */
   answer(s: Suggestion, yes: boolean) {
@@ -297,7 +331,37 @@ export const actions = {
     else actions.setLearning({ no: { ...l.no, [s.id]: at } })
     if (yes && s.open) actions.open(...s.open)
   },
-  setDates: (items: OwnDate[]) => changeApp({ dates: { items, at: Date.now() } }),
+  setDates: (items: OwnDate[]) => changeShared({ dates: { items, at: Date.now() } }),
+
+  endTrial: () => set({ trial: {} }),
+  openShared: () => task('Opening the shared plans', async () => {
+    await google.signIn()
+    if (!state.vault.shared && (await readSharedPlans())) return
+    const picked = await google.pickShared()
+    if (!picked) return
+    if (!(await readSharedPlans(picked.id))) throw new Error('That file does not hold shared plans. Ask the sheet’s owner to share them in the app, under Settings.')
+    set({ trial: {}, notice: 'Shared plans opened.' })
+  }),
+  loadPeople: () => task('Checking who can open the sheet', async () => { await google.signIn(); await findPeople() }),
+  sharePlans: (p: Sharer) => task('Sharing your plans', async () => {
+    if (!state.vault.rights?.canEdit) throw new Error('Only someone who can change the sheet can share plans.')
+    await google.signIn()
+    const { app, rights } = state.vault
+    const id = await google.saveShared(app.sharing?.id, toShare(app, rights.name))
+    if (id !== app.sharing?.id) await keep({ app: { ...state.vault.app, sharing: { id, at: Date.now() } }, unsaved: true })
+    await google.letView(id, p.email)
+    await saveSettings()
+    await findPeople()
+    set({ notice: `${p.name} can now view your plans. In their app, they press “Open shared plans” once and choose the file.` })
+  }),
+  stopSharing: (p: Sharer) => task('Stopping', async () => {
+    const id = state.vault.app.sharing?.id
+    if (!id || !p.shared) return
+    await google.signIn()
+    await google.stopView(id, p.shared)
+    await findPeople()
+    set({ notice: `${p.name} can no longer view your plans. They can still open the sheet.` })
+  }),
 
   sheetLink: () => (state.vault.app.sheet ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(state.vault.app.sheet.id)}/edit` : ''),
   updateReady: () => set({ updateReady: true }),
@@ -307,6 +371,22 @@ export const actions = {
   },
 }
 
+async function findPeople() {
+  const { sheet, sharing } = state.vault.app
+  if (!sheet) throw new SheetProblem('Choose your sheet first.')
+  const [all, viewers] = await Promise.all([google.peopleOn(sheet.id), sharing?.id ? google.peopleOn(sharing.id) : []])
+  set({ people: all.map((p) => ({ ...p, shared: viewers.find((v) => v.email === p.email)?.permission })) })
+}
+
+let lastShared = ''
+/** Keeps the copy others view in step. A failure here never stops the person's own settings from being saved. */
+async function updateShared(app: AppData) {
+  if (!app.sharing?.id || !state.vault.rights?.canEdit) return
+  const copy = toShare(app, state.vault.rights.name), text = JSON.stringify(copy)
+  if (text === lastShared) return
+  try { await google.saveShared(app.sharing.id, copy); lastShared = text } catch { set({ problem: 'Your settings are saved, but the copy you share could not be updated. Press Refresh to try again.' }) }
+}
+
 let settingsQueue: Promise<void> = Promise.resolve()
 function saveSettings() {
   settingsQueue = settingsQueue.catch(() => {}).then(async () => {
@@ -314,6 +394,7 @@ function saveSettings() {
     const sent = state.vault.app
     const id = await google.saveAppFile(state.vault.appFileId, sent)
     await keep({ appFileId: id, unsaved: state.vault.app !== sent })
+    await updateShared(sent)
   })
   return settingsQueue
 }

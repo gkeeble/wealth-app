@@ -3,7 +3,7 @@ import { daysAway, money, moneyShort, pct, showDay, type Day } from '../core/for
 import { allowanceYear, companyPays, compareChoices, fullMatch, latest, mostWithoutCharge, nextYear, salaryFrom, worthOf, type Choices, type Pay } from '../core/pay'
 import { peopleIn } from '../core/plan'
 import type { Sheet } from '../core/sheet'
-import { actions, useStore } from '../core/store'
+import { actions, choicesOf, useStore } from '../core/store'
 import { RULES } from '../core/tax'
 import { yearEnd } from '../core/taxreturn'
 import { earnings, waysToSave } from '../core/ways'
@@ -44,7 +44,7 @@ export function SaveTax({ day, show }: { day: Day; show: boolean }) {
 
 function Pension({ pay, sheet, items, show }: { pay: Pay; sheet: Sheet; items: Valued[]; show: boolean }) {
   const s = useStore()
-  const saved = { ...NOTHING, ...s.vault.app.tax }
+  const saved = { ...NOTHING, ...choicesOf(s).tax }
   const n = latest(pay)
   const e = earnings(sheet, [pay.holder])[pay.holder]
   const other = e.interest + e.dividends
@@ -162,7 +162,7 @@ function Ways({ sheet, items, people, year, show }: { sheet: Sheet; items: Value
 
 function Isa({ people, year, day, show }: { people: string[]; year: string; day: Day; show: boolean }) {
   const s = useStore()
-  const saved = { ...NOTHING, ...s.vault.app.tax }
+  const saved = { ...NOTHING, ...choicesOf(s).tax }
   const paid: Record<string, number> = saved.isa.year === year ? saved.isa.paid : {}
   const last = yearEnd(year)
   const set = (p: string, n: number | null) => { const next = { ...paid }; if (n == null) delete next[p]; else next[p] = n; actions.setTax({ match: saved.match, drawRate: saved.drawRate, isa: { year, paid: next } }) }

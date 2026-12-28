@@ -4,7 +4,7 @@ import type { OwnDate, RiskChoices, TaxChoices } from '../core/appdata'
 import { entries } from '../core/calendar'
 import { daysAway, money, moneyChange, pct, showDay, showTime, today, type Day } from '../core/format'
 import type { Sheet } from '../core/sheet'
-import { actions, device, useStore } from '../core/store'
+import { actions, choicesOf, device, isViewer, useStore } from '../core/store'
 import { groupBy, holders, maturing, outOfDate, totalOf, trend, valueHoldings, withCost, type Valued } from '../core/wealth'
 import { inForce, startLearning, suggestions } from '../core/learn'
 import { RULES } from '../core/tax'
@@ -136,9 +136,9 @@ export function Overview() {
     // Moving widgets by hand takes over from what was learned.
     if (first.length) actions.setLearning({ rules: learn.rules.map((r) => (r.on && r.id.startsWith('first:') ? { ...r, on: false, at: Date.now() } : r)) })
   })
-  const app = s.vault.app
+  const app = choicesOf(s), own = isViewer(s) ? undefined : s.vault.app // only the owner is asked to review plans
   const risk = app.risk ?? startingChoices()
-  const idea = suggestions(learn, { sheet, items: everyone, day, now: Date.now(), plans: app.plans, risk: app.risk, order, hidden, titles: Object.fromEntries(widgets.map((w) => [w.id, w.title])) })[0]
+  const idea = suggestions(learn, { sheet, items: everyone, day, now: Date.now(), plans: own?.plans, risk: own?.risk, order, hidden, titles: Object.fromEntries(widgets.map((w) => [w.id, w.title])) })[0]
   const shown = order.filter((id) => !hidden.includes(id))
   const place = (id: string, target: string) => {
     if (id === target || !id) return
@@ -179,7 +179,7 @@ export function Overview() {
                 {editing && <div class="row"><button aria-label={`Move ${w.title} earlier`} disabled={!i} onClick={() => place(id, shown[i - 1])}>←</button>
                   <button aria-label={`Move ${w.title} later`} disabled={i === shown.length - 1} onClick={() => place(id, shown[i + 1])}>→</button>
                   <button aria-label={`Hide ${w.title}`} onClick={() => save(order, [...hidden, id])}>Hide</button></div>}</div>
-              {w.body({ items, sheet, day, show: s.show, owner, own: s.vault.app.dates?.items ?? [], all: everyone, plans: s.vault.app.plans ?? startingPlans(), monthly: inForce(learn, 'remind', day).map(Number), risk, taxed: app.tax })}
+              {w.body({ items, sheet, day, show: s.show, owner, own: app.dates?.items ?? [], all: everyone, plans: app.plans ?? startingPlans(), monthly: inForce(learn, 'remind', day).map(Number), risk, taxed: app.tax })}
             </section>
           )
         })}

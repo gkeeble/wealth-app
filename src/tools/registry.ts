@@ -15,5 +15,5 @@ export const tools: Tool[] = [
   { id: 'calendar', title: 'Calendar', version: '1.2', view: Calendar },
   { id: 'planning', title: 'Planning', version: '1.2', view: Planning },
   { id: 'tax', title: 'Tax', version: '1.3', view: TaxReturn },
-  { id: 'settings', title: 'Settings', version: '1.2', view: Settings },
+  { id: 'settings', title: 'Settings', version: '1.3', view: Settings },
 ]

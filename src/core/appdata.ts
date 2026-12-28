@@ -2,7 +2,7 @@ import { mergeLearning, type Learning } from './learn'
 import type { Plans } from './plan'
 
 /** What the app keeps in its own Drive file. Account data stays in the sheet. */
-export const SCHEMA = 5
+export const SCHEMA = 6
 
 export interface Layout { order: string[]; hidden: string[]; at: number }
 export type Device = 'phone' | 'computer'
@@ -29,6 +29,8 @@ export interface AppData {
   tax?: TaxChoices
   dates?: { items: OwnDate[]; at: number }
   learn?: Learning
+  /** The read-only copy of the plans that other people can be given. */
+  sharing?: { id: string; at: number }
   backup?: { at: number; version: string }
 }
 
@@ -40,6 +42,7 @@ const steps: Record<number, (d: any) => any> = {
   2: (d) => d, // 3 adds plans, which start empty
   3: (d) => d, // 4 adds tax, which starts empty
   4: (d) => d, // 5 adds learn, which starts empty
+  5: (d) => d, // 6 adds sharing, which starts empty
 }
 
 export class NewerData extends Error {}
@@ -65,6 +68,8 @@ export function merge(a: AppData, b: AppData): AppData {
   const tax = newer(a.tax, b.tax)
   const learn = a.learn && b.learn ? mergeLearning(a.learn, b.learn) : a.learn ?? b.learn
   if (learn) out.learn = learn
+  const sharing = newer(a.sharing, b.sharing)
+  if (sharing) out.sharing = sharing
   if (tax) out.tax = tax
   if (plans) out.plans = plans
   if (risk) out.risk = risk
@@ -76,4 +81,16 @@ export function merge(a: AppData, b: AppData): AppData {
     if (layout) out.layouts[d] = layout
   }
   return out
+}
+
+/** The parts someone else may be shown. Layout, learning and the sheet's id stay out. */
+export type Shareable = Pick<AppData, 'plans' | 'risk' | 'tax' | 'dates'>
+export interface SharedFile extends Shareable { kind: 'wealth-plans'; schema: number; by: string }
+export const toShare = ({ schema, plans, risk, tax, dates }: AppData, by: string): SharedFile =>
+  ({ kind: 'wealth-plans', schema, by, ...(plans && { plans }), ...(risk && { risk }), ...(tax && { tax }), ...(dates && { dates }) })
+/** Null when the file is something else. */
+export function fromShared(data: any): { by: string; parts: Shareable } | null {
+  if (data?.kind !== 'wealth-plans' || typeof data.schema !== 'number') return null
+  const { plans, risk, tax, dates } = migrate(data)
+  return { by: String(data.by ?? ''), parts: { ...(plans && { plans }), ...(risk && { risk }), ...(tax && { tax }), ...(dates && { dates }) } }
 }
