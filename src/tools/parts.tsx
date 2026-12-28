@@ -1,0 +1,33 @@
+import type { ComponentChildren } from 'preact'
+import { useState } from 'preact/hooks'
+import { money, pct } from '../core/format'
+
+export function Pills<T extends string>({ label, options, value, pick }: { label: string; options: readonly (readonly [T, string])[]; value: T; pick: (v: T) => void }) {
+  return (
+    <div class="row" role="group" aria-label={label}>
+      {options.map(([v, name]) => <button class={value === v ? 'on' : ''} aria-pressed={value === v} onClick={() => pick(v)}>{name}</button>)}
+    </div>
+  )
+}
+
+export const Owners = ({ names, value, pick }: { names: string[]; value: string; pick: (v: string) => void }) => (
+  <Pills label="Whose wealth" value={value} pick={pick} options={[...names.map((n) => [n, n] as const), ['', 'Both'] as const]} />
+)
+
+export const Bars = ({ rows, show }: { rows: { name: string; value: number; share?: number }[]; show: boolean }) => (
+  <>{rows.map((r) => (
+    <div><div class="split"><span>{r.name}</span><span><strong>{money(r.value, show)}</strong> {r.share != null && <span class="mu">{pct(r.share)}</span>}</span></div>
+      <div class="bar" style={{ width: `${(Math.abs(r.value) / Math.abs(rows[0].value)) * 100}%` }} /></div>
+  ))}</>
+)
+
+export function Few<T>({ rows, draw, empty }: { rows: T[]; draw: (t: T) => ComponentChildren; empty: string }) {
+  const [all, setAll] = useState(false)
+  if (!rows.length) return <p class="mu">{empty}</p>
+  return (
+    <div>{(all ? rows : rows.slice(0, 4)).map((r) => <div class="line split">{draw(r)}</div>)}
+      {rows.length > 4 && <button onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button>}</div>
+  )
+}
+
+export const Name = ({ title, sub }: { title: string; sub: string }) => <span><strong>{title}</strong><br /><span class="mu sm">{sub}</span></span>

@@ -5,14 +5,16 @@ import { HIDDEN, fromSheetDay, money, moneyChange, moneyShort, showDay } from '.
 import { assertAllowed } from '../src/core/google'
 import { parseSheet, SheetProblem } from '../src/core/sheet'
 import { newKey, openVault, saveVault, WrongPassphrase } from '../src/core/vault'
-import { groupBy, maturing, outOfDate, rememberGood, totalOf, trend, valueHoldings, withCost, yearlyInterest } from '../src/core/wealth'
+import { entries, toIcs } from '../src/core/calendar'
+import { bankOf, measures, reachOf, startingChoices, stress } from '../src/core/risk'
+import { dividendTotals, groupBy, growthSteps, maturing, outOfDate, rememberGood, totalOf, trend, valueHoldings, withCost, yearlyInterest } from '../src/core/wealth'
 
 const DAY = 20_800
 const sheet = () => parseSheet(demoSheet(DAY))
 
 describe('reading the sheet', () => {
   it('reads holdings and leaves out the totals row', () => {
-    expect(sheet().holdings).toHaveLength(8)
+    expect(sheet().holdings).toHaveLength(9)
     expect(sheet().keyDates.map((k) => k.day - DAY)).toEqual([34, 98])
     expect(sheet().sheetTotal).toBeNull()
   })
@@ -48,13 +50,13 @@ describe('figures', () => {
   })
   it('adds up the same however it is split', () => {
     const items = valueHoldings(sheet(), {})
-    expect(totalOf(items)).toBe(883_650)
-    for (const by of ['holder', 'type', 'assetClass'] as const) expect(groupBy(items, (h) => h[by]).reduce((a, g) => a + g.value, 0)).toBe(883_650)
+    expect(totalOf(items)).toBe(913_650)
+    for (const by of ['holder', 'type', 'assetClass'] as const) expect(groupBy(items, (h) => h[by]).reduce((a, g) => a + g.value, 0)).toBe(913_650)
   })
   it('works out interest, gains, maturities and old values', () => {
     const items = valueHoldings(sheet(), {})
     expect(yearlyInterest(items)).toBeCloseTo(720 + 3_600 + 2_820)
-    expect(withCost(items).map((h) => h.gain)).toEqual([30_000, 8_000])
+    expect(withCost(items).map((h) => h.gain)).toEqual([30_000, 8_000, -2_000])
     expect(maturing(items).map((h) => h.matures! - DAY)).toEqual([12, 140])
     expect(outOfDate(items, DAY, 30).map((h) => h.institute)).toEqual(['Bank C', 'Bank B'])
   })
@@ -93,7 +95,7 @@ describe('the sheet is read-only', () => {
 describe('settings', () => {
   const layout = (at: number) => ({ order: [String(at)], hidden: [], at })
   it('keeps the newest version of each part', () => {
-    const m = merge({ schema: 1, layouts: { phone: layout(1), computer: layout(9) } }, { schema: 1, layouts: { phone: layout(5), computer: layout(2) }, sheet: { id: 'a', name: 'b', at: 1 } })
+    const m = merge({ schema: 2, layouts: { phone: layout(1), computer: layout(9) } }, { schema: 2, layouts: { phone: layout(5), computer: layout(2) }, sheet: { id: 'a', name: 'b', at: 1 } })
     expect([m.layouts.phone!.at, m.layouts.computer!.at, m.sheet!.id]).toEqual([5, 9, 'a'])
   })
   it('refuses data from a newer version', () => expect(() => migrate({ schema: 99, layouts: {} })).toThrow(NewerData))
@@ -110,5 +112,76 @@ describe('the offline copy', () => {
     expect([...box.values()].join()).not.toContain('shares')
     expect((await openVault<any>('correct horse battery')).content.secret).toBe('Company shares')
     await expect(openVault('wrong')).rejects.toThrow(WrongPassphrase)
+  })
+})
+
+describe('upgrading settings', () => {
+  it('moves version 1 settings forward and keeps new parts when merging', () => {
+    const old = migrate({ schema: 1, layouts: {}, sheet: { id: 'a', name: 'b', at: 1 } })
+    expect(old.schema).toBe(2)
+    const risk = { ...startingChoices(), at: 5 }
+    expect(merge(old, { schema: 2, layouts: {}, risk, dates: { items: [], at: 3 } })).toMatchObject({ sheet: { id: 'a' }, risk: { at: 5 }, dates: { at: 3 } })
+  })
+})
+
+describe('growth and dividends', () => {
+  it('keeps new money out of growth', () => {
+    const s = sheet()
+    s.history = [{ key: 'a|b|c|sam', day: 1, value: 100, flow: 0 }, { key: 'a|b|c|sam', day: 9, value: 160, flow: 50 }, { key: 'a|b|c|alex', day: 9, value: 70, flow: 0 }]
+    expect(growthSteps(s, 'Sam')).toEqual([{ from: 1, day: 9, flow: 50, growth: 10 }])
+  })
+  it('adds up the last 12 months only', () => expect(dividendTotals(sheet().dividends, DAY)).toMatchObject({ lastYear: 1_720, byTaxYear: [{ name: '2026/27', value: 1_720 }, { name: '2025/26', value: 1_500 }] }))
+})
+
+describe('risk', () => {
+  const items = () => valueHoldings(sheet(), {})
+  const cash = (institute: string, account: string, value = 1) => ({ ...items()[0], key: institute + account, institute, account, value })
+  it('finds the bank behind a savings platform', () => {
+    const c = startingChoices()
+    expect(['Oak Savings Bank - 1yr fixed', 'Elm 32d Notice', 'Ash Brothers Savings'].map((a) => bankOf(cash('Raisin', a), c))).toEqual(['Oak Savings Bank', 'Elm', 'Ash Brothers'])
+    expect(bankOf(cash('Building Society', 'Saver'), c)).toBe('Building Society')
+  })
+  it('adds accounts at the same bank, per person, and leaves out NS&I', () => {
+    const m = measures([cash('Oak', 'One', 70), cash('Raisin', 'Oak - 1yr fixed', 60), { ...cash('Oak', 'Two', 5), holder: 'Sam' }, cash('NS&I', 'Bonds', 900)], startingChoices(), sheet(), DAY)
+    expect(m.banks.map((b) => [b.holder, b.value])).toEqual([['Alex', 130], ['Sam', 5]])
+  })
+  it('sorts money by when it can be reached and never guesses a pension', () => {
+    const s = sheet()
+    const by = Object.fromEntries(items().map((h) => [h.institute, reachOf(h, startingChoices(), s, DAY)]))
+    expect(by).toMatchObject({ 'Bank A': 'days', 'Bank B': 'year', 'Provider E': 'unknown', 'Fund house H': 'later', 'Broker F': 'days' })
+    expect(reachOf(cash('Bank', 'Fixed ISA'), startingChoices(), s, DAY)).toBe('unknown')
+  })
+  it('tests falls only on holdings it knows', () => {
+    const s = sheet()
+    const c = startingChoices()
+    const fund = items().find((h) => h.assetClass === 'Funds')!
+    expect(stress([fund], c, s, { market: 0.2, company: 0, dollar: 0 })).toMatchObject({ loss: 0, untestedValue: 150_000 })
+    c.mix[fund.key] = { shares: 0.5, dollars: 0.4 }
+    expect(stress([fund], c, s, { market: 0.2, company: 0, dollar: 0.1 }).loss).toBeCloseTo(150_000 * (1 - 0.9 * 0.96))
+    const shares = items().find((h) => h.type === 'Shares')!
+    expect(stress([shares], c, s, { market: 0.5, company: 0.3, dollar: 0.1 }).loss).toBeCloseTo(69_650 * (1 - 0.7 * 0.9))
+  })
+})
+
+describe('calendar', () => {
+  const from = Date.UTC(2026, 11, 28) / 86_400_000
+  it('lists tax dates with the right tax years, once each', () => {
+    const s = { ...sheet(), keyDates: [{ event: 'Tax return due', day: Date.UTC(2027, 0, 31) / 86_400_000 }], vct: null }
+    const tax = entries(s, [], [], from, from + 365).filter((e) => e.kind === 'Tax')
+    expect(tax.map((e) => `${showDay(e.day)}: ${e.title}`)).toEqual([
+      '30 Dec 2026: Send your 2025/26 return by today to pay through your tax code, if you can',
+      '31 Jan 2027: Tax return due',
+      '5 Apr 2027: Last day to use 2026/27 allowances',
+      '31 Jul 2027: Second payment on account, if you make them',
+      '5 Oct 2027: Tell HMRC if you need to send a 2026/27 return for the first time',
+    ])
+  })
+  it('writes a calendar file without amounts', () => {
+    const s = sheet()
+    const ics = toIcs(entries(s, valueHoldings(s, {}), [{ id: 'x', title: 'Call; bank, '.repeat(9), day: DAY + 3, kind: 'Other' }], DAY, DAY + 900), new Date(0))
+    expect(ics).toContain('SUMMARY:One-year fixed matures (Sam)')
+    expect(ics).not.toMatch(/80.?000|£/)
+    expect(ics.split('\r\n').every((l) => new TextEncoder().encode(l).length <= 75)).toBe(true)
+    expect(ics.replace(/\r\n /g, '')).toContain('Call\\; bank\\, ')
   })
 })

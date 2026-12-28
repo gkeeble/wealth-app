@@ -1,19 +1,35 @@
 /** What the app keeps in its own Drive file. Account data stays in the sheet. */
-export const SCHEMA = 1
+export const SCHEMA = 2
 
 export interface Layout { order: string[]; hidden: string[]; at: number }
 export type Device = 'phone' | 'computer'
+/** The person's own choices for the Risk view. Holdings are named by their key, never with amounts. */
+export type Access = 'days' | 'year' | 'later'
+export interface Mix { shares?: number; dollars?: number }
+export interface RiskChoices {
+  limits: { company: number; dollars: number; locked: number; bank: number }
+  mix: Record<string, Mix>
+  access: Record<string, Access>
+  banks: Record<string, string>
+  at: number
+}
+export type DateKind = 'Tax' | 'Savings' | 'Investments' | 'Gifts' | 'Other'
+export interface OwnDate { id: string; title: string; day: number; kind: DateKind }
 export interface AppData {
   schema: number
   sheet?: { id: string; name: string; at: number }
   layouts: Partial<Record<Device, Layout>>
+  risk?: RiskChoices
+  dates?: { items: OwnDate[]; at: number }
   backup?: { at: number; version: string }
 }
 
 export const emptyAppData = (): AppData => ({ schema: SCHEMA, layouts: {} })
 
 /** One step per schema change: steps[1] turns schema 1 into schema 2, and so on. */
-const steps: Record<number, (d: any) => any> = {}
+const steps: Record<number, (d: any) => any> = {
+  1: (d) => d, // 2 adds risk and dates, which start empty
+}
 
 export class NewerData extends Error {}
 
@@ -32,6 +48,10 @@ export function merge(a: AppData, b: AppData): AppData {
   const out: AppData = { schema: SCHEMA, layouts: {} }
   const sheet = newer(a.sheet, b.sheet)
   const backup = newer(a.backup, b.backup)
+  const risk = newer(a.risk, b.risk)
+  const dates = newer(a.dates, b.dates)
+  if (risk) out.risk = risk
+  if (dates) out.dates = dates
   if (sheet) out.sheet = sheet
   if (backup) out.backup = backup
   for (const d of ['phone', 'computer'] as Device[]) {

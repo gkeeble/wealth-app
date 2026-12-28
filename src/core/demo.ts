@@ -15,6 +15,7 @@ export function demoSheet(now = today()): RawSheet {
     row('Platform D', 'Funds ISA', 'ISA', 'Sam', 90_000, 'Funds', { u: -4, p: 82_000 }),
     row('Provider E', 'Workplace pension', 'Pension', 'Alex', 410_000, 'Pension', { u: -4 }),
     row('Broker F', 'Company shares', 'Shares', 'Alex', '#N/A', 'Company shares', { u: -4 }),
+    row('Fund house H', 'Growth VCT', 'VCT', 'Alex', 30_000, 'VCT', { u: -4, p: 32_000 }),
     row('Bank G', 'Old saver', 'GIA', 'Sam', 0, 'Cash savings'),
   ]
   const snap = (offset: number, factor: number) =>
@@ -33,6 +34,15 @@ export function demoSheet(now = today()): RawSheet {
       ['', '', '', '', '', '', 'Tax return due', '', '', s(34), 34],
       ['', '', '', '', '', '', 'Last day to use ISA allowances', '', '', s(98), 98],
     ],
+    VCT: [
+      ['Example VCT'], ['Amount invested', 32_000], ['Income tax relief claimed', 9_600], ['Current value', 30_000], ['Dividends received', 3_100],
+      ['Total return before tax relief', 1_100], ['Total return including tax relief', 10_700], ['Holding period ends', s(700)],
+    ],
+    Dividends: [
+      ['Payment log'], ['Holding', 'Dividend', 'Payment date', 'Amount used (£)', 'Tax year', 'Status'],
+      ['Growth VCT', 'First', s(-400), 1_500, '2025/26', 'Confirmed'], ['Growth VCT', 'Second', s(-200), 1_600, '2026/27', 'Confirmed'], ['Company shares', 'Quarter', s(-30), 120, '2026/27', 'Estimated'],
+    ],
+    'Share pool': [['Cost of the pool', 81_000]],
     Assumptions: [['Assumptions'], ['Value is out of date after (days)', 30], ['Highlight maturities within (days)', 90]],
   }
 }

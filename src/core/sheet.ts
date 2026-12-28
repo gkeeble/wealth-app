@@ -4,11 +4,15 @@ import { fromSheetDay, type Day } from './format'
 export type Cell = string | number | boolean | null | undefined
 export type RawSheet = Record<string, Cell[][]>
 
-export const RANGES: Record<string, string> = {
-  'Our Portfolio': "'Our Portfolio'!A1:O300",
-  History: 'History!A1:I5000',
-  Dashboard: 'Dashboard!A1:L80',
-  Assumptions: 'Assumptions!A1:E80',
+/** Which tabs to read. The share pool tab is found by its ending, because its name includes the company. */
+export const TABS: Record<string, { find: (title: string) => boolean; cells: string }> = {
+  'Our Portfolio': { find: (t) => t === 'Our Portfolio', cells: 'A1:O300' },
+  History: { find: (t) => t === 'History', cells: 'A1:I5000' },
+  Dashboard: { find: (t) => t === 'Dashboard', cells: 'A1:L80' },
+  Assumptions: { find: (t) => t === 'Assumptions', cells: 'A1:E80' },
+  VCT: { find: (t) => t === 'VCT', cells: 'A1:C80' },
+  Dividends: { find: (t) => t === 'Dividends', cells: 'A1:P1000' },
+  'Share pool': { find: (t) => / CGT$/.test(t), cells: 'A1:C40' },
 }
 const REQUIRED = ['Our Portfolio', 'History']
 
@@ -28,12 +32,26 @@ export interface Holding {
 }
 export interface HistoryRow { key: string; day: Day; value: number; flow: number }
 export interface KeyDate { event: string; day: Day }
+export interface Dividend { holding: string; day: Day; amount: number; taxYear: string; estimated: boolean }
+export interface Vct {
+  invested: number | null
+  value: number | null
+  dividends: number | null
+  returnBefore: number | null
+  returnAfter: number | null
+  relief: number | null
+  holdUntil: Day | null
+}
 export interface Sheet {
   holdings: Holding[]
   history: HistoryRow[]
   keyDates: KeyDate[]
   /** The total on the sheet's own Dashboard, or null when it shows an error. */
   sheetTotal: number | null
+  dividends: Dividend[]
+  vct: Vct | null
+  /** Pooled cost of the company shares, used for the gain or loss. */
+  shareCost: number | null
   staleAfterDays: number
   maturingWithinDays: number
 }
@@ -120,12 +138,36 @@ export function parseSheet(raw: RawSheet): Sheet {
     }
   }
 
+  const dividends: Dividend[] = []
+  if (raw.Dividends?.length) {
+    const d = table(raw.Dividends, 'Dividends', ['Holding', 'Payment date', 'Amount used (£)'])
+    for (const r of d.body) {
+      const when = day(d.col(r, 'Payment date'))
+      const amount = num(d.col(r, 'Amount used (£)'))
+      if (when == null || amount == null) continue
+      dividends.push({ holding: text(d.col(r, 'Holding')), day: when, amount, taxYear: text(d.col(r, 'Tax year')), estimated: text(d.col(r, 'Status')) === 'Estimated' })
+    }
+  }
+
+  const beside = (rows: Cell[][] | undefined, label: string) => rows?.find((r) => text(r[0]) === label)?.[1]
+  const v = raw.VCT
+  const vct: Vct | null = v?.length ? {
+    invested: num(beside(v, 'Amount invested')),
+    value: num(beside(v, 'Current value')),
+    dividends: num(beside(v, 'Dividends received')),
+    returnBefore: num(beside(v, 'Total return before tax relief')),
+    returnAfter: num(beside(v, 'Total return including tax relief')),
+    relief: num(beside(v, 'Income tax relief claimed')),
+    holdUntil: day(beside(v, 'Holding period ends')),
+  } : null
+
   const setting = (name: string, otherwise: number) => {
     const row = (raw.Assumptions ?? []).find((r) => text(r[0]) === name)
     return (row && num(row[1])) ?? otherwise
   }
   return {
-    holdings, history, keyDates,
+    holdings, history, keyDates, dividends, vct,
+    shareCost: num(beside(raw['Share pool'], 'Cost of the pool')),
     sheetTotal: total ? num(dash[total.r + 1]?.[total.c]) : null,
     staleAfterDays: setting('Value is out of date after (days)', 30),
     maturingWithinDays: setting('Highlight maturities within (days)', 90),

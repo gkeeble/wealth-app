@@ -64,14 +64,14 @@ const Connect = () => {
 
 export function App() {
   const s = useStore()
-  const [id, setId] = useState('overview')
+  const id = s.tool
   if (s.phase !== 'open') return <Gate key={s.phase} fresh={s.phase === 'new'} />
   const tool = tools.find((t) => t.id === id)!
   const View = tool.view
   return (
     <div class="shell">
       <nav class="nav" aria-label="Tools"><p>Wealth</p>
-        {tools.map((t) => <button aria-current={t.id === id ? 'page' : undefined} onClick={() => { setId(t.id); scrollTo(0, 0) }}>{t.title}</button>)}</nav>
+        {tools.map((t) => <button aria-current={t.id === id ? 'page' : undefined} onClick={() => actions.open(t.id)}>{t.title}</button>)}</nav>
       <main>
         <header class="head"><h1>{tool.title}</h1>
           <button class="switch" role="switch" aria-checked={s.show} onClick={actions.toggleShow}>Show values<span class="track" aria-hidden="true"><i /></span></button></header>
@@ -82,7 +82,7 @@ export function App() {
           {s.problem && <section class="card note bad split"><span>{s.problem}</span><button onClick={actions.dismiss}>Close</button></section>}
           {s.notice && <section class="card note split"><span>{s.notice}</span><button onClick={actions.dismiss}>Close</button></section>}
         </div>
-        {tool.id === 'overview' && !s.sheet ? <Connect /> : <View key={id} />}
+        {tool.id !== 'settings' && !s.sheet ? <Connect /> : <View key={id} />}
       </main>
     </div>
   )

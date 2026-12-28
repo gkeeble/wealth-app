@@ -1,13 +1,16 @@
 import type { ComponentChildren } from 'preact'
 import { flushSync } from 'preact/compat'
 import { useState } from 'preact/hooks'
+import type { OwnDate } from '../core/appdata'
+import { entries } from '../core/calendar'
 import { daysAway, money, moneyChange, pct, showDay, showTime, today, type Day } from '../core/format'
 import type { Sheet } from '../core/sheet'
 import { actions, device, useStore } from '../core/store'
 import { groupBy, holders, maturing, outOfDate, sum, totalOf, trend, valueHoldings, withCost, yearlyInterest, type Valued } from '../core/wealth'
+import { Bars, Few, Name, Owners } from './parts'
 import { Trend } from './trend'
 
-interface Data { items: Valued[]; sheet: Sheet; day: Day; show: boolean; owner: string }
+interface Data { items: Valued[]; sheet: Sheet; day: Day; show: boolean; owner: string; own: OwnDate[] }
 interface Widget { id: string; title: string; size: 'w2' | 'w3' | 'w4' | 'w6'; body: (d: Data) => ComponentChildren }
 
 const RANGES = [{ label: '3 months', days: 92 }, { label: '1 year', days: 366 }, { label: 'All', days: Infinity }]
@@ -30,24 +33,6 @@ function Total({ items, sheet, day, show, owner }: Data) {
   )
 }
 
-const Bars = ({ rows, show }: { rows: ReturnType<typeof groupBy>; show: boolean }) => (
-  <>{rows.map((r) => (
-    <div><div class="split"><span>{r.name}</span><span><strong>{money(r.value, show)}</strong> <span class="mu">{pct(r.share)}</span></span></div>
-      <div class="bar" style={{ width: `${(Math.abs(r.value) / Math.abs(rows[0].value)) * 100}%` }} /></div>
-  ))}</>
-)
-
-function Few<T>({ rows, draw, empty }: { rows: T[]; draw: (t: T) => ComponentChildren; empty: string }) {
-  const [all, setAll] = useState(false)
-  if (!rows.length) return <p class="mu">{empty}</p>
-  return (
-    <div>{(all ? rows : rows.slice(0, 4)).map((r) => <div class="line split">{draw(r)}</div>)}
-      {rows.length > 4 && <button onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button>}</div>
-  )
-}
-
-const Name = ({ title, sub }: { title: string; sub: string }) => <span><strong>{title}</strong><br /><span class="mu sm">{sub}</span></span>
-
 const widgets: Widget[] = [
   { id: 'total', title: 'Total wealth', size: 'w4', body: (d) => <Total {...d} /> },
   { id: 'assets', title: 'Where it is', size: 'w2', body: ({ items, show }) => <Bars rows={groupBy(items, (h) => h.assetClass)} show={show} /> },
@@ -55,9 +40,10 @@ const widgets: Widget[] = [
     <Few rows={maturing(items)} empty="No fixed savings with a maturity date." draw={(h) => (
       <><Name title={h.account} sub={`${h.holder}, ${money(h.value, show)}, ${showDay(h.matures!)}`} />
         <span class={h.matures! - day <= sheet.maturingWithinDays ? 'tag' : 'mu sm'}>{daysAway(h.matures!, day)}</span></>)} />) },
-  { id: 'dates', title: 'Key dates', size: 'w3', body: ({ sheet, day }) => (
-    <Few rows={sheet.keyDates.filter((k) => k.day >= day)} empty="No key dates found on the sheet’s Dashboard tab." draw={(k) => (
-      <><Name title={k.event} sub={showDay(k.day)} /><span class="mu sm" style={{ whiteSpace: 'nowrap' }}>{daysAway(k.day, day)}</span></>)} />) },
+  { id: 'dates', title: 'Coming up', size: 'w3', body: ({ sheet, items, day, own }) => (
+    <><Few rows={entries(sheet, items, own, day, day + 730).filter((e) => e.kind !== 'Savings')} empty="Nothing due in the next two years." draw={(e) => (
+      <><Name title={e.title} sub={showDay(e.day)} /><span class="mu sm" style={{ whiteSpace: 'nowrap' }}>{daysAway(e.day, day)}</span></>)} />
+      <div><button onClick={() => actions.open('calendar')}>Open calendar</button></div></>) },
   { id: 'owners', title: 'By owner', size: 'w2', body: ({ items, show }) => <Bars rows={groupBy(items, (h) => h.holder)} show={show} /> },
   { id: 'types', title: 'By account type', size: 'w2', body: ({ items, show }) => <Bars rows={groupBy(items, (h) => h.type)} show={show} /> },
   { id: 'interest', title: 'Savings interest', size: 'w2', body: ({ items, show }) => {
@@ -113,9 +99,7 @@ export function Overview() {
   return (
     <>
       <div class="head">
-        <div class="row" role="group" aria-label="Whose wealth">
-          {[...names, 'Both'].map((n) => { const v = n === 'Both' ? '' : n; return <button class={owner === v ? 'on' : ''} aria-pressed={owner === v} onClick={() => setOwner(v)}>{n}</button> })}
-        </div>
+        <Owners names={names} value={owner} pick={setOwner} />
         <div class="row">
           <span class="mu sm">Sheet read {showTime(s.vault.readAt!)}</span>
           <button disabled={!!s.busy || s.demo} onClick={() => actions.refresh()}>Refresh</button>
@@ -138,7 +122,7 @@ export function Overview() {
                 {editing && <div class="row"><button aria-label={`Move ${w.title} earlier`} disabled={!i} onClick={() => place(id, shown[i - 1])}>←</button>
                   <button aria-label={`Move ${w.title} later`} disabled={i === shown.length - 1} onClick={() => place(id, shown[i + 1])}>→</button>
                   <button aria-label={`Hide ${w.title}`} onClick={() => save(order, [...hidden, id])}>Hide</button></div>}</div>
-              {w.body({ items, sheet, day, show: s.show, owner })}
+              {w.body({ items, sheet, day, show: s.show, owner, own: s.vault.app.dates?.items ?? [] })}
             </section>
           )
         })}

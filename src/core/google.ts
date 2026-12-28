@@ -1,4 +1,4 @@
-import { RANGES, SheetProblem, type RawSheet } from './sheet'
+import { TABS, SheetProblem, type RawSheet } from './sheet'
 import type { AppData } from './appdata'
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file'
@@ -130,13 +130,17 @@ export async function pickSheet(): Promise<{ id: string; name: string } | null> 
 export async function readSheet(id: string): Promise<{ name: string; raw: RawSheet }> {
   const base = `${SHEETS}/${encodeURIComponent(id)}`
   const about = await (await call(`${base}?fields=properties.title,sheets.properties.title`)).json()
-  const tabs = Object.keys(RANGES).filter((t) => about.sheets.some((s: any) => s.properties.title === t))
+  const titles: string[] = about.sheets.map((s: any) => s.properties.title)
+  const tabs = Object.entries(TABS).flatMap(([name, t]) => {
+    const title = titles.find(t.find)
+    return title ? [{ name, range: `'${title.replaceAll("'", "''")}'!${t.cells}` }] : []
+  })
   if (!tabs.length) throw new SheetProblem('This does not look like the wealth sheet. Choose another file.')
   const q = new URLSearchParams({ valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'SERIAL_NUMBER' })
-  for (const t of tabs) q.append('ranges', RANGES[t])
+  for (const t of tabs) q.append('ranges', t.range)
   const got = await (await call(`${base}/values:batchGet?${q}`)).json()
   const raw: RawSheet = {}
-  tabs.forEach((t, i) => { raw[t] = got.valueRanges[i].values ?? [] })
+  tabs.forEach((t, i) => { raw[t.name] = got.valueRanges[i].values ?? [] })
   return { name: about.properties.title, raw }
 }
 

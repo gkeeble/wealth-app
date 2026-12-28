@@ -1,0 +1,69 @@
+import type { DateKind, OwnDate } from './appdata'
+import type { Day } from './format'
+import type { Sheet } from './sheet'
+import type { Valued } from './wealth'
+
+export interface Entry { id: string; day: Day; title: string; kind: DateKind; holder?: string; source: string; link?: string; value?: number; own?: boolean }
+
+const at = (y: number, m: number, d: number): Day => Date.UTC(y, m - 1, d) / 86_400_000
+const yy = (y: number) => `${y}/${String((y + 1) % 100).padStart(2, '0')}`
+const SA = 'https://www.gov.uk/self-assessment-tax-returns/deadlines'
+
+/** Dates that come round every tax year. */
+function taxDates(from: Day, to: Day): Entry[] {
+  const out: Entry[] = []
+  const add = (day: Day, title: string, link?: string) => {
+    if (day >= from && day <= to) out.push({ id: `tax-${day}`, day, title, kind: 'Tax', source: link ? 'GOV.UK' : 'End of the tax year', link })
+  }
+  const first = new Date(from * 86_400_000).getUTCFullYear()
+  for (let y = first; y <= first + 3; y++) {
+    add(at(y, 1, 31), `Send your ${yy(y - 2)} tax return online and pay the tax`, SA)
+    add(at(y, 4, 5), `Last day to use ${yy(y - 1)} allowances`)
+    add(at(y, 7, 31), 'Second payment on account, if you make them', SA)
+    add(at(y, 10, 5), `Tell HMRC if you need to send a ${yy(y - 1)} return for the first time`, SA)
+    add(at(y, 12, 30), `Send your ${yy(y - 1)} return by today to pay through your tax code, if you can`, SA)
+  }
+  return out
+}
+
+const kindOf = (event: string): DateKind =>
+  /\bgift/i.test(event) ? 'Gifts' : /\bvct\b/i.test(event) ? 'Investments' : /tax|allowance|pension/i.test(event) ? 'Tax' : 'Other'
+
+export function entries(sheet: Sheet, items: Valued[], own: OwnDate[], from: Day, to: Day): Entry[] {
+  const inRange = (d: Day | null | undefined): d is Day => d != null && d >= from && d <= to
+  const sheetDates: Entry[] = sheet.keyDates.filter((k) => inRange(k.day)).map((k) => ({ id: `key-${k.day}-${k.event}`, day: k.day, title: k.event, kind: kindOf(k.event), source: 'Dashboard tab' }))
+  const taken = new Set(sheetDates.filter((e) => e.kind === 'Tax').map((e) => e.day))
+  const list: Entry[] = [
+    ...sheetDates,
+    // The sheet's own wording wins when it already covers the same tax date.
+    ...taxDates(from, to).filter((e) => !taken.has(e.day)),
+    ...items.filter((h) => h.value > 0 && inRange(h.matures)).map((h): Entry => ({ id: `mat-${h.key}`, day: h.matures!, title: `${h.account} matures`, kind: 'Savings', holder: h.holder, value: h.value, source: 'Our Portfolio tab' })),
+    ...own.filter((o) => inRange(o.day)).map((o): Entry => ({ id: o.id, day: o.day, title: o.title, kind: o.kind, source: 'Added by you', own: true })),
+  ]
+  if (inRange(sheet.vct?.holdUntil) && !sheetDates.some((e) => e.day === sheet.vct!.holdUntil)) list.push({ id: 'vct', day: sheet.vct!.holdUntil!, title: 'VCT holding period ends', kind: 'Investments', source: 'VCT tab' })
+  return list.sort((a, b) => a.day - b.day || a.title.localeCompare(b.title))
+}
+
+/** A file any calendar app can open. Amounts are left out on purpose. */
+export function toIcs(list: Entry[], stamp: Date): string {
+  const d = (day: Day) => new Date(day * 86_400_000).toISOString().slice(0, 10).replaceAll('-', '')
+  const esc = (s: string) => s.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\r?\n/g, ' ')
+  const fold = (line: string) => {
+    const parts: string[] = []
+    let part = '', size = 0
+    for (const ch of line) {
+      const n = new TextEncoder().encode(ch).length
+      if (size + n > 73) { parts.push(part); part = ' '; size = 1 }
+      part += ch
+      size += n
+    }
+    return [...parts, part].join('\r\n')
+  }
+  const now = stamp.toISOString().replace(/[-:]|\.\d+/g, '')
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Wealth app//EN']
+  for (const e of list) {
+    lines.push('BEGIN:VEVENT', `UID:${encodeURIComponent(e.id)}@wealth-app`, `DTSTAMP:${now}`, `DTSTART;VALUE=DATE:${d(e.day)}`, `DTEND;VALUE=DATE:${d(e.day + 1)}`,
+      `SUMMARY:${esc(e.holder ? `${e.title} (${e.holder})` : e.title)}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Reminder', 'TRIGGER:-P7D', 'END:VALARM', 'END:VEVENT')
+  }
+  return [...lines, 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n'
+}

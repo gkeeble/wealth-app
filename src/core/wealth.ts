@@ -1,5 +1,5 @@
 import type { Day } from './format'
-import type { Holding, Sheet } from './sheet'
+import type { Dividend, Holding, Sheet } from './sheet'
 
 /** The last figure that could be read for a holding, kept in case the sheet shows an error later. */
 export type LastGood = Record<string, { value: number; day: Day }>
@@ -69,4 +69,31 @@ export const withCost = (items: Valued[]) =>
 
 export function holders(items: Holding[]) {
   return [...new Set(items.map((h) => h.holder).filter(Boolean))].sort()
+}
+
+/** Splits the change between snapshots into money moved in or out, and growth. */
+export function growthSteps(sheet: Sheet, holder?: string) {
+  const wanted = holder?.toLowerCase()
+  const days = new Map<Day, { value: number; flow: number }>()
+  for (const r of sheet.history) {
+    if (wanted && r.key.replace(/\++$/, '').split('|')[3] !== wanted) continue
+    const d = days.get(r.day) ?? { value: 0, flow: 0 }
+    days.set(r.day, { value: d.value + r.value, flow: d.flow + r.flow })
+  }
+  const list = [...days].sort((a, b) => a[0] - b[0])
+  return list.slice(1).map(([day, d], i) => ({ from: list[i][0], day, flow: d.flow, growth: d.value - list[i][1].value - d.flow })).reverse()
+}
+
+export function dividendTotals(list: Dividend[], day: Day) {
+  const by = (items: Dividend[], pick: (d: Dividend) => string) => {
+    const m = new Map<string, number>()
+    for (const d of items) m.set(pick(d), (m.get(pick(d)) ?? 0) + d.amount)
+    return [...m].map(([name, value]) => ({ name, value }))
+  }
+  const recent = list.filter((d) => d.day <= day && d.day > day - 365)
+  return {
+    lastYear: sum(recent, (d) => d.amount),
+    byHolding: by(recent, (d) => d.holding).sort((a, b) => b.value - a.value),
+    byTaxYear: by(list, (d) => d.taxYear || 'No tax year').sort((a, b) => b.name.localeCompare(a.name)),
+  }
 }

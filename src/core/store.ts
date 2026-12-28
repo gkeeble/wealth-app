@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import { emptyAppData, merge, migrate, type AppData, type Device, type Layout } from './appdata'
+import { emptyAppData, merge, migrate, type AppData, type Device, type Layout, type OwnDate, type RiskChoices } from './appdata'
 import { today } from './format'
 import * as google from './google'
 import { parseSheet, SheetProblem, type RawSheet, type Sheet } from './sheet'
@@ -28,6 +28,8 @@ export interface State {
   updateReady: boolean
   /** Signed in, but this Google account has no saved sheet choice yet. */
   needsSheet: boolean
+  /** The tool on screen. */
+  tool: string
   vault: Vault
   sheet: Sheet | null
 }
@@ -37,7 +39,7 @@ const LOCK_AFTER = 10 * 60_000
 
 let state: State = {
   phase: vaultExists() ? 'locked' : 'new',
-  linked: true, demo: false, show: false, busy: '', problem: '', notice: '', updateReady: false, needsSheet: false,
+  linked: true, demo: false, show: false, busy: '', problem: '', notice: '', updateReady: false, needsSheet: false, tool: 'overview',
   vault: emptyVault(), sheet: null,
 }
 let key: Key | null = null
@@ -71,6 +73,13 @@ function keep(change: Partial<Vault>) {
   return saving
 }
 
+/** Saves here at once, and to Drive when signed in. Otherwise Drive catches up at the next refresh. */
+function changeApp(change: Partial<AppData>) {
+  void keep({ app: { ...state.vault.app, ...change }, unsaved: true })
+    .then(() => (google.signedIn() && !state.busy ? saveSettings() : undefined))
+    .catch((e) => set({ problem: words(e) }))
+}
+
 const words = (e: unknown) =>
   e instanceof google.SignInNeeded ? 'Sign in to Google again to refresh.'
     : e instanceof Error ? e.message : 'Something went wrong. Try again.'
@@ -88,6 +97,7 @@ async function afterOpening() {
 
 export const actions = {
   toggleShow: () => set({ show: !state.show }),
+  open(tool: string) { set({ tool, notice: '' }); scrollTo(0, 0) },
   dismiss: () => set({ problem: '', notice: '' }),
 
   create: (passphrase: string) => task('Setting up', async () => {
@@ -148,6 +158,7 @@ export const actions = {
     }
     await saveSettings()
     set({ notice: 'Up to date.' })
+    setTimeout(() => { if (state.notice === 'Up to date.') set({ notice: '' }) }, 4000)
   }),
 
   backUpNow: () => task('Making a backup', async () => {
@@ -177,11 +188,11 @@ export const actions = {
   },
 
   setLayout(layout: Omit<Layout, 'at'>) {
-    const { app } = state.vault
-    void keep({ app: { ...app, layouts: { ...app.layouts, [device()]: { ...layout, at: Date.now() } } }, unsaved: true })
-      .then(() => (google.signedIn() && !state.busy ? saveSettings() : undefined))
-      .catch((e) => set({ problem: words(e) }))
+    changeApp({ layouts: { ...state.vault.app.layouts, [device()]: { ...layout, at: Date.now() } } })
   },
+
+  setRisk: (risk: Omit<RiskChoices, 'at'>) => changeApp({ risk: { ...risk, at: Date.now() } }),
+  setDates: (items: OwnDate[]) => changeApp({ dates: { items, at: Date.now() } }),
 
   updateReady: () => set({ updateReady: true }),
   async startDemo() {
