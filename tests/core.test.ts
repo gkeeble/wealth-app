@@ -5,9 +5,9 @@ import { HIDDEN, fromSheetDay, money, moneyChange, moneyShort, showDay } from '.
 import { assertAllowed } from '../src/core/google'
 import { parseSheet, SheetProblem } from '../src/core/sheet'
 import { newKey, openVault, saveVault, WrongPassphrase } from '../src/core/vault'
-import { entries, toIcs } from '../src/core/calendar'
+import { entries, monthDays, toIcs } from '../src/core/calendar'
 import { bankOf, measures, reachOf, startingChoices, stress } from '../src/core/risk'
-import { dividendTotals, groupBy, growthSteps, maturing, outOfDate, rememberGood, totalOf, trend, valueHoldings, withCost, yearlyInterest } from '../src/core/wealth'
+import { chartGroups, dividendTotals, groupBy, growthSteps, maturing, outOfDate, rememberGood, totalOf, trend, trendOf, valueHoldings, withCost, yearlyInterest } from '../src/core/wealth'
 
 const DAY = 20_800
 const sheet = () => parseSheet(demoSheet(DAY))
@@ -198,5 +198,28 @@ describe('pensions that pay an income', () => {
     expect(s.pensions[0]).toEqual({ name: 'Old employer', holder: 'Alex', yearly: 4_000, from: '65', note: 'Before tax' })
     expect(s.holdings.some((h) => h.account === 'Old employer')).toBe(false)
     expect(parseSheet({ ...raw, Assumptions: [] }).pensions).toEqual([])
+  })
+})
+
+describe('charts', () => {
+  const s = parseSheet(demoSheet(DAY))
+  const items = valueHoldings(s, {})
+  it('joins the smallest groups and loses nothing', () => {
+    const few = chartGroups(items, (h) => h.institute, 3)
+    expect(few.map((g) => g.name)).toHaveLength(3)
+    expect(few[2].name).toBe('Other')
+    expect(few.reduce((a, g) => a + g.value, 0)).toBeCloseTo(totalOf(items))
+    expect(few.flatMap((g) => g.names).length).toBe(chartGroups(items, (h) => h.institute, 99).length)
+  })
+  it('draws a line for only the chosen holdings', () => {
+    const cash = items.filter((h) => h.assetClass === 'Cash savings')
+    const line = trendOf(s, cash, DAY)
+    expect(line.at(-1)).toEqual({ day: DAY, value: totalOf(cash) })
+    expect(line[0].value).toBeLessThan(totalOf(cash))
+  })
+  it('starts weeks on Monday', () => {
+    const feb = Date.UTC(2027, 1, 1) / 86_400_000 // a Monday
+    expect(monthDays(feb)).toHaveLength(28)
+    expect(monthDays(Date.UTC(2028, 1, 1) / 86_400_000)).toEqual([null, ...Array.from({ length: 29 }, (_, i) => Date.UTC(2028, 1, 1 + i) / 86_400_000)])
   })
 })

@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import { money, pct } from '../core/format'
 
-export function Pills<T extends string>({ label, options, value, pick }: { label: string; options: readonly (readonly [T, string])[]; value: T; pick: (v: T) => void }) {
+export function Pills<T extends string>({ label, options, value, pick }: { label: string; options: readonly (readonly [T, ComponentChildren])[]; value: T; pick: (v: T) => void }) {
   return (
     <div class="row" role="group" aria-label={label}>
       {options.map(([v, name]) => <button class={value === v ? 'on' : ''} aria-pressed={value === v} onClick={() => pick(v)}>{name}</button>)}

@@ -41,6 +41,20 @@ export function groupBy(items: Valued[], pick: (h: Valued) => string) {
     .sort((a, b) => b.value - a.value)
 }
 
+/** Groups for a chart. The smallest are joined as "Other", so there are never more than there are colours. */
+export function chartGroups(items: Valued[], pick: (h: Valued) => string, most = 8) {
+  const all = groupBy(items.filter((h) => h.value > 0), pick).map((g) => ({ ...g, names: [g.name] }))
+  if (all.length <= most) return all
+  const rest = all.slice(most - 1)
+  return [...all.slice(0, most - 1), { name: 'Other', value: sum(rest, (g) => g.value), share: sum(rest, (g) => g.share), names: rest.map((g) => g.name) }]
+}
+
+/** Snapshots of just these holdings, then today's figure. */
+export function trendOf(sheet: Sheet, items: Valued[], day: Day): Point[] {
+  const keys = new Set(items.map((h) => h.key))
+  return trend({ ...sheet, history: sheet.history.filter((r) => keys.has(r.key)) }, totalOf(items), day)
+}
+
 /** Total for each snapshot, then today's figure. Can be limited to one owner. */
 export function trend(sheet: Sheet, total: number, day: Day, holder?: string): Point[] {
   const totals = new Map<Day, number>()

@@ -1,20 +1,23 @@
 import { useState } from 'preact/hooks'
 import type { DateKind } from '../core/appdata'
-import { entries, toIcs, type Entry } from '../core/calendar'
-import { daysAway, money, showDay, today } from '../core/format'
+import { entries, monthDays, toIcs, type Entry } from '../core/calendar'
+import { daysAway, money, moneyShort, showDay, today } from '../core/format'
 import { actions, useStore } from '../core/store'
-import { valueHoldings } from '../core/wealth'
+import { sum, valueHoldings } from '../core/wealth'
+import { Mark } from './charts'
 import { Pills } from './parts'
 
 const KINDS: DateKind[] = ['Savings', 'Tax', 'Investments', 'Gifts', 'Other']
 const MS = 86_400_000
 const monthName = new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' })
+const longMonth = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const monthOf = (day: number) => new Date(day * MS).toISOString().slice(0, 7)
 
 export function Calendar() {
   const s = useStore()
   const [kind, setKind] = useState<'' | DateKind>('')
   const [month, setMonth] = useState('')
+  const [picked, setPicked] = useState<number | null>(null)
   const [adding, setAdding] = useState(false)
   const day = today()
   const sheet = s.sheet!
@@ -25,7 +28,7 @@ export function Calendar() {
   const all = entries(sheet, valueHoldings(sheet, s.vault.lastGood), own, day, day + 366 * 10)
     .filter((e) => e.day < nextYear || e.source !== 'GOV.UK' && e.source !== 'End of the tax year')
   const list = all.filter((e) => !kind || e.kind === kind)
-  const shown = month === 'later' ? list.filter((e) => e.day >= nextYear) : month ? list.filter((e) => monthOf(e.day) === month) : list
+  const shown = picked != null ? list.filter((e) => e.day === picked) : month === 'later' ? list.filter((e) => e.day >= nextYear) : month ? list.filter((e) => monthOf(e.day) === month) : list
   const later = list.filter((e) => e.day >= nextYear).length
 
   const download = () => {
@@ -44,24 +47,43 @@ export function Calendar() {
     actions.setDates([...own, { id: crypto.randomUUID(), title, day: when, kind: f.get('kind') as DateKind }])
     setAdding(false)
   }
-  const tile = (id: string, label: string, sub: string, n: number) => (
-    <button class={month === id ? 'on' : ''} aria-pressed={month === id} onClick={() => setMonth(month === id ? '' : id)}><span>{label}</span><span class="sm">{sub}</span><strong>{n || '–'}</strong></button>
-  )
+  const go = (id: string) => { setMonth(month === id && picked == null ? '' : id); setPicked(null) }
+  const inMonth = (m: number) => list.filter((e) => monthOf(e.day) === monthOf(m))
+  const cash = (m: number) => sum(inMonth(m).filter((e) => e.kind === 'Savings'), (e) => e.value ?? 0)
+  const most = Math.max(...months.map(cash), 1)
+  // With no month picked, the calendar opens on the first month that has something in it.
+  const open = months.find((m) => monthOf(m) === month) ?? months.find((m) => inMonth(m).length) ?? months[0]
+  const place = months.indexOf(open)
+  const step = (by: number) => { setMonth(monthOf(months[place + by])); setPicked(null) }
+  const kinds = (items: Entry[]) => KINDS.filter((k) => items.some((e) => e.kind === k))
   const row = (e: Entry) => (
     <div key={e.id} class="line event"><strong class="when">{showDay(e.day)}</strong>
       <div><strong>{e.title}</strong><p class="mu sm">{[e.holder, e.value != null && money(e.value, s.show), daysAway(e.day, day)].filter(Boolean).join(', ')}</p></div>
-      <span class="mu sm">{e.kind}<br />{e.link ? <a href={e.link} target="_blank" rel="noreferrer">{e.source}</a> : e.source}</span>
+      <span class="mu sm"><Mark kind={e.kind} />{e.kind}<br />{e.link ? <a href={e.link} target="_blank" rel="noreferrer">{e.source}</a> : e.source}</span>
       {e.own && <button aria-label={`Remove ${e.title}`} onClick={() => actions.setDates(own.filter((o) => o.id !== e.id))}>Remove</button>}</div>
   )
   return (
     <>
-      <div class="head"><Pills label="Type of date" value={kind} pick={setKind} options={[['', 'All'], ...KINDS.map((k) => [k, k] as const)]} />
+      <div class="head"><Pills label="Type of date" value={kind} pick={setKind} options={[['', 'All'], ...KINDS.map((k) => [k, <><Mark kind={k} />{k}</>] as const)]} />
         <div class="row"><button onClick={() => setAdding(!adding)}>{adding ? 'Cancel' : 'Add a date'}</button><button disabled={!shown.length} onClick={download}>Save to my calendar</button></div></div>
       {adding && <form class="card fields" onSubmit={add}><label>What is due<input name="title" type="text" required maxLength={120} /></label><label>Date<input name="day" type="date" required min={new Date(day * MS).toISOString().slice(0, 10)} /></label>
         <label>Type<select name="kind">{KINDS.map((k) => <option selected={k === 'Other'}>{k}</option>)}</select></label><button class="main">Add</button></form>}
-      <div class="months">{months.map((m) => tile(monthOf(m), monthName.format(m * MS), monthOf(m).slice(0, 4), list.filter((e) => monthOf(e.day) === monthOf(m)).length))}
-        {later > 0 && tile('later', 'Later', 'after a year', later)}</div>
-      <section class="card">{shown.length ? shown.map(row) : <p class="mu">Nothing due. Pick another month or type.</p>}</section>
+      <section class="card stack"><div class="head"><h2>Next 12 months</h2><span class="mu sm">Bars show savings maturing. Marks show each type of date.</span></div>
+        <div class="year">{months.map((m) => { const found = inMonth(m); const value = cash(m); const id = monthOf(m); return (
+          <button key={id} class={month === id ? 'on' : ''} aria-pressed={month === id} aria-label={`${longMonth.format(m * MS)}, ${found.length} ${found.length === 1 ? 'date' : 'dates'}${value ? `, ${money(value, s.show)} maturing` : ''}`} onClick={() => go(id)}>
+            <span class="tall">{value > 0 && <><span class="sm">{moneyShort(value, s.show)}</span><i style={{ height: `${(value / most) * 100}%` }} /></>}</span>
+            <span class="marks">{kinds(found).map((k) => <Mark kind={k} />)}</span><strong>{monthName.format(m * MS)}</strong></button>) })}</div>
+        {later > 0 && <div><button class={month === 'later' ? 'on' : ''} aria-pressed={month === 'later'} onClick={() => go('later')}>{later} after the next 12 months</button></div>}</section>
+      <div class="grid">
+        <section class="card stack w3"><div class="split middle-row"><button aria-label="Month before" disabled={place === 0} onClick={() => step(-1)}>←</button><h2>{longMonth.format(open * MS)}</h2><button aria-label="Month after" disabled={place === 11} onClick={() => step(1)}>→</button></div>
+          <div class="days">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <span class="mu sm">{d}</span>)}
+            {monthDays(open).map((d) => { if (d == null) return <span />; const found = list.filter((e) => e.day === d); const n = new Date(d * MS).getUTCDate(); return found.length
+              ? <button key={d} class={picked === d ? 'has on' : 'has'} aria-pressed={picked === d} aria-label={`${showDay(d)}: ${found.map((e) => e.title).join(', ')}`} title={found.map((e) => e.title).join(', ')} onClick={() => { setPicked(picked === d ? null : d); setMonth(monthOf(open)) }}>{n}<span class="marks">{kinds(found).map((k) => <Mark kind={k} />)}</span></button>
+              : <span key={d} class={d === day ? 'now' : d < day ? 'mu' : ''}>{n}</span> })}</div></section>
+        <section class="card stack w3"><div class="head"><h2>{picked != null ? showDay(picked) : month === 'later' ? 'After the next 12 months' : month ? longMonth.format(open * MS) : 'Everything coming up'}</h2>
+          {month && <button onClick={() => { setMonth(''); setPicked(null) }}>Show everything</button>}</div>
+          <div class="scroll">{shown.length ? shown.map(row) : <p class="mu">Nothing due. Pick another month or type.</p>}</div></section>
+      </div>
       <p class="mu sm">“Save to my calendar” downloads the dates shown as a file for Google or Apple Calendar, with a reminder a week before. It has account names but no amounts. Dates that change later need saving again.</p>
     </>
   )

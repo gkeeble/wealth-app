@@ -2,11 +2,17 @@ import { useState } from 'preact/hooks'
 import { daysAway, money, moneyChange, pct, showDay, today, type Day } from '../core/format'
 import type { Sheet } from '../core/sheet'
 import { useStore } from '../core/store'
-import { dividendTotals, growthSteps, holders, totalOf, valueHoldings, type Valued } from '../core/wealth'
+import { chartGroups, dividendTotals, growthSteps, holders, totalOf, trend, trendOf, valueHoldings, type Valued } from '../core/wealth'
+import { Donut, PaidIn } from './charts'
 import { Bars, Owners, Pills } from './parts'
 import { Risk } from './risk'
+import { Trend } from './trend'
 
 const SORTS = [['value', 'Largest first'], ['name', 'By name'], ['updated', 'Oldest value first']] as const
+
+const GROUPS = [['assetClass', 'Asset class'], ['type', 'Account type'], ['institute', 'Provider'], ['holder', 'Owner']] as const
+type Group = (typeof GROUPS)[number][0]
+const RANGES = [['92', '3 months'], ['366', '1 year'], ['', 'All']] as const
 
 function Detail({ h, sheet, day, show }: { h: Valued; sheet: Sheet; day: Day; show: boolean }) {
   const past = sheet.history.filter((r) => r.key === h.key).sort((a, b) => b.day - a.day).slice(0, 6)
@@ -15,30 +21,54 @@ function Detail({ h, sheet, day, show }: { h: Valued; sheet: Sheet; day: Day; sh
     ['Asset class', h.assetClass],
     ...(h.rate ? [['Interest rate', pct2(h.rate)], ['Interest a year, before tax', money(h.value * h.rate, show)]] as [string, string][] : []),
     ...(h.matures ? [['Matures', `${showDay(h.matures)} (${daysAway(h.matures, day).toLowerCase()})`]] as [string, string][] : []),
-    ...(cost ? [[h.type === 'Shares' ? 'Pooled cost for tax' : 'Paid in', money(cost, show)]] as [string, string][] : []),
     ...past.map((p): [string, string] => [`Value on ${showDay(p.day)}`, money(p.value, show)]),
   ]
-  return <dl>{facts.map(([k, v]) => <div class="split line"><dt class="mu">{k}</dt><dd>{v}</dd></div>)}</dl>
+  const points = trendOf(sheet, [h], day)
+  return (
+    <div class="stack">
+      {cost && h.value > 0 ? <PaidIn paid={cost} value={h.value} show={show} /> : null}
+      {new Set(points.map((p) => Math.round(p.value))).size > 1 && <Trend points={points} show={show} />}
+      <dl>{facts.map(([k, v]) => <div class="split line"><dt class="mu">{k}</dt><dd>{v}</dd></div>)}</dl>
+    </div>
+  )
 }
 const pct2 = (v: number) => `${(v * 100).toFixed(2)}%`
 
-function Holdings({ items, sheet, day, show, owner }: { items: Valued[]; sheet: Sheet; day: Day; show: boolean; owner: string }) {
-  const [type, setType] = useState('')
+function Holdings({ items, everyone, sheet, day, show, owner }: { items: Valued[]; everyone: Valued[]; sheet: Sheet; day: Day; show: boolean; owner: string }) {
+  const [group, setGroup] = useState<Group>('assetClass')
+  const [picked, setPicked] = useState('')
+  const [range, setRange] = useState<string>('')
   const [sort, setSort] = useState<'value' | 'name' | 'updated'>('value')
   const [open, setOpen] = useState('')
   const [empty, setEmpty] = useState(false)
-  const types = [...new Set(items.filter((h) => h.value).map((h) => h.type))].sort()
-  const chosen = types.includes(type) ? type : ''
-  const all = items.filter((h) => !chosen || h.type === chosen)
+  const by = (h: Valued) => h[group] || 'Not set'
+  // Colours come from the whole portfolio, so a group keeps its colour when one person is shown.
+  const groups = chartGroups(everyone, by)
+  const colorOf = (h: Valued) => `var(--s${groups.findIndex((g) => g.names.includes(by(h))) + 1 || 1})`
+  const worth = totalOf(items)
+  const slices = groups.map((g, i) => { const value = totalOf(items.filter((h) => g.names.includes(by(h)))); return { ...g, value, share: worth ? value / worth : 0, color: `var(--s${i + 1})` } }).filter((g) => g.value > 0)
+  const chosen = slices.find((g) => g.name === picked)
+  const all = items.filter((h) => !chosen || chosen.names.includes(by(h)))
   const none = all.filter((h) => h.value === 0 && !h.missing)
   const rows = all.filter((h) => empty || !none.includes(h)).sort((a, b) =>
     sort === 'name' ? a.account.localeCompare(b.account) : sort === 'updated' ? (a.updated ?? -1) - (b.updated ?? -1) || b.value - a.value : b.value - a.value)
   const total = totalOf(all)
+  const largest = Math.max(...rows.map((h) => h.value), 1)
+  const points = chosen ? trendOf(sheet, all, day) : trend(sheet, worth, day, owner || undefined)
   const cost = (h: Valued) => (h.type === 'Shares' ? sheet.shareCost : h.paidIn)
   return (
     <>
-      <div class="row">
-        <Pills label="Account type" value={chosen} pick={setType} options={[['', 'All types'], ...types.map((t) => [t, t] as const)]} />
+      <div class="grid">
+        <section class="card stack w3"><h2>How it is spread</h2>
+          <Pills label="Group by" value={group} pick={(g) => { setGroup(g as Group); setPicked('') }} options={GROUPS.filter(([g]) => g !== 'holder' || !owner)} />
+          <Donut slices={slices} total={worth} show={show} picked={chosen?.name ?? ''} pick={setPicked} whole={owner || 'Everything'} /></section>
+        <section class="card stack w3"><h2>{chosen ? `${chosen.name} over time` : 'Value over time'}</h2>
+          <Pills label="Time shown" value={range} pick={setRange} options={RANGES} />
+          <Trend key={range + owner + group + picked} points={points.filter((p) => !range || day - p.day <= +range)} show={show} />
+          <p class="mu sm">Includes money paid in or taken out. The line grows with each snapshot on the History tab.</p></section>
+      </div>
+      <div class="split mid-row">
+        {chosen ? <button onClick={() => setPicked('')}>Showing {chosen.name}. Show everything</button> : <span class="mu">Tap a slice above to see only those holdings.</span>}
         <label class="inline">Sort<select value={sort} onChange={(e) => setSort(e.currentTarget.value as 'value')}>{SORTS.map(([v, l]) => <option value={v}>{l}</option>)}</select></label>
       </div>
       <section class="card">
@@ -48,7 +78,7 @@ function Holdings({ items, sheet, day, show, owner }: { items: Valued[]; sheet: 
             const paid = cost(h)
             const old = h.updated == null || day - h.updated > sheet.staleAfterDays
             return (<>
-              <tr key={h.key}><th scope="row"><button class="link" aria-expanded={open === h.key} onClick={() => setOpen(open === h.key ? '' : h.key)}>{h.account}</button><span class="mu sm">{h.institute}, {h.type}{h.matures ? `, matures ${showDay(h.matures)}` : ''}</span></th>
+              <tr key={h.key}><th scope="row"><button class="link" aria-expanded={open === h.key} onClick={() => setOpen(open === h.key ? '' : h.key)}>{h.account}</button><span class="mu sm">{h.institute}, {h.type}{h.matures ? `, matures ${showDay(h.matures)}` : ''}</span>{h.value > 0 && <i class="mini" style={{ width: `${(h.value / largest) * 100}%`, background: colorOf(h) }} />}</th>
                 <td data-l="Owner">{h.holder}</td>
                 <td data-l="Value" class="n"><strong>{h.missing ? 'Error in sheet' : money(h.value, show)}</strong>{h.standInFrom != null && <span class="mu sm">from {showDay(h.standInFrom)}</span>}</td>
                 <td data-l="Growth" class="n">{paid ? <>{moneyChange(h.value - paid, show)}<span class="mu sm">{pct((h.value - paid) / paid)}</span></> : <span class="mu">Not known</span>}</td>
@@ -129,7 +159,7 @@ export function Portfolio() {
     <>
       <div class="head"><Pills label="View" value={view} pick={setView} options={[['holdings', 'Holdings'], ['risk', 'Risk']]} />
         <Owners names={holders(everyone)} value={owner} pick={setOwner} /></div>
-      {view === 'holdings' ? <Holdings items={items} sheet={sheet} day={day} show={s.show} owner={owner} /> : <Risk items={items} sheet={sheet} day={day} />}
+      {view === 'holdings' ? <Holdings items={items} everyone={everyone} sheet={sheet} day={day} show={s.show} owner={owner} /> : <Risk items={items} sheet={sheet} day={day} />}
     </>
   )
 }

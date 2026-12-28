@@ -44,6 +44,13 @@ export function entries(sheet: Sheet, items: Valued[], own: OwnDate[], from: Day
   return list.sort((a, b) => a.day - b.day || a.title.localeCompare(b.title))
 }
 
+/** The days to draw for one month, in weeks that start on Monday. Null is an empty square. */
+export function monthDays(first: Day): (Day | null)[] {
+  const d = new Date(first * 86_400_000)
+  const next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) / 86_400_000
+  return [...Array<null>((d.getUTCDay() + 6) % 7).fill(null), ...Array.from({ length: next - first }, (_, i) => first + i)]
+}
+
 /** A file any calendar app can open. Amounts are left out on purpose. */
 export function toIcs(list: Entry[], stamp: Date): string {
   const d = (day: Day) => new Date(day * 86_400_000).toISOString().slice(0, 10).replaceAll('-', '')

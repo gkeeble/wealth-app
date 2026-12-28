@@ -4,14 +4,15 @@ import { money, pct, type Day } from '../core/format'
 import { bankOf, bondsIn, byBank, FSCS_LIMIT, FSCS_SOURCE, measures, mixOf, needsMix, reachOf, startingChoices, stress, type Reach } from '../core/risk'
 import type { Sheet } from '../core/sheet'
 import { actions, useStore } from '../core/store'
+import { Meter } from './charts'
 import { groupBy, totalOf, type Valued } from '../core/wealth'
 
 const REACH: Record<Reach, string> = { days: 'Within days, after selling if needed', year: 'Within a year', later: 'Later than a year', unknown: 'Not known yet' }
 type Choices = Omit<RiskChoices, 'at'>
 
-function Check({ name, note, now, limit, state }: { name: string; note: string; now: string; limit: string; state: 'ok' | 'at' | 'over' | 'unsure' }) {
+function Check({ name, note, now, limit, state, full }: { full?: [number, number]; name: string; note: string; now: string; limit: string; state: 'ok' | 'at' | 'over' | 'unsure' }) {
   const words = { ok: 'Within limit', at: 'At the limit', over: 'Over limit', unsure: 'Not fully known' }
-  return <tr><th scope="row">{name}<span class="mu sm">{note}</span></th><td data-l="Now"><strong>{now}</strong></td><td data-l="Your limit">{limit}</td><td data-l="Result"><span class={state === 'ok' ? 'tag good' : 'tag'}>{words[state]}</span></td></tr>
+  return <tr><th scope="row">{name}<span class="mu sm">{note}</span>{full && <Meter now={full[0]} limit={full[1]} over={state === 'over'} />}</th><td data-l="Now"><strong>{now}</strong></td><td data-l="Your limit">{limit}</td><td data-l="Result"><span class={state === 'ok' ? 'tag good' : 'tag'}>{words[state]}</span></td></tr>
 }
 
 function Percent({ label, value, set, blank, hint }: { label: string; value: number | undefined; set: (v: number | undefined) => void; blank?: boolean; hint?: number }) {
@@ -46,10 +47,10 @@ export function Risk({ items, sheet, day }: { items: Valued[]; sheet: Sheet; day
     <>
       <section class="card stack"><h2>Checks against your limits</h2>
         <table class="holdings"><thead><tr><th scope="col">Risk</th><th scope="col">Now</th><th scope="col">Your limit</th><th scope="col">Result</th></tr></thead><tbody>
-          {m.company.share > 0 && <Check name="One company" note={m.company.name} now={pct(m.company.share)} limit={pct(c.limits.company)} state={share(m.company.share, 0, c.limits.company)} />}
-          <Check name="US dollars" note={m.dollars.unknown > 0 ? `Not known for ${pct(m.dollars.unknown)} of the total` : 'Including inside funds'} now={`${m.dollars.unknown > 0 ? 'At least ' : ''}${pct(m.dollars.share)}`} limit={pct(c.limits.dollars)} state={share(m.dollars.share, m.dollars.unknown, c.limits.dollars)} />
-          <Check name="Money locked for over a year" note={m.locked.unknown > 0 ? `Not known for ${pct(m.locked.unknown)} of the total` : 'By maturity, holding period or your setting'} now={`${m.locked.unknown > 0 ? 'At least ' : ''}${pct(m.locked.share)}`} limit={pct(c.limits.locked)} state={share(m.locked.share, m.locked.unknown, c.limits.locked)} />
-          {top && <Check name="Savings with one bank" note={`${top.holder}, ${top.bank}`} now={money(top.value, show)} limit={money(c.limits.bank, true)} state={bankState(top.value)} />}
+          {m.company.share > 0 && <Check name="One company" note={m.company.name} full={[m.company.share, c.limits.company]} now={pct(m.company.share)} limit={pct(c.limits.company)} state={share(m.company.share, 0, c.limits.company)} />}
+          <Check full={[m.dollars.share, c.limits.dollars]} name="US dollars" note={m.dollars.unknown > 0 ? `Not known for ${pct(m.dollars.unknown)} of the total` : 'Including inside funds'} now={`${m.dollars.unknown > 0 ? 'At least ' : ''}${pct(m.dollars.share)}`} limit={pct(c.limits.dollars)} state={share(m.dollars.share, m.dollars.unknown, c.limits.dollars)} />
+          <Check full={[m.locked.share, c.limits.locked]} name="Money locked for over a year" note={m.locked.unknown > 0 ? `Not known for ${pct(m.locked.unknown)} of the total` : 'By maturity, holding period or your setting'} now={`${m.locked.unknown > 0 ? 'At least ' : ''}${pct(m.locked.share)}`} limit={pct(c.limits.locked)} state={share(m.locked.share, m.locked.unknown, c.limits.locked)} />
+          {top && <Check full={show ? [top.value, c.limits.bank] : undefined} name="Savings with one bank" note={`${top.holder}, ${top.bank}`} now={money(top.value, show)} limit={money(c.limits.bank, true)} state={bankState(top.value)} />}
         </tbody></table>
         <details><summary>Change my limits</summary><div class="fields">
           {([['company', 'One company'], ['dollars', 'US dollars'], ['locked', 'Locked for over a year']] as const).map(([k, l]) => <label>{l}<Percent label={`${l} limit`} value={c.limits[k]} set={(v) => save({ limits: { ...c.limits, [k]: v! } })} /></label>)}
