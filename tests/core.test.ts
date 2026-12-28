@@ -8,7 +8,7 @@ import { newKey, openVault, saveVault, WrongPassphrase } from '../src/core/vault
 import { entries, monthDays, toIcs } from '../src/core/calendar'
 import { dividendsByMonth, ifNotRenewed, passiveIncome, yearlyTotal } from '../src/core/income'
 import { compare, currentReturn, deadline, interestToEnter, isOpen, lineGap, parseTaxReturn } from '../src/core/taxreturn'
-import { runPlan, startingFacts, startingPlans } from '../src/core/plan'
+import { homeOf, runPlan, startingFacts, startingPlans } from '../src/core/plan'
 import { bandsFor, bandsNow, estateTax, homeBandPassed, personalTax } from '../src/core/tax'
 import { bankOf, measures, reachOf, startingChoices, stress } from '../src/core/risk'
 import { chartGroups, dividendTotals, groupBy, growthSteps, maturing, outOfDate, rememberGood, totalOf, trend, trendOf, valueHoldings, withCost, yearlyInterest } from '../src/core/wealth'
@@ -204,6 +204,16 @@ describe('pensions that pay an income', () => {
     expect(s.pensions[0]).toEqual({ name: 'Old employer', holder: 'Alex', yearly: 4_000, from: '65', note: 'Before tax' })
     expect(s.holdings.some((h) => h.account === 'Old employer')).toBe(false)
     expect(parseSheet({ ...raw, Assumptions: [] }).pensions).toEqual([])
+  })
+  it('the home is read from the sheet, kept out of the total, and gives way to a value typed in the app', () => {
+    const raw = demoSheet()
+    expect(parseSheet(raw).home).toBeNull()
+    const s = parseSheet({ ...raw, Assumptions: [...raw.Assumptions, [], ['Property'], ['Property', 'Holder', 'Value'], ['Home', '', 400_000], [], ['Home', '', 1]] })
+    expect(s.home).toBe(400_000)
+    expect(s.pensions).toHaveLength(2)
+    expect(s.holdings).toEqual(parseSheet(raw).holdings)
+    expect(homeOf(s, startingFacts())).toBe(400_000)
+    expect(homeOf(s, { ...startingFacts(), home: 500_000 })).toBe(500_000)
   })
 })
 

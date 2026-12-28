@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { daysAway, money, moneyShort, pct, showDay } from '../core/format'
-import { ageOn } from '../core/plan'
+import { ageOn, homeOf } from '../core/plan'
 import { bandsNow, estateTax, RULES } from '../core/tax'
 import { totalOf } from '../core/wealth'
 import { Columns } from './charts'
@@ -16,7 +16,8 @@ export function Inheritance({ v }: { v: PlanView }) {
   const [when, setWhen] = useState<'now' | 'after' | 'end'>(day < CHANGE ? 'after' : 'end')
   const [age, setAge] = useState('')
   const pensions = totalOf(items.filter((h) => h.type === 'Pension'))
-  const home = Math.max(0, (facts.home ?? 0) - facts.debts), homeOut = facts.toChildren ? home : 0
+  const homeValue = homeOf(sheet, facts)
+  const home = Math.max(0, (homeValue ?? 0) - facts.debts), homeOut = facts.toChildren ? home : 0
   const counted = sheet.gifts.filter((g) => !g.exempt)
   const at = when === 'now' ? day : Math.max(day, CHANGE)
   const today = estateTax({ assets: totalOf(items) - pensions + home - homeOut, home: homeOut, pension: when === 'now' && day < CHANGE ? 0 : pensions, gifts: counted.map((g) => ({ amount: g.amount, years: (at - g.day) / 365.25 })), nilBands: people.length, homeBands: people.length }, bandsNow())
@@ -40,7 +41,7 @@ export function Inheritance({ v }: { v: PlanView }) {
       <Pills label="When" value={when} pick={setWhen} options={[...(day < CHANGE ? [['now', 'Today'], ['after', 'From April 2027']] as const : [['after', 'Today']] as const), ['end', 'End of this plan']]} />
       <section class="card head"><div><p class="big">{money(tax, show)}</p><p class="mu">Inheritance Tax {end ? `when ${who} dies at ${result.end.age}, in today’s money` : 'if you both died with what you have now'}</p></div>
         <div class="row facts"><span><strong>{pct(tax / all)}</strong><span class="mu sm">of what you leave</span></span><span><strong>{money(family, show)}</strong><span class="mu sm">reaches your family</span></span></div></section>
-      {facts.home == null && <p class="note warn">Your home is not included. Add its value below, because it changes both the tax and the allowances.</p>}
+      {homeValue == null && <p class="note warn">Your home is not included. Add its value below, because it changes both the tax and the allowances.</p>}
       <div class="grid">
         <section class="card stack w3"><h2>Where it goes</h2>
           <div class="flow" role="img" aria-label={flow.map(([n, x]) => `${n} ${pct(x / all)}`).join(', ')}>{flow.filter(([, x]) => x > 0).map(([n, x, c]) => <i key={n} style={{ width: `${(x / all) * 100}%`, background: c }} />)}</div>
@@ -49,7 +50,7 @@ export function Inheritance({ v }: { v: PlanView }) {
         <section class="card stack w3"><h2>How the tax is worked out</h2>
           <div>{steps.filter(([, x]) => Math.abs(x) >= 1).map(([n, x]) => <p class="line split"><span>{n}</span><strong>{money(x, show)}</strong></p>)}
             <p class="line split"><span>Tax-free band{people.length > 1 && ', both of you'}<br /><span class="mu sm">{e.giftsCounted > 0 ? `After ${money(e.giftsCounted, show)} of gifts in the last seven years` : 'No recent gifts use it'}</span></span><strong>-{money(e.nil, show)}</strong></p>
-            <p class="line split"><span>Home allowance<br /><span class="mu sm">{facts.home == null ? 'Needs a home value' : !facts.toChildren ? 'Only if it goes to children or grandchildren' : e.homeLost > 0 ? `Reduced by ${money(e.homeLost, show)}, because the total is above £2 million` : 'In full'}</span></span><strong>{e.homeBand > 0 && '-'}{money(e.homeBand, show)}</strong></p>
+            <p class="line split"><span>Home allowance<br /><span class="mu sm">{homeValue == null ? 'Needs a home value' : !facts.toChildren ? 'Only if it goes to children or grandchildren' : e.homeLost > 0 ? `Reduced by ${money(e.homeLost, show)}, because the total is above £2 million` : 'In full'}</span></span><strong>{e.homeBand > 0 && '-'}{money(e.homeBand, show)}</strong></p>
             <p class="line split"><span>Taxable</span><strong>{money(e.taxable, show)}</strong></p>
             <p class="line split"><span>Tax at {pct(RULES.estateRate).replace('.0', '')}{e.giftTax > 0 && ', plus tax on gifts'}</span><strong>{money(tax, show)}</strong></p></div></section>
       </div>
@@ -66,7 +67,7 @@ export function Inheritance({ v }: { v: PlanView }) {
       </div>
       <Gifts v={v} />
       <section class="card stack"><h2>Your home and debts</h2>
-        <div class="fields"><Amount label="Home value today" value={facts.home} show={show} set={(n) => setFacts({ home: n })} /><Amount label="Mortgage and other debts" value={facts.debts} show={show} set={(n) => setFacts({ debts: n ?? 0 })} />
+        <div class="fields"><Amount label="Home value today" hint={facts.home == null && sheet.home != null ? '(from your sheet)' : ''} value={homeValue} show={show} set={(n) => setFacts({ home: n })} /><Amount label="Mortgage and other debts" value={facts.debts} show={show} set={(n) => setFacts({ debts: n ?? 0 })} />
           <label class="inline"><input type="checkbox" checked={facts.toChildren} onChange={(ev) => setFacts({ toChildren: ev.currentTarget.checked })} />The home goes to children or grandchildren</label></div>
         <p class="mu sm">The app assumes your wills leave everything to each other first, that you are married or civil partners, and that the home keeps pace with inflation. The plan never sells the home to pay for spending. Other property is not included.</p></section>
     </>

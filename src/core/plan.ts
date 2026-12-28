@@ -105,6 +105,8 @@ export function payOf(sheet: Sheet, facts: Facts, name: string, day: Day) {
   for (let i = p.years.length - 1; i >= 0; i--) if (at(+p.years[i].slice(0, 4) + 1, 4, 5) < day && typeof line.values[i] === 'number') return line.values[i] as number
   return 0
 }
+/** The home's value, from the facts or from the sheet, or null when neither has it. */
+export const homeOf = (sheet: Sheet, facts: Facts) => facts.home ?? sheet.home
 export const isState = (name: string) => /^state pension$/i.test(name)
 /** Pensions that pay an income, with the age each starts, or null when nobody has said. */
 export function incomesOf(sheet: Sheet, facts: Facts) {
@@ -251,7 +253,7 @@ export function runPlan(items: Valued[], sheet: Sheet, facts: Facts, plan: Plan,
 
     // Deaths are counted at the end of the tax year in which the chosen age is reached.
     const dying = alive.filter((p) => birthdayAt(born(p), lifeEnd(p)) < next)
-    const home = Math.max(0, (facts.home ?? 0) - facts.debts) * k * (1 + inf), endBands = bandsFor(y + 1, inf)
+    const home = Math.max(0, (homeOf(sheet, facts) ?? 0) - facts.debts) * k * (1 + inf), endBands = bandsFor(y + 1, inf)
     for (const p of dying.sort((a, b) => birthdayAt(born(a), lifeEnd(a)) - birthdayAt(born(b), lifeEnd(b)))) {
       const own = pots.filter((q) => q.owner === p)
       if (alive.length > 1) {

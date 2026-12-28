@@ -63,6 +63,8 @@ export interface Sheet {
   payers: Payer[]
   gifts: GiftMade[]
   pensions: PensionIncome[]
+  /** The home's value from the Assumptions tab, or null. It is never part of total wealth. */
+  home: number | null
   taxReturns: TaxReturns | null
   vct: Vct | null
   /** Pooled cost of the company shares, used for the gain or loss. */
@@ -199,6 +201,17 @@ export function parseSheet(raw: RawSheet): Sheet {
     }
   }
 
+  let home: number | null = null
+  const property = findLabel(a, 'Property')
+  if (property) {
+    const t = table(a.slice(property.r + 1), 'Assumptions', ['Property', 'Value'])
+    for (const r of t.body) {
+      const name = text(t.col(r, 'Property'))
+      if (!name) break
+      if (/^home$/i.test(name)) home = num(t.col(r, 'Value'))
+    }
+  }
+
   const gifts: GiftMade[] = []
   for (const [tab, rows] of Object.entries(raw)) {
     if (!tab.startsWith(GIFTS) || !['Date', 'Item', 'Amount'].every((n, i) => text(rows[0]?.[i]) === n)) continue
@@ -219,7 +232,7 @@ export function parseSheet(raw: RawSheet): Sheet {
     return (row && num(row[1])) ?? otherwise
   }
   return {
-    holdings, history, keyDates, dividends, payers, gifts, pensions, vct,
+    holdings, history, keyDates, dividends, payers, gifts, pensions, home, vct,
     taxReturns: parseTaxReturn(raw['Tax Return']),
     shareCost: num(beside(raw['Share pool'], 'Cost of the pool')),
     sheetTotal: total ? num(dash[total.r + 1]?.[total.c]) : null,

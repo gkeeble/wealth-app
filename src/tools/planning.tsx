@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'preact/hooks'
 import { money, pct, today, type Day } from '../core/format'
-import { DEFAULT_LIFE, incomesOf, payOf, peopleIn, runPlan, startingPlans, type Facts, type Plan, type Plans, type PlanResult } from '../core/plan'
+import { DEFAULT_LIFE, homeOf, incomesOf, payOf, peopleIn, runPlan, startingPlans, type Facts, type Plan, type Plans, type PlanResult } from '../core/plan'
 import type { Sheet } from '../core/sheet'
 import { actions, useStore } from '../core/store'
 import { RULES } from '../core/tax'
@@ -80,7 +80,7 @@ function Gaps({ v }: { v: PlanView }) {
   const list = [
     ...people.filter((p) => !incomes.some((i) => i.state && i.holder === p)).map((p) => `${p} has no State Pension entered, so none is counted.`),
     ...incomes.filter((i) => i.from == null).map((i) => `${i.name} has no start age, so it is not counted.`),
-    ...(facts.home == null ? ['No home value is entered, so the home is left out of Inheritance Tax.'] : []),
+    ...(homeOf(sheet, facts) == null ? ['No home value is entered, so the home is left out of Inheritance Tax.'] : []),
     ...(payOf(sheet, facts, worker, v.day) > 0 && !facts.paidIn[worker] ? [`Nothing is added to ${worker}’s pension or savings before retiring.`] : []),
   ]
   return list.length ? <section class="card note stack"><h2>Not counted yet</h2><ul>{list.map((t) => <li>{t}</li>)}</ul></section> : null
