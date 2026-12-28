@@ -84,7 +84,7 @@ function PensionCard({ sheet, show, owner }: { sheet: Sheet; show: boolean; owne
     <section class="card stack"><h2>Pensions that pay an income</h2>
       <p class="mu">These are an income rather than a pot of money, so they are not part of your total wealth.</p>
       {list.map((p) => <div>
-        <div class="split line"><span><strong>{p.name}</strong><span class="mu sm">{p.holder}</span></span><strong>{p.yearly == null ? 'Error in sheet' : `${money(p.yearly, show)} a year`}</strong></div>
+        <div class="split line"><span><strong>{p.name}</strong><span class="mu">, {p.holder}</span></span><strong>{p.yearly == null ? 'Error in sheet' : `${money(p.yearly, show)} a year`}</strong></div>
         <div class="split line"><span class="mu">Paid from age</span><span>{p.from || 'Not known'}</span></div>
         {p.note && <p class="mu sm">{show ? p.note : p.note.replace(/£[\d,.]*\d/g, '£XXX')}</p>}
       </div>)}
