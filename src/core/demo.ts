@@ -43,6 +43,7 @@ export function demoSheet(now = today()): RawSheet {
       ['Growth VCT', 'First', s(-400), 1_500, '2025/26', 'Confirmed'], ['Growth VCT', 'Second', s(-200), 1_600, '2026/27', 'Confirmed'], ['Company shares', 'Quarter', s(-30), 120, '2026/27', 'Estimated'],
     ],
     'Share pool': [['Cost of the pool', 81_000]],
-    Assumptions: [['Assumptions'], ['Value is out of date after (days)', 30], ['Highlight maturities within (days)', 90]],
+    Assumptions: [['Assumptions'], ['Value is out of date after (days)', 30], ['Highlight maturities within (days)', 90], [], ['Pensions that pay an income'],
+      ['Pension', 'Holder', 'Yearly amount', 'Paid from age', 'Note'], ['Old employer', 'Alex', 4_000, 65, 'Before tax'], ['State Pension', 'Alex', 12_000, 67, '']],
   }
 }

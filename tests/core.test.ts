@@ -189,3 +189,14 @@ describe('calendar', () => {
     expect(ics.replace(/\r\n /g, '')).toContain('Call\\; bank\\, ')
   })
 })
+
+describe('pensions that pay an income', () => {
+  it('are read from the sheet and kept out of the total', () => {
+    const raw = demoSheet()
+    const s = parseSheet(raw)
+    expect(s.pensions).toHaveLength(2)
+    expect(s.pensions[0]).toEqual({ name: 'Old employer', holder: 'Alex', yearly: 4_000, from: '65', note: 'Before tax' })
+    expect(s.holdings.some((h) => h.account === 'Old employer')).toBe(false)
+    expect(parseSheet({ ...raw, Assumptions: [] }).pensions).toEqual([])
+  })
+})

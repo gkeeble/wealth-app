@@ -59,6 +59,7 @@ function Holdings({ items, sheet, day, show, owner }: { items: Valued[]; sheet: 
         {none.length > 0 && <button onClick={() => setEmpty(!empty)}>{empty ? 'Hide empty accounts' : `Show ${none.length} empty ${none.length === 1 ? 'account' : 'accounts'}`}</button>}
         <p class="mu sm">Growth compares the value with what was paid in, before any dividends paid out. For company shares it uses the pooled cost for tax. “Not known” means the sheet has no paid-in figure.</p>
       </section>
+      <PensionCard sheet={sheet} show={show} owner={owner} />
       <Growth sheet={sheet} show={show} owner={owner} />
       {(!owner || items.some((h) => h.type === 'VCT')) && <div class="grid"><VctCard sheet={sheet} show={show} day={day} /><DividendCard sheet={sheet} show={show} day={day} /></div>}
     </>
@@ -72,6 +73,21 @@ function Growth({ sheet, show, owner }: { sheet: Sheet; show: boolean; owner: st
       {steps.length ? <table><thead><tr><th scope="col">Between snapshots</th><th scope="col" class="n">Money in or out</th><th scope="col" class="n">Growth</th></tr></thead>
         <tbody>{steps.map((s) => <tr><td>{showDay(s.from)} to {showDay(s.day)}</td><td class="n">{moneyChange(s.flow, show)}</td><td class="n">{moneyChange(s.growth, show)}</td></tr>)}</tbody></table>
         : <p class="mu">This fills in once the History tab has a second snapshot. It then separates money you paid in from real growth.</p>}
+    </section>
+  )
+}
+
+function PensionCard({ sheet, show, owner }: { sheet: Sheet; show: boolean; owner: string }) {
+  const list = sheet.pensions.filter((p) => !owner || p.holder === owner)
+  if (!list.length) return null
+  return (
+    <section class="card stack"><h2>Pensions that pay an income</h2>
+      <p class="mu">These are an income rather than a pot of money, so they are not part of your total wealth.</p>
+      {list.map((p) => <div>
+        <div class="split line"><span><strong>{p.name}</strong><span class="mu sm">{p.holder}</span></span><strong>{p.yearly == null ? 'Error in sheet' : `${money(p.yearly, show)} a year`}</strong></div>
+        <div class="split line"><span class="mu">Paid from age</span><span>{p.from || 'Not known'}</span></div>
+        {p.note && <p class="mu sm">{show ? p.note : p.note.replace(/£[\d,.]*\d/g, '£XXX')}</p>}
+      </div>)}
     </section>
   )
 }

@@ -33,6 +33,8 @@ export interface Holding {
 export interface HistoryRow { key: string; day: Day; value: number; flow: number }
 export interface KeyDate { event: string; day: Day }
 export interface Dividend { holding: string; day: Day; amount: number; taxYear: string; estimated: boolean }
+/** A final salary or State Pension: an income for life, so it has no value to add to the total. */
+export interface PensionIncome { name: string; holder: string; yearly: number | null; from: string; note: string }
 export interface Vct {
   invested: number | null
   value: number | null
@@ -49,6 +51,7 @@ export interface Sheet {
   /** The total on the sheet's own Dashboard, or null when it shows an error. */
   sheetTotal: number | null
   dividends: Dividend[]
+  pensions: PensionIncome[]
   vct: Vct | null
   /** Pooled cost of the company shares, used for the gain or loss. */
   shareCost: number | null
@@ -161,12 +164,24 @@ export function parseSheet(raw: RawSheet): Sheet {
     holdUntil: day(beside(v, 'Holding period ends')),
   } : null
 
+  const pensions: PensionIncome[] = []
+  const a = raw.Assumptions ?? []
+  const section = findLabel(a, 'Pensions that pay an income')
+  if (section) {
+    const t = table(a.slice(section.r + 1), 'Assumptions', ['Pension', 'Holder', 'Yearly amount'])
+    for (const r of t.body) {
+      const name = text(t.col(r, 'Pension'))
+      if (!name) break // the section ends at the first empty row
+      pensions.push({ name, holder: text(t.col(r, 'Holder')), yearly: num(t.col(r, 'Yearly amount')), from: text(t.col(r, 'Paid from age')), note: text(t.col(r, 'Note')) })
+    }
+  }
+
   const setting = (name: string, otherwise: number) => {
     const row = (raw.Assumptions ?? []).find((r) => text(r[0]) === name)
     return (row && num(row[1])) ?? otherwise
   }
   return {
-    holdings, history, keyDates, dividends, vct,
+    holdings, history, keyDates, dividends, pensions, vct,
     shareCost: num(beside(raw['Share pool'], 'Cost of the pool')),
     sheetTotal: total ? num(dash[total.r + 1]?.[total.c]) : null,
     staleAfterDays: setting('Value is out of date after (days)', 30),
