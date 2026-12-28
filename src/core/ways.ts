@@ -24,9 +24,9 @@ export function earnings(sheet: Sheet, people: string[]): Record<string, Earns> 
   }))
 }
 
-/** Savings outside an ISA that are free to move by the given day, best rate first. */
+/** Interest-paying accounts outside an ISA that are free to move by the given day, best rate first. */
 export const movable = (items: Valued[], holder: string, by: Day) =>
-  items.filter((h) => h.holder === holder && h.type === 'GIA' && (h.rate ?? 0) > 0 && h.value > 0 && (h.matures == null || h.matures <= by)).sort((a, b) => b.rate! - a.rate!)
+  items.filter((h) => h.holder === holder && (h.type === 'Savings' || h.type === 'GIA') && (h.rate ?? 0) > 0 && h.value > 0 && (h.matures == null || h.matures <= by)).sort((a, b) => b.rate! - a.rate!)
 
 export function waysToSave(sheet: Sheet, items: Valued[], people: string[], endOfNextYear: Day): Way[] {
   const earns = earnings(sheet, people)

@@ -11,7 +11,7 @@ import { compare, currentReturn, deadline, interestToEnter, isOpen, lineGap, par
 import { homeOf, runPlan, startingFacts, startingPlans } from '../src/core/plan'
 import { allowanceFor, allowanceYear, chargeOn, lastPound, latest, mostWithoutCharge, parsePay, worthOf } from '../src/core/pay'
 import { a1, accountForm, canClose, clean, closeForm, confirmForm, differences, dividendForm, FormProblem, formulaCells, FORMULAS, giftForm, holdingForm, homeForm, interestForm, landed, logRows, onlyEdits, paperForm, pensionForm, requests, undo, type Change, type Look } from '../src/core/edit'
-import { waysToSave } from '../src/core/ways'
+import { movable, waysToSave } from '../src/core/ways'
 import { bandsFor, bandsNow, estateTax, homeBandPassed, personalTax } from '../src/core/tax'
 import { bankOf, measures, mixOf, reachOf, startingChoices, stress } from '../src/core/risk'
 import { chartGroups, dividendTotals, groupBy, growthSteps, maturing, outOfDate, rememberGood, totalOf, trend, trendOf, valueHoldings, withCost, yearlyInterest } from '../src/core/wealth'
@@ -465,6 +465,14 @@ describe('pension allowance', () => {
     expect(lastPound(110_000)).toBeCloseTo(0.62)
     expect(lastPound(40_000)).toBeCloseTo(0.28)
   })
+})
+
+it('counts savings to move into an ISA whether the sheet calls them Savings or GIA', () => {
+  const items = valueHoldings(parseSheet(demoSheet(DAY)), {})
+  const list = movable(items, 'Sam', DAY + 460).map((h) => h.account)
+  expect(list.length).toBeGreaterThan(0)
+  expect(movable(items.map((h) => (h.type === 'Savings' ? { ...h, type: 'GIA' } : h)), 'Sam', DAY + 460).map((h) => h.account)).toEqual(list)
+  expect(movable(items.map((h) => (h.type === 'Savings' ? { ...h, type: 'ISA' } : h)), 'Sam', DAY + 460)).toEqual([])
 })
 
 it('ways to pay less tax are worked out from who owns what', () => {
