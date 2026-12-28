@@ -9,7 +9,7 @@ import { entries, monthDays, toIcs } from '../src/core/calendar'
 import { dividendsByMonth, ifNotRenewed, passiveIncome, yearlyTotal } from '../src/core/income'
 import { compare, currentReturn, deadline, interestToEnter, isOpen, lineGap, parseTaxReturn } from '../src/core/taxreturn'
 import { homeOf, runPlan, startingFacts, startingPlans } from '../src/core/plan'
-import { allowanceFor, allowanceYear, chargeOn, lastPound, latest, mostWithoutCharge, parsePay, worthOf } from '../src/core/pay'
+import { companyPays, compareChoices, fullMatch, salaryFrom, allowanceFor, allowanceYear, chargeOn, lastPound, latest, mostWithoutCharge, parsePay, worthOf } from '../src/core/pay'
 import { a1, accountForm, canClose, clean, closeForm, confirmForm, differences, dividendForm, FormProblem, formulaCells, FORMULAS, giftForm, holdingForm, homeForm, interestForm, landed, logRows, onlyEdits, paperForm, pensionForm, requests, undo, type Change, type Look } from '../src/core/edit'
 import { movable, waysToSave } from '../src/core/ways'
 import { bandsFor, bandsNow, estateTax, homeBandPassed, personalTax } from '../src/core/tax'
@@ -455,6 +455,25 @@ describe('pension allowance', () => {
     expect(chargeOn(10_000, 300_000)).toBe(4_500)
     expect(chargeOn(10_000, 45_270)).toBeCloseTo(5_000 * 0.2 + 5_000 * 0.4)
     expect(chargeOn(0, 300_000)).toBe(0)
+  })
+  it('compares percentages using the company’s matching steps', () => {
+    const c = { steps: [{ own: 0.03, match: 0.06 }, { own: 0.04, match: 0.08 }, { own: 0.2, match: 0.08 }], perOwn: 0.1, chosen: 0.2 }
+    expect([0, 0.02, 0.03, 0.04, 0.2].map((p) => companyPays(c, p))).toEqual([0, 0, 0.063, 0.084, 0.1].map((x) => expect.closeTo(x, 9)))
+    expect(fullMatch(c)).toBe(0.04)
+    expect(salaryFrom(c, { own: 1_000, employer: 500 })).toBe(5_000)
+    expect(salaryFrom(c, { own: 1_000, employer: 700 })).toBeNull()
+    const list = compareChoices(pay, c, 5_000, 400_000, 0, { pay: 0.53, inside: 0.8 })
+    expect(list.map((x) => Math.round(x.own * 100))).toEqual([0, 3, 4, 8, 12, 16, 20])
+    expect(list[0].worth).toBeCloseTo(0)
+    // 4% of £60,000 is £2,400 and brings £5,040, inside the £10,000 allowance.
+    expect(list[2].worth).toBeCloseTo(7_440 * 0.8 - 2_400 * 0.53)
+    // 20% is £12,000 and brings £6,000, so £8,000 is over and taxed at 45%.
+    expect(list[6].worth).toBeCloseTo(18_000 * 0.8 - 8_000 * 0.45 - 12_000 * 0.53)
+  })
+  it('reads the matching steps from the sheet', () => {
+    const s = parseSheet(demoSheet(DAY))
+    expect(s.choices.Alex).toMatchObject({ chosen: 0.08, steps: [{ own: 0.03, match: 0.03 }, { own: 0.05, match: 0.0625 }, { own: 0.08, match: 0.0625 }] })
+    expect(salaryFrom(s.choices.Alex, latest(s.pay!))).toBeCloseTo(8_000)
   })
   it('compares £1 as pay with £1 in the pension', () => {
     const w = worthOf(300_000, 0.45, 0.2, true)

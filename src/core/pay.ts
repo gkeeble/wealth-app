@@ -7,6 +7,23 @@ export interface Slip { year: string; month: number; taxable: number; own: numbe
 export interface PastTest { year: string; allowance: number; over: number; charge: number }
 export interface Pay { holder: string; slips: Slip[]; past: PastTest[] }
 
+/** What the company pays for each percentage of salary the person pays. All are shares of 1. */
+export interface Choices { steps: { own: number; match: number }[]; perOwn: number; chosen: number }
+
+/** The company's payment for a chosen percentage. Below the lowest step it is counted as nothing. */
+export function companyPays(c: Choices, own: number) {
+  const step = c.steps.filter((s) => s.own <= own + 1e-9).pop()
+  return step ? step.match + c.perOwn * own : 0
+}
+/** The smallest percentage that gets the largest match. */
+export const fullMatch = (c: Choices) => { const most = Math.max(...c.steps.map((s) => s.match)); return c.steps.find((s) => s.match === most)!.own }
+
+/** Monthly salary worked out from the newest payslip, or null when the payslip does not fit the recorded choice. */
+export function salaryFrom(c: Choices, n: { own: number; employer: number }) {
+  const salary = n.own / c.chosen
+  return n.own > 0 && Math.abs(salary * companyPays(c, c.chosen) - n.employer) <= n.employer * 0.02 ? salary : null
+}
+
 const text = (c: Cell) => (c == null ? '' : String(c).trim())
 const YEAR = /^\d{4}\/\d{2}$/
 const COLUMNS = ['Tax year', 'Tax month', 'Taxable pay to date (£)', 'Your pension to date (£)', 'Employer pension to date (£)']
@@ -86,11 +103,11 @@ export interface AllowanceYear {
 }
 
 /** One tax year with a chosen monthly contribution. "taxable" is the year's taxable pay with contributions as they are today. */
-export function allowanceYear(pay: Pay, which: 'this' | 'next', own: number, taxable: number, other: number): AllowanceYear {
-  const n = latest(pay)
+export function allowanceYear(pay: Pay, which: 'this' | 'next', own: number, taxable: number, other: number, company?: number): AllowanceYear {
+  const n = latest(pay), monthly = company ?? n.employer
   const months = which === 'next' ? 12 : Math.max(0, 11 - n.month)
   const paid = which === 'next' ? { own: 0, employer: 0 } : { own: n.march.own + n.upTo.own, employer: n.march.employer + n.upTo.employer }
-  const ownYear = paid.own + months * own, employer = paid.employer + months * n.employer
+  const ownYear = paid.own + months * own, employer = paid.employer + months * monthly
   const less = months * (n.own - own)
   const pay2 = taxable + less
   // Pay given up for pension still counts in both income tests, so a smaller contribution does not win back any allowance.
@@ -110,4 +127,16 @@ export function mostWithoutCharge(y: AllowanceYear, own: number) {
 export function worthOf(income: number, chargeRate: number, drawRate: number, taxFreeLeft: boolean) {
   const kept = 1 - drawRate * (taxFreeLeft ? 1 - RULES.pensionTaxFree : 1)
   return { pay: 1 - lastPound(income), inside: kept, over: kept - chargeRate, employerOver: kept - chargeRate }
+}
+
+export interface Choice { own: number; mine: number; company: number; over: number; charge: number; worth: number }
+
+/** What a full year of each percentage leaves after every tax, compared with paying nothing in. */
+export function compareChoices(pay: Pay, c: Choices, salary: number, taxable: number, other: number, value: { pay: number; inside: number }): Choice[] {
+  const most = Math.round(c.chosen * 100)
+  const list = [...new Set([0, ...c.steps.map((s) => Math.round(s.own * 100)), ...[4, 8, 12, 16, 20].map((d) => most - d).filter((p) => p > 6), most])].sort((a, b) => a - b)
+  return list.filter((p) => p <= most).map((p) => {
+    const own = p / 100, y = allowanceYear(pay, 'next', salary * own, taxable, other, salary * companyPays(c, own))
+    return { own, mine: y.own, company: y.employer, over: y.over, charge: y.charge, worth: y.total * value.inside - y.charge - y.own * value.pay }
+  })
 }

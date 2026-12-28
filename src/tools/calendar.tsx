@@ -71,7 +71,7 @@ export function Calendar() {
       <section class="card stack"><div class="head"><h2>Next 12 months</h2><span class="mu sm">Bars show savings maturing. Marks show each type of date.</span></div>
         <div class="year">{months.map((m) => { const found = inMonth(m); const value = cash(m); const id = monthOf(m); return (
           <button key={id} class={month === id ? 'on' : ''} aria-pressed={month === id} aria-label={`${longMonth.format(m * MS)}, ${found.length} ${found.length === 1 ? 'date' : 'dates'}${value ? `, ${money(value, s.show)} maturing` : ''}`} onClick={() => go(id)}>
-            <span class="tall">{value > 0 && <><span class="sm">{moneyShort(value, s.show)}</span><i style={{ height: `${(value / most) * 100}%` }} /></>}</span>
+            <span class="tall">{value > 0 && <><span class="sm">{moneyShort(value, s.show)}</span><i style={{ height: `calc((100% - 22px) * ${value / most})` }} /></>}</span>
             <span class="marks">{kinds(found).map((k) => <Mark kind={k} />)}</span><strong>{monthName.format(m * MS)}</strong></button>) })}</div>
         {later > 0 && <div><button class={month === 'later' ? 'on' : ''} aria-pressed={month === 'later'} onClick={() => go('later')}>{later} after the next 12 months</button></div>}</section>
       <div class="grid">

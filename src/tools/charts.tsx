@@ -61,7 +61,7 @@ export function Columns({ items, picked, pick, high }: { items: { id: string; na
   return (
     <div class="year" style={{ '--n': items.length }}>{items.map((i) => (
       <button key={i.id} class={picked === i.id ? 'on' : ''} aria-pressed={picked === i.id} aria-label={`${i.name}: ${i.say}`} onClick={() => pick(i.id)}>
-        <span class="tall"><span class="sm">{i.label}</span>{!!i.value && <i class={i.value < 0 ? 'below' : ''} style={{ height: `${(Math.abs(i.value) / most) * 100}%` }} />}</span><strong>{i.name}</strong></button>))}</div>
+        <span class="tall"><span class="sm">{i.label}</span>{!!i.value && <i class={i.value < 0 ? 'below' : ''} style={{ height: `calc((100% - 22px) * ${Math.abs(i.value) / most})` }} />}</span><strong>{i.name}</strong></button>))}</div>
   )
 }
 

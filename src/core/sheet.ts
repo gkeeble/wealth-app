@@ -1,5 +1,5 @@
 import { fromSheetDay, type Day } from './format'
-import { parsePay, type Pay } from './pay'
+import { parsePay, type Choices, type Pay } from './pay'
 import { parseTaxReturn, type TaxReturns } from './taxreturn'
 
 /** Raw cells exactly as Google returns them (unformatted values, dates as serial numbers). */
@@ -78,6 +78,8 @@ export interface Sheet {
   taxReturns: TaxReturns | null
   /** Payslip totals and pension contributions, or null when the sheet has no Pay tab. */
   pay: Pay | null
+  /** Workplace pension percentages and what the company adds, by holder. */
+  choices: Record<string, Choices>
   vct: Vct | null
   /** Pooled cost of the company shares, used for the gain or loss. */
   shareCost: number | null
@@ -238,6 +240,21 @@ export function parseSheet(raw: RawSheet): Sheet {
     }
   }
 
+  const choices: Record<string, Choices> = {}
+  const offer = findLabel(a, 'Workplace pension choices')
+  if (offer) {
+    const t = table(a.slice(offer.r + 1), 'Assumptions', ['Own payment', 'Holder', 'Company match', 'From National Insurance', 'Chosen now'])
+    for (const r of t.body) {
+      const [own, match, extra] = ['Own payment', 'Company match', 'From National Insurance'].map((c) => num(t.col(r, c)))
+      if (own == null) break
+      if (match == null || own <= 0) continue
+      const c = (choices[text(t.col(r, 'Holder'))] ??= { steps: [], perOwn: 0, chosen: 0 })
+      c.steps.push({ own, match })
+      if (/^yes$/i.test(text(t.col(r, 'Chosen now')))) { c.chosen = own; c.perOwn = (extra ?? 0) / own }
+    }
+    for (const [k, c] of Object.entries(choices)) if (c.chosen) c.steps.sort((x, y) => x.own - y.own); else delete choices[k]
+  }
+
   const gifts: GiftMade[] = []
   for (const [tab, rows] of Object.entries(raw)) {
     if (!tab.startsWith(GIFTS) || !['Date', 'Item', 'Amount'].every((n, i) => text(rows[0]?.[i]) === n)) continue
@@ -267,7 +284,7 @@ export function parseSheet(raw: RawSheet): Sheet {
   return {
     holdings, history, keyDates, dividends, payers, gifts, pensions, home, inside, vct, log,
     taxReturns: parseTaxReturn(raw['Tax Return']),
-    pay: parsePay(raw.Pay),
+    pay: parsePay(raw.Pay), choices,
     shareCost: num(beside(raw['Share pool'], 'Cost of the pool')),
     sheetTotal: total ? num(dash[total.r + 1]?.[total.c]) : null,
     staleAfterDays: setting('Value is out of date after (days)', 30),

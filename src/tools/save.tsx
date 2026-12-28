@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'preact/hooks'
 import { daysAway, money, moneyShort, pct, showDay, type Day } from '../core/format'
-import { allowanceYear, latest, mostWithoutCharge, nextYear, worthOf, type Pay } from '../core/pay'
+import { allowanceYear, companyPays, compareChoices, fullMatch, latest, mostWithoutCharge, nextYear, salaryFrom, worthOf, type Choices, type Pay } from '../core/pay'
 import { peopleIn } from '../core/plan'
 import type { Sheet } from '../core/sheet'
 import { actions, useStore } from '../core/store'
@@ -12,6 +12,7 @@ import { Columns } from './charts'
 import { Pills } from './parts'
 import { Amount, Slide } from './planning'
 
+const whole = (p: number) => `${Math.round(p * 100)}%`
 const NOTHING = { match: null, drawRate: 0.2, isa: { year: '', paid: {} } }
 
 export function SaveTax({ day, show }: { day: Day; show: boolean }) {
@@ -53,15 +54,17 @@ function Pension({ pay, sheet, items, show }: { pay: Pay; sheet: Sheet; items: V
   const [taxable, setTaxable] = useState(n.taxable)
   const [picked, setPicked] = useState(pay.past[pay.past.length - 1]?.year ?? '')
   const [cost, setCost] = useState<'pay' | 'inside' | 'over'>('over')
-  const now = allowanceYear(pay, which, n.own, taxable, other), then = allowanceYear(pay, which, own, taxable, other)
+  const c = sheet.choices[pay.holder], salary = c ? salaryFrom(c, n) : null
+  const companyFor = (mine: number) => (c && salary ? salary * companyPays(c, mine / salary) : n.employer)
+  const now = allowanceYear(pay, which, n.own, taxable, other), then = allowanceYear(pay, which, own, taxable, other, Math.abs(own - n.own) < 0.01 ? n.employer : companyFor(own))
   const least = Math.min(saved.match ?? 0, n.own)
   const most = mostWithoutCharge(then, own)
   const pot = sum(items.filter((h) => h.type === 'Pension' && h.holder === pay.holder), (h) => h.value)
   const taxFreeLeft = (pot + now.total) * RULES.pensionTaxFree <= RULES.pensionTaxFreeMost
   const chargeRate = then.over > 0 ? then.charge / then.over : now.over > 0 ? now.charge / now.over : RULES.main[2]
   const worth = worthOf(now.taxable, chargeRate, saved.drawRate, taxFreeLeft)
-  const cut = now.own - then.own, hand = cut * worth.pay, charge = now.charge - then.charge
-  const overall = hand + charge - cut * worth.inside
+  const cut = now.own - then.own, lost = now.employer - then.employer, hand = cut * worth.pay, charge = now.charge - then.charge
+  const overall = hand + charge - (cut + lost) * worth.inside
   const changed = Math.abs(cut) >= 1
   const end = Math.max(then.total, now.total, then.allowance) * 1.05
   const past = pay.past.find((p) => p.year === picked)
@@ -87,18 +90,22 @@ function Pension({ pay, sheet, items, show }: { pay: Pay; sheet: Sheet; items: V
       </section>
       <div class="grid">
         <section class="card stack w3"><h2>Try a change</h2>
-          <Slide label={`${pay.holder} pays in, a month`} value={own} min={0} max={top} step={10} say={money(own, show)} set={(v) => setOwn(Math.min(v, n.own))} />
+          {c && salary ? <Slide label={`${pay.holder} pays in, share of salary`} value={Math.round((own / salary) * 100)} min={0} max={Math.round(c.chosen * 100)} step={1} say={`${Math.round((own / salary) * 100)}%, ${money(own, show)} a month`} set={(v) => setOwn(v === Math.round(c.chosen * 100) ? n.own : (salary * v) / 100)} />
+            : <Slide label={`${pay.holder} pays in, a month`} value={own} min={0} max={top} step={10} say={money(own, show)} set={(v) => setOwn(Math.min(v, n.own))} />}
           <Slide label="Taxable pay for the year" value={taxable} min={Math.min(100_000, Math.floor(n.taxable / 5e3) * 5e3)} max={Math.max(600_000, Math.ceil(n.taxable / 1e5) * 1e5)} step={5_000} say={money(taxable, show)} set={(v) => setTaxable(v)} />
           <p class="mu sm">{n.likeLastYear ? 'Starts from pay so far, plus the same as last year for the months left.' : 'Starts from pay so far at the same monthly pace.'} {which === 'next' ? 'Next year is assumed to match this one.' : `A change now reaches ${then.months} more ${then.months === 1 ? 'payslip' : 'payslips'} in this tax year’s count.`}</p>
-          <Amount label="Least you must pay in for the full employer amount, a month" value={saved.match} show={show} set={(v) => put({ match: v })} />
-          {saved.match == null ? <p class="note warn">Ask payroll for this figure before cutting anything. Below it you could lose employer money, which is still worth having.</p> : own < least - 1 && <p class="note warn">This is below what you need for the full employer amount. The app has not taken off the employer money you would lose.</p>}
+          {c && salary ? <>
+            <p class="line split"><span>The company adds, a month</span><strong>{money(companyFor(own), show)}</strong></p>
+            <p class={own / salary < fullMatch(c) - 0.001 ? 'note warn' : 'mu sm'}>{whole(fullMatch(c))} is the least that gets the full company match.{own / salary < fullMatch(c) - 0.001 ? ' This is below it, so employer money is lost.' : ''} The steps are on the sheet’s Assumptions tab.</p></>
+          : <><Amount label="Least you must pay in for the full employer amount, a month" value={saved.match} show={show} set={(v) => put({ match: v })} />
+          {saved.match == null ? <p class="note warn">Ask payroll for this figure before cutting anything. Below it you could lose employer money, which is still worth having.</p> : own < least - 1 && <p class="note warn">This is below what you need for the full employer amount. The app has not taken off the employer money you would lose.</p>}</>}
           {(Math.abs(own - n.own) > 1 || taxable !== n.taxable) && <div><button onClick={() => { setOwn(n.own); setTaxable(n.taxable) }}>Back to today’s figures</button></div>}
         </section>
         <section class="card stack w3"><h2>{changed ? `What that does in ${then.year}` : 'Where the charge stops'}</h2>
           {changed ? <div>
             <p class="line split"><span>More take-home pay</span><strong>+{money(hand, show)}</strong></p>
             <p class="line split"><span>Less pension charge</span><strong>+{money(charge, show)}</strong></p>
-            <p class="line split"><span>Less in the pension<br /><span class="mu sm">{money(cut, show)} before tax, worth this after tax</span></span><strong>-{money(cut * worth.inside, show)}</strong></p>
+            <p class="line split"><span>Less in the pension<br /><span class="mu sm">{money(cut + lost, show)} before tax{lost >= 1 ? `, ${money(lost, show)} of it from the company` : ''}. Worth this after tax</span></span><strong>-{money((cut + lost) * worth.inside, show)}</strong></p>
             <p class="line split"><strong>{overall >= 0 ? 'Better off by' : 'Worse off by'}</strong><strong>{money(Math.abs(overall), show)}</strong></p></div>
             : most == null ? <p>A change now is too late to reach this tax year. See {nextYear(n.year)}.</p>
               : then.over <= 0 ? <p>{pay.holder} can pay in up to {money(Math.min(most, 1e6), show)} a month from now with no charge, if income is as shown.</p>
@@ -107,6 +114,7 @@ function Pension({ pay, sheet, items, show }: { pay: Pay; sheet: Sheet; items: V
           {!changed && <p class="mu">Move “{pay.holder} pays in” to see what a smaller amount does.</p>}
         </section>
       </div>
+      {c && salary && <Compare pay={pay} c={c} salary={salary} taxable={taxable} other={other} worth={worth} own={own} pick={(p) => setOwn(p === c.chosen ? n.own : salary * p)} drawRate={saved.drawRate} show={show} />}
       <div class="grid">
         <section class="card stack w3"><h2>What £100 of pay is worth after all tax</h2>
           <Pills label="Income Tax when the pension is taken" value={String(saved.drawRate)} pick={(v) => put({ drawRate: Number(v) })} options={RULES.main.map((r) => [String(r), `${Math.round(r * 100)}% later`] as const)} />
@@ -118,6 +126,21 @@ function Pension({ pay, sheet, items, show }: { pay: Pay; sheet: Sheet; items: V
           <p class="mu sm">From the sheet’s Pay tab. A charge goes on the tax return for its year. Past returns shows what was declared.</p></section>}
       </div>
     </>
+  )
+}
+
+function Compare({ pay, c, salary, taxable, other, worth, own, pick, drawRate, show }: { pay: Pay; c: Choices; salary: number; taxable: number; other: number; worth: { pay: number; inside: number }; own: number; pick: (p: number) => void; drawRate: number; show: boolean }) {
+  const list = compareChoices(pay, c, salary, taxable, other, worth)
+  const best = list.reduce((a, b) => (b.worth > a.worth + 1 ? b : a))
+  const id = (p: number) => String(Math.round(p * 100))
+  const here = list.find((x) => id(x.own) === id(own / salary)), now = list[list.length - 1]
+  const shown = here ?? now
+  return (
+    <section class="card stack"><h2>What each percentage is worth in a full year</h2>
+      <p>{best.own === 0 ? 'Paying nothing in comes out best' : <><strong>{whole(best.own)}</strong> comes out best</>} on these figures{best.own !== now.own && <>, by <strong>{money(best.worth - now.worth, show)}</strong> a year over today’s {whole(now.own)}</>}. This is after Income Tax, National Insurance, the pension charge and {whole(drawRate)} tax later, compared with paying nothing in.</p>
+      <Columns items={list.map((x) => ({ id: id(x.own), name: `${id(x.own)}%`, value: x.worth, label: show ? `${x.worth < 0 ? '-' : ''}£${(Math.abs(x.worth) / 1000).toFixed(1)}k` : '', say: money(x.worth, show) }))} picked={here ? id(here.own) : ''} pick={(p) => pick(Number(p) / 100)} />
+      <div><p class="line split"><span>At {whole(shown.own)}, {pay.holder} pays</span><strong>{money(shown.mine, show)}</strong></p><p class="line split"><span>The company pays</span><strong>{money(shown.company, show)}</strong></p><p class="line split"><span>Pension charge</span><strong>{money(shown.charge, show)}</strong></p><p class="line split"><span>Worth after all tax</span><strong>{money(shown.worth, show)}</strong></p></div>
+      <p class="mu sm">Any cash the company offers instead of a pension is not counted. To beat {whole(best.own)}, it would need to be more than about {money(best.worth / worth.pay, show)} a year before tax, or {pct(best.worth / worth.pay / (salary * 12))} of salary.</p></section>
   )
 }
 

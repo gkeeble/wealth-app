@@ -103,7 +103,7 @@ label.inline{flex-direction:row;align-items:center;gap:8px}
 .marks{display:flex;justify-content:center;gap:3px;min-height:9px}.marks .mark{margin:0}
 .year{display:grid;grid-template-columns:repeat(var(--n,12),minmax(0,1fr));gap:4px}
 .year button{display:flex;flex-direction:column;align-items:center;gap:6px;border:0;padding:6px 2px;background:transparent}.year button.on{background:var(--soft);color:var(--ink)}
-.tall{height:120px;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;border-bottom:1px solid var(--ln)}.tall i{flex:0 1 auto;width:60%;max-width:34px;background:var(--s1);border-radius:4px 4px 0 0}
+.tall{height:120px;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;border-bottom:1px solid var(--ln)}.tall i{flex:none;width:60%;max-width:34px;background:var(--s1);border-radius:4px 4px 0 0}
 .tall .sm{font-size:12px;font-weight:600}
 .days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}.days>span{padding:9px 0}
 .days .has{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0;background:var(--soft);border-color:transparent}.days .has.on{background:var(--ink);color:var(--bg)}
