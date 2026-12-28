@@ -1,4 +1,5 @@
 import type { Day } from './format'
+import { latest } from './pay'
 import type { Sheet } from './sheet'
 import { bandsFor, estateTax, homeBandPassed, personalTax, RULES, type Gift } from './tax'
 import type { Valued } from './wealth'
@@ -107,6 +108,13 @@ export function payOf(sheet: Sheet, facts: Facts, name: string, day: Day) {
 }
 /** The home's value, from the facts or from the sheet, or null when neither has it. */
 export const homeOf = (sheet: Sheet, facts: Facts) => facts.home ?? sheet.home
+/** Paid into the pension in a year by everyone, from the facts or from the newest payslip. */
+export function paidInOf(sheet: Sheet, facts: Facts, name: string) {
+  if (facts.paidIn[name] != null) return facts.paidIn[name]
+  if (sheet.pay?.holder !== name) return 0
+  const n = latest(sheet.pay)
+  return 12 * (n.own + n.employer)
+}
 export const isState = (name: string) => /^state pension$/i.test(name)
 /** Pensions that pay an income, with the age each starts, or null when nobody has said. */
 export function incomesOf(sheet: Sheet, facts: Facts) {
@@ -140,7 +148,7 @@ export function runPlan(items: Valued[], sheet: Sheet, facts: Facts, plan: Plan,
   if (!people.length || people.some((p) => !birthDay(facts.born[p] ?? ''))) return null
   const born = (p: string) => facts.born[p]
   const pay = Object.fromEntries(people.map((p) => [p, payOf(sheet, facts, p, day)]))
-  const worker = [...people].sort((a, b) => pay[b] - pay[a])[0]
+  const worker = [...people].sort((a, b) => pay[b] - pay[a])[0], paidIn = paidInOf(sheet, facts, worker)
   const incomes = incomesOf(sheet, facts)
   let pots = potsOf(items, sheet).filter((p) => people.includes(p.owner))
   const start = firstYear(day)
@@ -159,10 +167,10 @@ export function runPlan(items: Valued[], sheet: Sheet, facts: Facts, plan: Plan,
     const part = (when: Day) => Math.min(1, Math.max(0, (next - when) / (next - from)))
     const retired = pay[worker] > 0 && alive.includes(worker) ? part(birthdayAt(born(worker), plan.retire)) : 1
     const working = 1 - retired
-    if (working > 0 && facts.paidIn[worker]) {
+    if (working > 0 && paidIn > 0) {
       const own = pots.find((p) => p.kind === 'pension' && p.owner === worker && p.tax === 'quarter')
-      if (own) own.value += facts.paidIn[worker] * k * working
-      else pots.push({ owner: worker, kind: 'pension', value: facts.paidIn[worker] * k * working, cost: 0, tax: 'quarter' })
+      if (own) own.value += paidIn * k * working
+      else pots.push({ owner: worker, kind: 'pension', value: paidIn * k * working, cost: 0, tax: 'quarter' })
     }
     if (!crashed && retired > 0) { for (const p of pots) if (rate(p.kind) === invest) p.value *= 1 - plan.crash; crashed = true }
     if (!giftMade && plan.gift > 0 && next > birthdayAt(born(worker), plan.giftAge) && alive.length) {

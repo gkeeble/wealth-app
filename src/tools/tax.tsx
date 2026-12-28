@@ -4,6 +4,7 @@ import { actions, useStore } from '../core/store'
 import { compare, currentReturn, deadline, interestToEnter, isCount, isGap, isInterestTotal, isOpen, lastChange, lineGap, PAGES, yearEnd, yearStart, type Entry, type TaxLine, type TaxReturns } from '../core/taxreturn'
 import { Columns } from './charts'
 import { Pills } from './parts'
+import { SaveTax } from './save'
 
 const count = new Intl.NumberFormat('en-GB')
 const words = (e: Entry, label: string, show: boolean) =>
@@ -99,15 +100,15 @@ export function TaxReturn() {
   const data = s.sheet!.taxReturns
   const day = today()
   const [name, setName] = useState(data?.people[0].name ?? '')
-  const [view, setView] = useState<'now' | 'past'>('now')
+  const [view, setView] = useState<'now' | 'save' | 'past'>(s.part === 'save' || !data ? 'save' : 'now')
   const [year, setYear] = useState(data ? currentReturn(data.people[0].years, day) : '')
-  if (!data) return <section class="card stack"><h2>No tax return figures yet</h2><p class="mu">The app reads these from the sheet’s Tax Return tab. If the sheet has that tab, press Refresh on Overview.</p><div><button onClick={() => actions.open('overview')}>Open Overview</button></div></section>
+  const none = <section class="card stack"><h2>No tax return figures yet</h2><p class="mu">The app reads these from the sheet’s Tax Return tab. If the sheet has that tab, press Refresh on Overview.</p><div><button onClick={() => actions.open('overview')}>Open Overview</button></div></section>
   return (
     <>
-      <div class="head"><Pills label="View" value={view} pick={setView} options={[['now', 'Return'], ['past', 'Past returns']]} />
-        <Pills label="Whose return" value={name} pick={setName} options={data.people.map((p) => [p.name, p.name] as const)} /></div>
-      {view === 'now' ? <Return key={name} data={data} name={name} year={year} setYear={setYear} day={day} show={s.show} /> : <Past key={name} data={data} name={name} day={day} show={s.show} />}
-      <p class="mu sm">Figures come from the sheet’s Tax Return tab. Check them against your own papers before you send a return. The app does not send anything to HMRC.</p>
+      <div class="head"><Pills label="View" value={view} pick={setView} options={[['now', 'Return'], ['save', 'Save tax'], ['past', 'Past returns']]} />
+        {data && view !== 'save' && <Pills label="Whose return" value={name} pick={setName} options={data.people.map((p) => [p.name, p.name] as const)} />}</div>
+      {view === 'save' ? <SaveTax day={day} show={s.show} /> : !data ? none : view === 'now' ? <Return key={name} data={data} name={name} year={year} setYear={setYear} day={day} show={s.show} /> : <Past key={name} data={data} name={name} day={day} show={s.show} />}
+      {view !== 'save' && <p class="mu sm">Figures come from the sheet’s Tax Return tab. Check them against your own papers before you send a return. The app does not send anything to HMRC.</p>}
     </>
   )
 }

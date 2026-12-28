@@ -39,12 +39,15 @@ export function byBank(items: Valued[], choices: Pick<RiskChoices, 'banks'>) {
 }
 
 /** What a holding is made of. Undefined parts are not known, and are never guessed. */
-export function mixOf(h: Valued, choices: Pick<RiskChoices, 'mix'>, sheet: Pick<Sheet, 'shareCost'>): Mix {
+export const insideOf = (h: Valued, sheet: Pick<Sheet, 'inside'>) => sheet.inside.find((x) => x.holder === h.holder && x.account.toLowerCase() === h.account.toLowerCase())
+/** A figure typed in the app comes before the sheet's. */
+export function mixOf(h: Valued, choices: Pick<RiskChoices, 'mix'>, sheet: Pick<Sheet, 'shareCost' | 'inside'>): Mix {
   if (isCash(h)) return { shares: 0, bonds: 0, dollars: 0 }
   const set = choices.mix[h.key] ?? {}
   // The share pool tab prices the company shares in dollars.
   if (isCompany(h)) return { shares: 1, bonds: 0, dollars: set.dollars ?? (sheet.shareCost != null ? 1 : undefined) }
-  return set
+  const from = insideOf(h, sheet)
+  return { shares: set.shares ?? from?.shares, bonds: set.bonds ?? (set.shares == null ? from?.bonds : undefined), dollars: set.dollars ?? from?.dollars }
 }
 export const needsMix = (h: Valued) => !isCash(h) && !isCompany(h) && h.value > 0
 

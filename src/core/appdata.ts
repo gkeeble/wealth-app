@@ -1,7 +1,7 @@
 import type { Plans } from './plan'
 
 /** What the app keeps in its own Drive file. Account data stays in the sheet. */
-export const SCHEMA = 3
+export const SCHEMA = 4
 
 export interface Layout { order: string[]; hidden: string[]; at: number }
 export type Device = 'phone' | 'computer'
@@ -15,6 +15,8 @@ export interface RiskChoices {
   banks: Record<string, string>
   at: number
 }
+/** What the sheet does not say but the Save tax view needs. */
+export interface TaxChoices { match: number | null; drawRate: number; isa: { year: string; paid: Record<string, number> }; at: number }
 export type DateKind = 'Tax' | 'Savings' | 'Investments' | 'Gifts' | 'Other'
 export interface OwnDate { id: string; title: string; day: number; kind: DateKind }
 export interface AppData {
@@ -23,6 +25,7 @@ export interface AppData {
   layouts: Partial<Record<Device, Layout>>
   risk?: RiskChoices
   plans?: Plans & { at: number }
+  tax?: TaxChoices
   dates?: { items: OwnDate[]; at: number }
   backup?: { at: number; version: string }
 }
@@ -33,6 +36,7 @@ export const emptyAppData = (): AppData => ({ schema: SCHEMA, layouts: {} })
 const steps: Record<number, (d: any) => any> = {
   1: (d) => d, // 2 adds risk and dates, which start empty
   2: (d) => d, // 3 adds plans, which start empty
+  3: (d) => d, // 4 adds tax, which starts empty
 }
 
 export class NewerData extends Error {}
@@ -55,6 +59,8 @@ export function merge(a: AppData, b: AppData): AppData {
   const risk = newer(a.risk, b.risk)
   const dates = newer(a.dates, b.dates)
   const plans = newer(a.plans, b.plans)
+  const tax = newer(a.tax, b.tax)
+  if (tax) out.tax = tax
   if (plans) out.plans = plans
   if (risk) out.risk = risk
   if (dates) out.dates = dates

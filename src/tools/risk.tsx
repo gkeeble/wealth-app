@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import type { Access, RiskChoices } from '../core/appdata'
 import { money, pct, type Day } from '../core/format'
-import { bankOf, bondsIn, byBank, FSCS_LIMIT, FSCS_SOURCE, measures, mixOf, needsMix, reachOf, startingChoices, stress, type Reach } from '../core/risk'
+import { bankOf, bondsIn, byBank, FSCS_LIMIT, FSCS_SOURCE, insideOf, measures, mixOf, needsMix, reachOf, startingChoices, stress, type Reach } from '../core/risk'
 import type { Sheet } from '../core/sheet'
 import { actions, useStore } from '../core/store'
 import { Meter } from './charts'
@@ -67,10 +67,10 @@ export function Risk({ items, sheet, day }: { items: Valued[]; sheet: Sheet; day
       </div>
 
       {mixes.length > 0 && <section class="card stack"><h2>What is inside your funds</h2>
-        <p class="mu">Take these from each provider’s latest fund list. Leave a box empty if you do not know. If Bonds is empty, the app counts everything not in shares as bonds. Do not count funds hedged to pounds as US dollars.</p>
+        <p class="mu">The app reads these from the sheet’s Assumptions tab. You can also type them here from each provider’s latest fund list, and clearing a box goes back to the sheet. Leave a box empty if you do not know. If Bonds is empty, the app counts everything not in shares as bonds. Do not count funds hedged to pounds as US dollars.</p>
         <table class="holdings"><thead><tr><th scope="col">Holding</th><th scope="col">In shares</th><th scope="col">In bonds</th><th scope="col">In US dollars</th></tr></thead><tbody>
-          {mixes.map((h) => { const mix = mixOf(h, c, sheet); const set = (x: object) => save({ mix: { ...c.mix, [h.key]: { ...mix, ...x } } }); return (
-            <tr key={h.key}><th scope="row">{h.account}<span class="mu sm">{h.holder}</span></th><td data-l="In shares"><Percent blank label={`${h.account}, share in shares`} value={mix.shares} set={(v) => set({ shares: v })} /></td><td data-l="In bonds"><Percent blank hint={bondsIn(mix)} label={`${h.account}, share in bonds`} value={mix.bonds} set={(v) => set({ bonds: v })} /></td><td data-l="In US dollars"><Percent blank label={`${h.account}, share in US dollars`} value={mix.dollars} set={(v) => set({ dollars: v })} /></td></tr>) })}
+          {mixes.map((h) => { const mix = mixOf(h, c, sheet); const set = (x: object) => save({ mix: { ...c.mix, [h.key]: { ...c.mix[h.key], ...x } } }); return (
+            <tr key={h.key}><th scope="row">{h.account}<span class="mu sm">{h.holder}{insideOf(h, sheet) ? c.mix[h.key] && Object.values(c.mix[h.key]).some((v) => v != null) ? ', changed in the app' : ', from your sheet' : ''}</span></th><td data-l="In shares"><Percent blank label={`${h.account}, share in shares`} value={mix.shares} set={(v) => set({ shares: v })} /></td><td data-l="In bonds"><Percent blank hint={bondsIn(mix)} label={`${h.account}, share in bonds`} value={mix.bonds} set={(v) => set({ bonds: v })} /></td><td data-l="In US dollars"><Percent blank label={`${h.account}, share in US dollars`} value={mix.dollars} set={(v) => set({ dollars: v })} /></td></tr>) })}
         </tbody></table></section>}
 
       <section class="card stack"><h2>How soon could you reach the money?</h2>

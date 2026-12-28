@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'preact/hooks'
 import { money, pct, today, type Day } from '../core/format'
-import { DEFAULT_LIFE, homeOf, incomesOf, payOf, peopleIn, runPlan, startingPlans, type Facts, type Plan, type Plans, type PlanResult } from '../core/plan'
+import { DEFAULT_LIFE, homeOf, incomesOf, paidInOf, payOf, peopleIn, runPlan, startingPlans, type Facts, type Plan, type Plans, type PlanResult } from '../core/plan'
 import type { Sheet } from '../core/sheet'
 import { actions, useStore } from '../core/store'
 import { RULES } from '../core/tax'
@@ -65,7 +65,7 @@ function Details({ v }: { v: PlanView }) {
       <BirthMonths people={people} facts={facts} set={setFacts} />
       <div class="fields">
         <Amount label={`${worker}’s yearly pay`} hint={facts.pay[worker] == null ? '(from the Tax Return tab)' : ''} value={payOf(sheet, facts, worker, day)} show={show} set={(n) => put('pay', worker, n)} />
-        <Amount label={`Paid into ${worker}’s pension each year until retiring`} hint="(from everyone)" value={facts.paidIn[worker] ?? null} show={show} set={(n) => put('paidIn', worker, n)} />
+        <Amount label={`Paid into ${worker}’s pension each year until retiring`} hint={facts.paidIn[worker] == null && paidInOf(sheet, facts, worker) > 0 ? '(from the Pay tab)' : '(from everyone)'} value={paidInOf(sheet, facts, worker) || null} show={show} set={(n) => put('paidIn', worker, n)} />
         {people.filter((p) => !sheet.pensions.some((x) => /^state pension$/i.test(x.name) && x.holder === p)).map((p) => <Amount label={`${p}’s State Pension a year`} hint="(from the GOV.UK forecast)" value={facts.statePension[p] ?? null} show={show} set={(n) => put('statePension', p, n)} />)}
         {incomes.filter((i) => !i.state).map((i) => <label key={`${i.holder}|${i.name}`}>{i.name}, paid from age (50 to 80)<Typed type="number" inputMode="numeric" min="50" max="80" step="1" placeholder="Not known" value={i.from ?? ''}
           done={(t) => { const startAge = { ...facts.startAge }, k = `${i.holder}|${i.name}`; if (t) startAge[k] = Math.min(80, Math.max(50, Math.round(Number(t)))); else delete startAge[k]; setFacts({ startAge }) }} /></label>)}
@@ -82,7 +82,7 @@ function Gaps({ v }: { v: PlanView }) {
     ...people.filter((p) => !incomes.some((i) => i.state && i.holder === p)).map((p) => `${p} has no State Pension entered, so none is counted.`),
     ...incomes.filter((i) => i.from == null).map((i) => `${i.name} has no start age, so it is not counted.`),
     ...(homeOf(sheet, facts) == null ? ['No home value is entered, so the home is left out of Inheritance Tax.'] : []),
-    ...(payOf(sheet, facts, worker, v.day) > 0 && !facts.paidIn[worker] ? [`Nothing is added to ${worker}’s pension or savings before retiring.`] : []),
+    ...(payOf(sheet, facts, worker, v.day) > 0 && !paidInOf(sheet, facts, worker) ? [`Nothing is added to ${worker}’s pension or savings before retiring.`] : [`Any tax charge for paying more than the pension allowance is not taken off. See Tax, Save tax.`]),
   ]
   return list.length ? <section class="card note stack"><h2>Not counted yet</h2><ul>{list.map((t) => <li>{t}</li>)}</ul></section> : null
 }

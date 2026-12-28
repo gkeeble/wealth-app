@@ -9,8 +9,10 @@ import { entries, monthDays, toIcs } from '../src/core/calendar'
 import { dividendsByMonth, ifNotRenewed, passiveIncome, yearlyTotal } from '../src/core/income'
 import { compare, currentReturn, deadline, interestToEnter, isOpen, lineGap, parseTaxReturn } from '../src/core/taxreturn'
 import { homeOf, runPlan, startingFacts, startingPlans } from '../src/core/plan'
+import { allowanceFor, allowanceYear, chargeOn, lastPound, latest, mostWithoutCharge, parsePay, worthOf } from '../src/core/pay'
+import { waysToSave } from '../src/core/ways'
 import { bandsFor, bandsNow, estateTax, homeBandPassed, personalTax } from '../src/core/tax'
-import { bankOf, measures, reachOf, startingChoices, stress } from '../src/core/risk'
+import { bankOf, measures, mixOf, reachOf, startingChoices, stress } from '../src/core/risk'
 import { chartGroups, dividendTotals, groupBy, growthSteps, maturing, outOfDate, rememberGood, totalOf, trend, trendOf, valueHoldings, withCost, yearlyInterest } from '../src/core/wealth'
 
 const DAY = 20_800
@@ -388,4 +390,77 @@ it('the app never loads preact/compat, which would save every digit as it is typ
   const files = import.meta.glob<string>('../src/**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true })
   expect(Object.keys(files).length).toBeGreaterThan(10)
   for (const [name, code] of Object.entries(files)) expect(code, name).not.toMatch(/from 'preact\/compat'/)
+})
+
+it('what is inside a fund comes from the sheet, unless it is typed in the app', () => {
+  const raw = demoSheet(DAY)
+  const s = parseSheet({ ...raw, Assumptions: [...raw.Assumptions, [], ['What is inside each fund'], ['Fund account', 'Holder', 'In shares', 'In bonds', 'In US dollars', 'As at', 'Source'], ['Workplace pension', 'Alex', 0.6, 0.4, 0.3, '', 'Factsheet'], ['Funds ISA', 'Sam', 0.9, '', 0.5]] })
+  const of = (account: string, holder: string) => valueHoldings(s, {}).find((h) => h.account === account && h.holder === holder)!
+  const pension = of('Workplace pension', 'Alex')
+  expect(mixOf(pension, { mix: {} }, s)).toEqual({ shares: 0.6, bonds: 0.4, dollars: 0.3 })
+  expect(mixOf(pension, { mix: { [pension.key]: { dollars: 0.2 } } }, s)).toEqual({ shares: 0.6, bonds: 0.4, dollars: 0.2 })
+  expect(mixOf(of('Funds ISA', 'Sam'), { mix: {} }, s)).toEqual({ shares: 0.9, bonds: undefined, dollars: 0.5 })
+  expect(mixOf(of('Funds ISA', 'Alex'), { mix: {} }, s).shares).toBeUndefined()
+})
+
+describe('pension allowance', () => {
+  // Made-up figures: £1,000 a month from pay and £500 from the employer, nine months into the year.
+  const months = (year: string, n: number, pay: number, own: number, emp: number) => Array.from({ length: n }, (_, i) => ['', year, i + 1, pay * (i + 1), 0, own * (i + 1), emp * (i + 1)])
+  const rows = [['Pay (Alex)'], ['Pension contributions against the yearly allowance'], ['Item', '2024/25', '2025/26'], ['Your pension allowance', 10_000, 12_000], ['Contributions over the allowance', 5_000, 'After March'], ['Tax charge if nothing is carried forward', 2_250, ''], [],
+    ['Pay date', 'Tax year', 'Tax month', 'Taxable pay to date (£)', 'Tax to date (£)', 'Your pension to date (£)', 'Employer pension to date (£)'],
+    ...months('2025/26', 12, 30_000, 900, 400), ...months('2026/27', 9, 28_000, 1_000, 500), ['', '', '', '']]
+  const pay = parsePay(rows)!
+  it('reads payslips and the finished years', () => {
+    expect(pay.holder).toBe('Alex')
+    expect(pay.slips).toHaveLength(21)
+    expect(pay.past).toEqual([{ year: '2024/25', allowance: 10_000, over: 5_000, charge: 2_250 }])
+    expect(parsePay([['Pay (Alex)'], ['Something else']])).toBeNull()
+  })
+  it('estimates the year from pay so far and last year’s remaining months', () => {
+    expect(latest(pay)).toMatchObject({ year: '2026/27', month: 9, own: 1_000, employer: 500, taxable: 9 * 28_000 + 3 * 30_000, march: { own: 900, employer: 400 }, likeLastYear: true })
+  })
+  it('matches the GOV.UK reduction rule', () => {
+    expect(allowanceFor(260_000, 250_000)).toBe(60_000)
+    expect(allowanceFor(300_000, 250_000)).toBe(40_000)
+    expect(allowanceFor(360_000, 250_000)).toBe(10_000)
+    expect(allowanceFor(900_000, 250_000)).toBe(10_000)
+    expect(allowanceFor(300_000, 200_000)).toBe(60_000)
+  })
+  it('counts March’s payment in the next tax year, and a smaller contribution wins back no allowance', () => {
+    const a = allowanceYear(pay, 'this', 1_000, 352_000, 0), b = allowanceYear(pay, 'this', 0, 352_000, 0)
+    expect(a.total).toBe(1_300 + 11 * 1_500)
+    expect(a.months).toBe(2)
+    expect(a.allowance).toBe(10_000)
+    expect(a.charge).toBeCloseTo((a.total - 10_000) * 0.45)
+    expect(b.total).toBe(a.total - 2_000)
+    expect(b.adjusted).toBe(a.adjusted)
+    const c = allowanceYear(pay, 'next', 1_000, 300_000, 0)
+    expect(c).toMatchObject({ year: '2027/28', total: 18_000, months: 12, adjusted: 318_000, allowance: 31_000, over: 0, charge: 0 })
+    expect(mostWithoutCharge(c, 1_000)).toBeCloseTo(1_000 + 13_000 / 12)
+  })
+  it('charges the excess at the rates it reaches', () => {
+    expect(chargeOn(10_000, 300_000)).toBe(4_500)
+    expect(chargeOn(10_000, 45_270)).toBeCloseTo(5_000 * 0.2 + 5_000 * 0.4)
+    expect(chargeOn(0, 300_000)).toBe(0)
+  })
+  it('compares £1 as pay with £1 in the pension', () => {
+    const w = worthOf(300_000, 0.45, 0.2, true)
+    expect(w.pay).toBeCloseTo(0.53)
+    expect(w.inside).toBeCloseTo(0.85)
+    expect(w.over).toBeCloseTo(0.4)
+    expect(worthOf(300_000, 0.45, 0.4, false).inside).toBeCloseTo(0.6)
+    expect(lastPound(110_000)).toBeCloseTo(0.62)
+    expect(lastPound(40_000)).toBeCloseTo(0.28)
+  })
+})
+
+it('ways to pay less tax are worked out from who owns what', () => {
+  const sheet = parseSheet(demoSheet(DAY)), items = valueHoldings(sheet, {})
+  const ways = waysToSave(sheet, items, ['Alex', 'Sam'], DAY + 460)
+  expect(ways.every((w) => w.saves > 0)).toBe(true)
+  expect(ways.find((w) => w.id === 'small-Sam')?.saves).toBe(720)
+  expect(ways.some((w) => w.id === 'small-Alex')).toBe(false)
+  // Sam's £6,420 of interest is inside the allowances, so moving Sam's savings saves nothing.
+  expect(ways.some((w) => w.id === 'isa-Sam')).toBe(false)
+  expect(ways.find((w) => w.id === 'interest')!.saves).toBeCloseTo((720 - 500) * 0.44)
 })

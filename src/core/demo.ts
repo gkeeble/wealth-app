@@ -74,6 +74,12 @@ export function demoSheet(now = today()): RawSheet {
       ['Dividends left out', 'Estimated at £101 or less', 0, 101], ['Pension relief', 'Open question: only if it was claimed twice', 0, 250], ['Total', 'An estimate', 0, 351],
     ],
     'Gifts: Robin': [['Date', 'Item', 'Amount'], [s(-900), 'House deposit', 40_000], [s(-300), 'Yearly savings', 4_000, '', '', 'Gifts out of normal expenditure'], [2_024, 'Rent help', 3_000], ['', 'TOTAL', 47_000]],
+    Pay: [
+      ['Pay from work (Alex)'], [], ['Pension contributions against the yearly allowance'], ['Item', '2024/25', '2025/26', 'Meaning'],
+      ['Your pension allowance', 60_000, 60_000], ['Contributions over the allowance', 0, 0], ['Tax charge if nothing is carried forward', 0, 0], [],
+      ['Pay date', 'Tax year', 'Tax month', 'Taxable pay to date (£)', 'Tax to date (£)', 'Your pension to date (£)', 'Employer pension to date (£)'],
+      ...[[2025, 8_042, 600, 480], [2026, 7_889, 640, 500]].flatMap(([y, pay, own, emp]) => Array.from({ length: y === 2025 ? 12 : 9 }, (_, i) => ['', `${y}/${y - 1999}`, i + 1, pay * (i + 1), 0, own * (i + 1), emp * (i + 1)])),
+    ],
     'Share pool': [['Cost of the pool', 81_000]],
     Assumptions: [['Assumptions'], ['Value is out of date after (days)', 30], ['Highlight maturities within (days)', 90], [], ['Pensions that pay an income'],
       ['Pension', 'Holder', 'Yearly amount', 'Paid from age', 'Note'], ['Old employer', 'Alex', 4_000, 65, 'Before tax'], ['State Pension', 'Alex', 12_000, 67, '']],

@@ -1,4 +1,5 @@
 import { fromSheetDay, type Day } from './format'
+import { parsePay, type Pay } from './pay'
 import { parseTaxReturn, type TaxReturns } from './taxreturn'
 
 /** Raw cells exactly as Google returns them (unformatted values, dates as serial numbers). */
@@ -10,10 +11,11 @@ export const TABS: Record<string, { find: (title: string) => boolean; cells: str
   'Our Portfolio': { find: (t) => t === 'Our Portfolio', cells: 'A1:O300' },
   History: { find: (t) => t === 'History', cells: 'A1:I5000' },
   Dashboard: { find: (t) => t === 'Dashboard', cells: 'A1:L80' },
-  Assumptions: { find: (t) => t === 'Assumptions', cells: 'A1:E80' },
+  Assumptions: { find: (t) => t === 'Assumptions', cells: 'A1:G120' },
   VCT: { find: (t) => t === 'VCT', cells: 'A1:C80' },
   Dividends: { find: (t) => t === 'Dividends', cells: 'A1:P1000' },
   'Tax Return': { find: (t) => t === 'Tax Return', cells: 'A1:I200' },
+  Pay: { find: (t) => t === 'Pay', cells: 'A1:M400' },
   'Share pool': { find: (t) => / CGT$/.test(t), cells: 'A1:C40' },
 }
 /** Gift tabs are named after the person, so any one-word tab not listed above may be one. parseSheet keeps only those with the right headings. */
@@ -53,6 +55,8 @@ export interface Vct {
 }
 /** Money given to family. Exempt ones are marked as normal expenditure out of income on the sheet. */
 export interface GiftMade { to: string; item: string; day: Day; amount: number; exempt: boolean; dateUnsure: boolean }
+/** What a fund account is made of, from the Assumptions tab. Shares of 1, or undefined when not given. */
+export interface Inside { account: string; holder: string; shares?: number; bonds?: number; dollars?: number; source: string }
 export interface Sheet {
   holdings: Holding[]
   history: HistoryRow[]
@@ -65,7 +69,10 @@ export interface Sheet {
   pensions: PensionIncome[]
   /** The home's value from the Assumptions tab, or null. It is never part of total wealth. */
   home: number | null
+  inside: Inside[]
   taxReturns: TaxReturns | null
+  /** Payslip totals and pension contributions, or null when the sheet has no Pay tab. */
+  pay: Pay | null
   vct: Vct | null
   /** Pooled cost of the company shares, used for the gain or loss. */
   shareCost: number | null
@@ -212,6 +219,18 @@ export function parseSheet(raw: RawSheet): Sheet {
     }
   }
 
+  const inside: Inside[] = []
+  const funds = findLabel(a, 'What is inside each fund')
+  if (funds) {
+    const t = table(a.slice(funds.r + 1), 'Assumptions', ['Fund account', 'Holder', 'In shares', 'In US dollars'])
+    const part = (c: Cell) => { const n = num(c); return n != null && n >= 0 && n <= 1 ? n : undefined }
+    for (const r of t.body) {
+      const account = text(t.col(r, 'Fund account'))
+      if (!account) break
+      inside.push({ account, holder: text(t.col(r, 'Holder')), shares: part(t.col(r, 'In shares')), bonds: part(t.col(r, 'In bonds')), dollars: part(t.col(r, 'In US dollars')), source: text(t.col(r, 'Source')) })
+    }
+  }
+
   const gifts: GiftMade[] = []
   for (const [tab, rows] of Object.entries(raw)) {
     if (!tab.startsWith(GIFTS) || !['Date', 'Item', 'Amount'].every((n, i) => text(rows[0]?.[i]) === n)) continue
@@ -232,8 +251,9 @@ export function parseSheet(raw: RawSheet): Sheet {
     return (row && num(row[1])) ?? otherwise
   }
   return {
-    holdings, history, keyDates, dividends, payers, gifts, pensions, home, vct,
+    holdings, history, keyDates, dividends, payers, gifts, pensions, home, inside, vct,
     taxReturns: parseTaxReturn(raw['Tax Return']),
+    pay: parsePay(raw.Pay),
     shareCost: num(beside(raw['Share pool'], 'Cost of the pool')),
     sheetTotal: total ? num(dash[total.r + 1]?.[total.c]) : null,
     staleAfterDays: setting('Value is out of date after (days)', 30),

@@ -12,6 +12,8 @@ export const RULES = {
     ['Gifts and the seven-year rule', 'https://www.gov.uk/inheritance-tax/gifts'],
     ['Pensions and Inheritance Tax from 6 April 2027', 'https://www.gov.uk/government/publications/inheritance-tax-on-pensions-technical-note-3/technical-note-3-further-information-on-inheritance-tax-and-pensions'],
     ['Earliest age for private pensions, 57 from 6 April 2028', 'https://www.gov.uk/government/publications/increasing-normal-minimum-pension-age/increasing-normal-minimum-pension-age'],
+    ['Pension allowance and the high-income reduction', 'https://www.gov.uk/guidance/pension-schemes-work-out-your-tapered-annual-allowance'],
+    ['Pension savings tax charge and unused allowance', 'https://www.gov.uk/government/publications/pensions-tax-charges-on-any-excess-over-the-lifetime-allowance-annual-allowance-special-annual-allowance-and-on-unauthorised-payments-hs345-self/hs345-pension-savings-tax-charges-2026'],
   ] as const,
   /** Thresholds are fixed until the tax year that starts in this year. After that the app raises some with inflation. */
   frozenUntil: 2031,
@@ -19,6 +21,10 @@ export const RULES = {
   main: [0.2, 0.4, 0.45], savings: [0.24, 0.44, 0.49], dividends: [0.1075, 0.3575, 0.3935],
   savingsStart: 5_000, savingsFree: [1_000, 500, 0], dividendFree: 500,
   gains: [0.18, 0.24], gainsFree: 3_000,
+  pension: { most: 60_000, least: 10_000, falls: 260_000, threshold: 200_000 },
+  ni: { upper: 50_270, rates: [0.08, 0.02] },
+  /** The most someone with no earnings can pay into a pension with tax relief, before and after the relief. */
+  smallPension: { gross: 3_600, net: 2_880 }, giftYearly: 3_000,
   isaYearly: 20_000, pensionTaxFree: 0.25, pensionTaxFreeMost: 268_275,
   statePensionAge: 67,
   estateRate: 0.4, nilBand: 325_000, homeBand: 175_000, homeBandFalls: 2_000_000,

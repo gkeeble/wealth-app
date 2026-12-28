@@ -14,6 +14,6 @@ export const tools: Tool[] = [
   { id: 'portfolio', title: 'Portfolio', version: '1.2', view: Portfolio },
   { id: 'calendar', title: 'Calendar', version: '1.1', view: Calendar },
   { id: 'planning', title: 'Planning', version: '1.0', view: Planning },
-  { id: 'tax', title: 'Tax return', version: '1.0', view: TaxReturn },
+  { id: 'tax', title: 'Tax', version: '1.1', view: TaxReturn },
   { id: 'settings', title: 'Settings', version: '1.0', view: Settings },
 ]
