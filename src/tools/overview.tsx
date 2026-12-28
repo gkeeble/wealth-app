@@ -7,12 +7,13 @@ import { daysAway, money, moneyChange, pct, showDay, showTime, today, type Day }
 import type { Sheet } from '../core/sheet'
 import { actions, device, useStore } from '../core/store'
 import { groupBy, holders, maturing, outOfDate, totalOf, trend, valueHoldings, withCost, type Valued } from '../core/wealth'
+import { runPlan, startingPlans, type Plans } from '../core/plan'
 import { passiveIncome, yearlyTotal } from '../core/income'
 import { currentReturn, deadline } from '../core/taxreturn'
 import { Bars, Few, Name, Owners } from './parts'
 import { Trend } from './trend'
 
-interface Data { items: Valued[]; sheet: Sheet; day: Day; show: boolean; owner: string; own: OwnDate[] }
+interface Data { items: Valued[]; sheet: Sheet; day: Day; show: boolean; owner: string; own: OwnDate[]; all: Valued[]; plans: Plans }
 interface Widget { id: string; title: string; size: 'w2' | 'w3' | 'w4' | 'w6'; body: (d: Data) => ComponentChildren }
 
 const RANGES = [{ label: '3 months', days: 92 }, { label: '1 year', days: 366 }, { label: 'All', days: Infinity }]
@@ -64,6 +65,13 @@ const widgets: Widget[] = [
   { id: 'stale', title: 'Values to update', size: 'w3', body: ({ items, sheet, day, show }) => (
     <Few rows={outOfDate(items, day, sheet.staleAfterDays)} empty="Every value is recent." draw={(h) => (
       <><Name title={h.account} sub={`${h.holder}, ${money(h.value, show)}`} /><span class="tag">{h.updated == null ? 'No date' : showDay(h.updated)}</span></>)} />) },
+  { id: 'plan', title: 'Retirement plan', size: 'w3', body: ({ sheet, all, day, show, plans }) => {
+    const p = plans.list[plans.pick] ?? plans.list[0]
+    const r = runPlan(all, sheet, plans.facts, p, day)
+    return (<>{r ? <><div><p class="mid">{r.shortAt == null ? 'Money lasts' : `Runs short at ${r.shortAt}`}</p><p class="mu">{p.name}. An estimate from the growth and spending you chose.</p></div>
+      <p class="split"><span>Inheritance Tax at the end</span><strong>{money(r.end.estate.tax + r.end.estate.giftTax, show)}</strong></p></> : <p class="mu">Add the month each of you was born to see how long the money lasts.</p>}
+      <div><button onClick={() => actions.open('planning')}>{r ? 'Open planning' : 'Set up planning'}</button></div></>)
+  } },
   { id: 'tax', title: 'Tax return', size: 'w3', body: ({ sheet, day, owner }) => {
     const t = sheet.taxReturns
     if (!t) return <p class="mu">The sheet has no Tax Return tab.</p>
@@ -137,7 +145,7 @@ export function Overview() {
                 {editing && <div class="row"><button aria-label={`Move ${w.title} earlier`} disabled={!i} onClick={() => place(id, shown[i - 1])}>←</button>
                   <button aria-label={`Move ${w.title} later`} disabled={i === shown.length - 1} onClick={() => place(id, shown[i + 1])}>→</button>
                   <button aria-label={`Hide ${w.title}`} onClick={() => save(order, [...hidden, id])}>Hide</button></div>}</div>
-              {w.body({ items, sheet, day, show: s.show, owner, own: s.vault.app.dates?.items ?? [] })}
+              {w.body({ items, sheet, day, show: s.show, owner, own: s.vault.app.dates?.items ?? [], all: everyone, plans: s.vault.app.plans ?? startingPlans() })}
             </section>
           )
         })}

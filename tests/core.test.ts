@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { merge, migrate, NewerData } from '../src/core/appdata'
+import { merge, migrate, NewerData, SCHEMA } from '../src/core/appdata'
 import { demoSheet } from '../src/core/demo'
 import { HIDDEN, fromSheetDay, money, moneyChange, moneyShort, showDay } from '../src/core/format'
 import { assertAllowed } from '../src/core/google'
@@ -8,6 +8,8 @@ import { newKey, openVault, saveVault, WrongPassphrase } from '../src/core/vault
 import { entries, monthDays, toIcs } from '../src/core/calendar'
 import { dividendsByMonth, ifNotRenewed, passiveIncome, yearlyTotal } from '../src/core/income'
 import { compare, currentReturn, deadline, interestToEnter, isOpen, lineGap, parseTaxReturn } from '../src/core/taxreturn'
+import { runPlan, startingFacts, startingPlans } from '../src/core/plan'
+import { bandsFor, bandsNow, estateTax, homeBandPassed, personalTax } from '../src/core/tax'
 import { bankOf, measures, reachOf, startingChoices, stress } from '../src/core/risk'
 import { chartGroups, dividendTotals, groupBy, growthSteps, maturing, outOfDate, rememberGood, totalOf, trend, trendOf, valueHoldings, withCost, yearlyInterest } from '../src/core/wealth'
 
@@ -120,9 +122,11 @@ describe('the offline copy', () => {
 describe('upgrading settings', () => {
   it('moves version 1 settings forward and keeps new parts when merging', () => {
     const old = migrate({ schema: 1, layouts: {}, sheet: { id: 'a', name: 'b', at: 1 } })
-    expect(old.schema).toBe(2)
+    expect(old.schema).toBe(SCHEMA)
     const risk = { ...startingChoices(), at: 5 }
     expect(merge(old, { schema: 2, layouts: {}, risk, dates: { items: [], at: 3 } })).toMatchObject({ sheet: { id: 'a' }, risk: { at: 5 }, dates: { at: 3 } })
+    const plans = { ...startingPlans(), at: 4 }
+    expect(merge(old, { schema: SCHEMA, layouts: {}, plans }).plans).toEqual(plans)
   })
 })
 
@@ -268,5 +272,104 @@ describe('tax return', () => {
     expect(currentReturn(years, deadline('2025/26') + 1)).toBe('2026/27')
     expect(showDay(deadline('2025/26'))).toBe('31 Jan 2027')
     expect([compare(88_000, 88_000.9), compare(0, 300), compare(0, 'Not entered')]).toEqual(['same', 'different', 'unknown'])
+  })
+})
+
+describe('tax rules', () => {
+  const at = (other: number, interest = 0, dividends = 0, gains = 0) => { const t = personalTax({ other, interest, dividends, gains }); return Math.round((t.income + t.gains) * 100) / 100 }
+  it('matches the GOV.UK worked example for 2027/28', () => expect(at(30_000, 400, 200)).toBe(3_486))
+  it('works out the bands by hand', () => {
+    expect(at(12_570)).toBe(0)
+    expect(at(50_270)).toBe(7_540)
+    expect(at(60_000)).toBe(7_540 + 9_730 * 0.4)
+    expect(at(125_140)).toBe(37_700 * 0.2 + 87_440 * 0.4) // no allowance left
+    expect(at(150_000)).toBeCloseTo(37_700 * 0.2 + 87_440 * 0.4 + 24_860 * 0.45)
+  })
+  it('gives savings their own allowances', () => {
+    expect(at(0, 18_570)).toBe(0) // 12,570 + 5,000 + 1,000
+    expect(at(0, 38_570)).toBe(20_000 * 0.24)
+    expect(at(20_000, 1_000)).toBe(7_430 * 0.2)
+    expect(at(60_000, 1_000)).toBe(7_540 + 9_730 * 0.4 + 500 * 0.44)
+    expect(at(0, 0, 13_070)).toBe(0)
+    expect(at(20_000, 0, 1_500)).toBeCloseTo(7_430 * 0.2 + 1_000 * 0.1075)
+  })
+  it('taxes gains above the tax-free amount', () => {
+    expect(at(20_000, 0, 0, 13_000)).toBe(1_486 + 1_800)
+    expect(at(60_000, 0, 0, 13_000)).toBe(7_540 + 9_730 * 0.4 + 2_400)
+  })
+})
+
+describe('Inheritance Tax', () => {
+  const one = { nilBands: 1, homeBands: 1 }
+  it('matches the GOV.UK examples', () => {
+    expect(estateTax({ assets: 190_000, home: 300_000, pension: 0, ...one })).toMatchObject({ homeBand: 175_000, taxable: 0 })
+    expect(estateTax({ assets: 400_000, home: 100_000, pension: 0, ...one })).toMatchObject({ homeBand: 100_000, taxable: 75_000, tax: 30_000 })
+    expect(estateTax({ assets: 250_000, home: 200_000, pension: 0, gifts: [{ amount: 100_000, years: 2 }], ...one })).toMatchObject({ taxable: 50_000, giftTax: 0 })
+    expect(estateTax({ assets: 250_000, home: 500_000, pension: 0, gifts: [{ amount: 700_000, years: 1 }], ...one })).toMatchObject({ taxable: 575_000, giftTax: 150_000 })
+    const b = { ...bandsNow(), homeBand: 125_000 }
+    expect(estateTax({ assets: 1_650_000, home: 450_000, pension: 0, ...one }, b).homeBand).toBe(75_000)
+    expect(homeBandPassed(2_100_000, b)).toBe(0.6)
+    expect(estateTax({ assets: 1_300_000, home: 500_000, pension: 0, nilBands: 1, homeBands: 1.6 }).homeBand).toBe(280_000)
+  })
+  it('tapers gifts and drops them after seven years', () => {
+    const gift = (years: number) => Math.round(estateTax({ assets: 0, home: 0, pension: 0, gifts: [{ amount: 325_000, years: 6.9 }, { amount: 100_000, years }], ...one }).giftTax)
+    expect([1, 3.5, 4.5, 5.5, 6.5].map(gift)).toEqual([40_000, 32_000, 24_000, 16_000, 8_000])
+    expect(estateTax({ assets: 0, home: 0, pension: 0, gifts: [{ amount: 900_000, years: 7 }], ...one }).giftsCounted).toBe(0)
+  })
+  it('shares the tax with the pension in proportion', () => {
+    expect(estateTax({ assets: 500_000, home: 500_000, pension: 1_000_000, ...one })).toMatchObject({ tax: 600_000, pensionTax: 300_000 })
+  })
+  it('fixes the bands until April 2031', () => {
+    expect(bandsFor(2030, 0.02).nilBand).toBe(325_000)
+    expect(bandsFor(2031, 0.02).nilBand).toBeCloseTo(331_500)
+  })
+})
+
+describe('plans', () => {
+  const s = sheet(), P = startingPlans()
+  const facts = { ...startingFacts(), born: { Alex: '1967-06', Sam: '1970-06' } }
+  const flat = { ...P.list[0], growth: 0, cash: 0, inflation: 0, alone: 1, lives: { Alex: 90, Sam: 90 } }
+  const hold = (value: number, change: object) => [{ ...valueHoldings(s, {})[0], value, rate: 0, paidIn: null, ...change }]
+  const quiet = { ...s, pensions: [], gifts: [], taxReturns: null }
+  it('reads gifts, with exempt ones and unsure dates marked', () => {
+    expect(s.gifts.map((g) => [g.to, g.amount, g.exempt, g.dateUnsure])).toEqual([['Robin', 40_000, false, false], ['Robin', 3_000, false, true], ['Robin', 4_000, true, false]])
+  })
+  it('needs both birth months', () => expect(runPlan(valueHoldings(s, {}), s, startingFacts(), P.list[0], DAY)).toBeNull())
+  it('uses up plain savings exactly when they should run out', () => {
+    const r = runPlan(hold(100_000, { holder: 'Alex' }), quiet, facts, { ...flat, spend: 10_000 }, DAY)!
+    expect(r.years.filter((y) => y.short < 1)).toHaveLength(10)
+    expect(r.spent).toBeCloseTo(100_000, 0)
+    expect(r.taxPaid).toBe(0)
+  })
+  it('takes enough pension to cover its own tax', () => {
+    const r = runPlan(hold(1_000_000, { holder: 'Alex', type: 'Pension', assetClass: 'Pension' }), quiet, facts, { ...flat, spend: 40_000 }, DAY)!
+    const y = r.years[0]
+    // 0.75 x gross less the allowance, taxed at 20%, leaves 40,000.
+    expect(y.from['Pension savings']).toBeCloseTo((40_000 - 2_514) / 0.85, 0)
+    expect(y.from['Pension savings'] - y.tax).toBeCloseTo(40_000, 0)
+    expect(y.spent).toBeCloseTo(40_000, 0)
+  })
+  it('keeps the money balanced every year in every order', () => {
+    for (const order of ['savings', 'pension', 'bands'] as const) {
+      const r = runPlan(valueHoldings(s, {}), s, facts, { ...flat, order, retire: 60, spend: 45_000, growth: 0.03, inflation: 0.02 }, DAY)!
+      for (const y of r.years) {
+        const got = Object.values(y.from).reduce((a, v) => a + v, 0)
+        expect(got - y.tax - y.spent).toBeGreaterThan(-1)
+        if (y.from['Savings'] + y.from['ISAs'] + y.from['Investments'] + y.from['Pension savings'] + y.from.VCT > 1) expect(got - y.tax - y.spent).toBeLessThan(1)
+      }
+      expect(r.end.family).toBeCloseTo(r.end.left + r.end.home - r.end.estate.tax - r.end.estate.giftTax - r.end.heirsTax, 0)
+    }
+  })
+  it('drops a State Pension at the first death and stops at the second', () => {
+    const r = runPlan(valueHoldings(s, {}), s, facts, { ...flat, spend: 20_000, lives: { Alex: 80, Sam: 85 } }, DAY)!
+    expect(r.end).toMatchObject({ who: 'Sam', age: 85 })
+    expect(r.years.find((y) => y.ages.Alex === 78)!.from['State Pension']).toBeCloseTo(12_000)
+    expect(r.years.find((y) => y.ages.Alex === 82)!.from['State Pension']).toBe(0)
+  })
+  it('counts a plan gift for seven years', () => {
+    const run = (giftAge: number) => runPlan(valueHoldings(s, {}), s, facts, { ...flat, spend: 5_000, gift: 100_000, giftAge, lives: { Alex: 88, Sam: 86 } }, DAY)!
+    expect(run(62).end.estate.giftsCounted).toBe(0)
+    expect(run(84).end.estate.giftsCounted).toBeCloseTo(100_000)
+    expect(run(62).end.given).toBeCloseTo(100_000)
   })
 })

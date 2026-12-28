@@ -15,6 +15,7 @@ export function moneyChange(value: number, show: boolean) {
 
 export function moneyShort(value: number, show: boolean) {
   if (!show) return HIDDEN
+  if (Math.abs(value) < 500) return '£0'
   return Math.abs(value) >= 1e6 ? `£${(value / 1e6).toFixed(2)}m` : `£${Math.round(value / 1e3)}k`
 }
 

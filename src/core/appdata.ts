@@ -1,5 +1,7 @@
+import type { Plans } from './plan'
+
 /** What the app keeps in its own Drive file. Account data stays in the sheet. */
-export const SCHEMA = 2
+export const SCHEMA = 3
 
 export interface Layout { order: string[]; hidden: string[]; at: number }
 export type Device = 'phone' | 'computer'
@@ -20,6 +22,7 @@ export interface AppData {
   sheet?: { id: string; name: string; at: number }
   layouts: Partial<Record<Device, Layout>>
   risk?: RiskChoices
+  plans?: Plans & { at: number }
   dates?: { items: OwnDate[]; at: number }
   backup?: { at: number; version: string }
 }
@@ -29,6 +32,7 @@ export const emptyAppData = (): AppData => ({ schema: SCHEMA, layouts: {} })
 /** One step per schema change: steps[1] turns schema 1 into schema 2, and so on. */
 const steps: Record<number, (d: any) => any> = {
   1: (d) => d, // 2 adds risk and dates, which start empty
+  2: (d) => d, // 3 adds plans, which start empty
 }
 
 export class NewerData extends Error {}
@@ -50,6 +54,8 @@ export function merge(a: AppData, b: AppData): AppData {
   const backup = newer(a.backup, b.backup)
   const risk = newer(a.risk, b.risk)
   const dates = newer(a.dates, b.dates)
+  const plans = newer(a.plans, b.plans)
+  if (plans) out.plans = plans
   if (risk) out.risk = risk
   if (dates) out.dates = dates
   if (sheet) out.sheet = sheet

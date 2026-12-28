@@ -16,6 +16,9 @@ export const TABS: Record<string, { find: (title: string) => boolean; cells: str
   'Tax Return': { find: (t) => t === 'Tax Return', cells: 'A1:I200' },
   'Share pool': { find: (t) => / CGT$/.test(t), cells: 'A1:C40' },
 }
+/** Gift tabs are named after the person, so any one-word tab not listed above may be one. parseSheet keeps only those with the right headings. */
+export const GIFTS = 'Gifts: '
+export const giftTab = (title: string) => (/^[A-Z][a-z]+$/.test(title) && !Object.values(TABS).some((t) => t.find(title)) ? { name: GIFTS + title, cells: 'A1:J80' } : null)
 const REQUIRED = ['Our Portfolio', 'History']
 
 export interface Holding {
@@ -48,6 +51,8 @@ export interface Vct {
   relief: number | null
   holdUntil: Day | null
 }
+/** Money given to family. Exempt ones are marked as normal expenditure out of income on the sheet. */
+export interface GiftMade { to: string; item: string; day: Day; amount: number; exempt: boolean; dateUnsure: boolean }
 export interface Sheet {
   holdings: Holding[]
   history: HistoryRow[]
@@ -56,6 +61,7 @@ export interface Sheet {
   sheetTotal: number | null
   dividends: Dividend[]
   payers: Payer[]
+  gifts: GiftMade[]
   pensions: PensionIncome[]
   taxReturns: TaxReturns | null
   vct: Vct | null
@@ -193,12 +199,27 @@ export function parseSheet(raw: RawSheet): Sheet {
     }
   }
 
+  const gifts: GiftMade[] = []
+  for (const [tab, rows] of Object.entries(raw)) {
+    if (!tab.startsWith(GIFTS) || !['Date', 'Item', 'Amount'].every((n, i) => text(rows[0]?.[i]) === n)) continue
+    for (const r of rows.slice(1)) {
+      const amount = num(r[2])
+      if (!text(r[0]) || amount == null) continue
+      // Some rows give only a year. The latest day it could mean is used, so a gift is never dropped too soon.
+      const year = Number(r[0]) >= 1990 && Number(r[0]) <= 2100 ? Number(r[0]) : null
+      const when = year ? Date.UTC(year + 1, 3, 5) / 86_400_000 : day(r[0])
+      if (when == null) continue
+      gifts.push({ to: tab.slice(GIFTS.length), item: text(r[1]), day: when, amount, exempt: r.some((c) => /normal expenditure/i.test(text(c))), dateUnsure: year != null })
+    }
+  }
+  gifts.sort((x, y) => x.day - y.day)
+
   const setting = (name: string, otherwise: number) => {
     const row = (raw.Assumptions ?? []).find((r) => text(r[0]) === name)
     return (row && num(row[1])) ?? otherwise
   }
   return {
-    holdings, history, keyDates, dividends, payers, pensions, vct,
+    holdings, history, keyDates, dividends, payers, gifts, pensions, vct,
     taxReturns: parseTaxReturn(raw['Tax Return']),
     shareCost: num(beside(raw['Share pool'], 'Cost of the pool')),
     sheetTotal: total ? num(dash[total.r + 1]?.[total.c]) : null,

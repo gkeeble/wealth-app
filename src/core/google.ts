@@ -1,4 +1,4 @@
-import { TABS, SheetProblem, type RawSheet } from './sheet'
+import { giftTab, TABS, SheetProblem, type RawSheet } from './sheet'
 import type { AppData } from './appdata'
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file'
@@ -135,6 +135,10 @@ export async function readSheet(id: string): Promise<{ name: string; raw: RawShe
     const title = titles.find(t.find)
     return title ? [{ name, range: `'${title.replaceAll("'", "''")}'!${t.cells}` }] : []
   })
+  for (const title of titles) {
+    const gift = giftTab(title)
+    if (gift) tabs.push({ name: gift.name, range: `'${title}'!${gift.cells}` })
+  }
   if (!tabs.length) throw new SheetProblem('This does not look like the wealth sheet. Choose another file.')
   const q = new URLSearchParams({ valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'SERIAL_NUMBER' })
   for (const t of tabs) q.append('ranges', t.range)

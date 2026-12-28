@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { emptyAppData, merge, migrate, type AppData, type Device, type Layout, type OwnDate, type RiskChoices } from './appdata'
 import { today } from './format'
 import * as google from './google'
+import type { Plans } from './plan'
 import { parseSheet, SheetProblem, type RawSheet, type Sheet } from './sheet'
 import { eraseVault, newKey, openVault, saveVault, vaultExists, WrongPassphrase, type Key } from './vault'
 import { rememberGood, type LastGood } from './wealth'
@@ -194,6 +195,7 @@ export const actions = {
   },
 
   setRisk: (risk: Omit<RiskChoices, 'at'>) => changeApp({ risk: { ...risk, at: Date.now() } }),
+  setPlans: (plans: Plans) => changeApp({ plans: { ...plans, at: Date.now() } }),
   setDates: (items: OwnDate[]) => changeApp({ dates: { items, at: Date.now() } }),
 
   sheetLink: () => (state.vault.app.sheet ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(state.vault.app.sheet.id)}/edit` : ''),

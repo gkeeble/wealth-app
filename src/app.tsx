@@ -62,6 +62,8 @@ const Connect = () => {
   )
 }
 
+const Gear = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></svg>
+
 export function App() {
   const s = useStore()
   const id = s.tool
@@ -71,10 +73,10 @@ export function App() {
   return (
     <div class="shell">
       <nav class="nav" aria-label="Tools"><p>Wealth</p>
-        {tools.map((t) => <button aria-current={t.id === id ? 'page' : undefined} onClick={() => actions.open(t.id)}>{t.title}</button>)}</nav>
+        {tools.map((t) => <button class={t.id === 'settings' ? 'wide' : ''} aria-current={t.id === id ? 'page' : undefined} onClick={() => actions.open(t.id)}>{t.title}</button>)}</nav>
       <main>
         <header class="head"><h1>{tool.title}</h1>
-          <button class="switch" role="switch" aria-checked={s.show} onClick={actions.toggleShow}>Show values<span class="track" aria-hidden="true"><i /></span></button></header>
+          <div class="row"><button class="narrow" aria-label="Settings" aria-current={id === 'settings' ? 'page' : undefined} onClick={() => actions.open('settings')}><Gear /></button><button class="switch" role="switch" aria-checked={s.show} onClick={actions.toggleShow}>Show values<span class="track" aria-hidden="true"><i /></span></button></div></header>
         {s.demo && <section class="card note row"><span>These figures are made up.</span><button onClick={() => location.reload()}>Leave</button></section>}
         {s.updateReady && <section class="card note row"><span>A new version is ready.</span><button class="main" onClick={activateUpdate}>Update now</button></section>}
         <div role="status" class="stack">

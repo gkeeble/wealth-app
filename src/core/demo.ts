@@ -73,6 +73,7 @@ export function demoSheet(now = today()): RawSheet {
       ['Possible extra tax if these returns are corrected (estimate)'], ['Item', 'How it is worked out', '2023/24', '2024/25'],
       ['Dividends left out', 'Estimated at £101 or less', 0, 101], ['Pension relief', 'Open question: only if it was claimed twice', 0, 250], ['Total', 'An estimate', 0, 351],
     ],
+    'Gifts: Robin': [['Date', 'Item', 'Amount'], [s(-900), 'House deposit', 40_000], [s(-300), 'Yearly savings', 4_000, '', '', 'Gifts out of normal expenditure'], [2_024, 'Rent help', 3_000], ['', 'TOTAL', 47_000]],
     'Share pool': [['Cost of the pool', 81_000]],
     Assumptions: [['Assumptions'], ['Value is out of date after (days)', 30], ['Highlight maturities within (days)', 90], [], ['Pensions that pay an income'],
       ['Pension', 'Holder', 'Yearly amount', 'Paid from age', 'Note'], ['Old employer', 'Alex', 4_000, 65, 'Before tax'], ['State Pension', 'Alex', 12_000, 67, '']],
