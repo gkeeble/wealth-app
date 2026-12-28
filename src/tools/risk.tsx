@@ -5,6 +5,7 @@ import { bankOf, bondsIn, byBank, FSCS_LIMIT, FSCS_SOURCE, measures, mixOf, need
 import type { Sheet } from '../core/sheet'
 import { actions, useStore } from '../core/store'
 import { Meter } from './charts'
+import { Typed } from './parts'
 import { groupBy, totalOf, type Valued } from '../core/wealth'
 
 const REACH: Record<Reach, string> = { days: 'Within days, after selling if needed', year: 'Within a year', later: 'Later than a year', unknown: 'Not known yet' }
@@ -17,12 +18,8 @@ function Check({ name, note, now, limit, state, full }: { full?: [number, number
 
 function Percent({ label, value, set, blank, hint }: { label: string; value: number | undefined; set: (v: number | undefined) => void; blank?: boolean; hint?: number }) {
   return (
-    <span class="percent"><input type="number" inputMode="decimal" min="0" max="100" step="any" aria-label={label} placeholder={hint != null ? String(Math.round(hint * 1000) / 10) : blank ? '?' : ''} value={value == null ? '' : String(Math.round(value * 1000) / 10)}
-      onChange={(e) => {
-        const n = e.currentTarget.valueAsNumber
-        if (Number.isNaN(n)) { if (blank) set(undefined); else e.currentTarget.value = String((value ?? 0) * 100); return }
-        set(Math.min(100, Math.max(0, n)) / 100)
-      }} />%</span>
+    <span class="percent"><Typed type="number" inputMode="decimal" min="0" max="100" step="any" aria-label={label} placeholder={hint != null ? String(Math.round(hint * 1000) / 10) : blank ? '?' : ''} value={value == null ? '' : String(Math.round(value * 1000) / 10)}
+      done={(t) => { if (t) set(Math.min(100, Math.max(0, Number(t))) / 100); else if (blank) set(undefined) }} />%</span>
   )
 }
 
@@ -54,7 +51,7 @@ export function Risk({ items, sheet, day }: { items: Valued[]; sheet: Sheet; day
         </tbody></table>
         <details><summary>Change my limits</summary><div class="fields">
           {([['company', 'One company'], ['dollars', 'US dollars'], ['locked', 'Locked for over a year']] as const).map(([k, l]) => <label>{l}<Percent label={`${l} limit`} value={c.limits[k]} set={(v) => save({ limits: { ...c.limits, [k]: v! } })} /></label>)}
-          <label>One bank, each person (£)<input type="number" min="0" step="1000" value={c.limits.bank} onChange={(e) => { const n = e.currentTarget.valueAsNumber; if (n >= 0) save({ limits: { ...c.limits, bank: n } }) }} /></label>
+          <label>One bank, each person (£)<Typed type="number" inputMode="numeric" min="0" step="1000" value={c.limits.bank} done={(t) => { if (t && Number(t) >= 0) save({ limits: { ...c.limits, bank: Number(t) } }) }} /></label>
         </div><p class="mu sm">These start at example levels, not advice. Only the bank limit comes from a rule: the <a href={FSCS_SOURCE} target="_blank" rel="noreferrer">£120,000 protection limit</a> for each person with each authorised bank.</p></details>
       </section>
 
@@ -88,7 +85,7 @@ export function Risk({ items, sheet, day }: { items: Valued[]; sheet: Sheet; day
         </tbody></table>
         {m.banks.some((b) => b.value === c.limits.bank) && <p class="note warn pad">Accounts at exactly the limit have no room for interest. If interest is added to the account, the balance goes over it.</p>}
         <p class="mu sm">Balances are as entered on the sheet, so interest built up since then is not included. NS&amp;I is left out because the Treasury backs it. The app cannot tell which banks share a licence, so check each one and give banks that share a licence the same name here.</p>
-        <details><summary>Correct a bank name</summary><div class="fields">{cash.map((h) => <label key={h.key}>{h.account} ({h.holder})<input type="text" value={bankOf(h, c)} onChange={(e) => { const banks = { ...c.banks }; const v = e.currentTarget.value.trim(); if (v) banks[h.key] = v; else delete banks[h.key]; save({ banks }) }} /></label>)}</div></details>
+        <details><summary>Correct a bank name</summary><div class="fields">{cash.map((h) => <label key={h.key}>{h.account} ({h.holder})<Typed type="text" value={bankOf(h, c)} done={(t) => { const banks = { ...c.banks }; if (t) banks[h.key] = t; else delete banks[h.key]; save({ banks }) }} /></label>)}</div></details>
       </section>}
       <p class="mu sm">This view compares your holdings with limits you set. It does not recommend buying or selling. The protection limit of {money(FSCS_LIMIT, true)} was checked on 28 December 2026.</p>
     </>

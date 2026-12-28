@@ -6,7 +6,7 @@ import { actions, useStore } from '../core/store'
 import { RULES } from '../core/tax'
 import { valueHoldings, type Valued } from '../core/wealth'
 import { Inheritance } from './inheritance'
-import { Pills } from './parts'
+import { Pills, Typed } from './parts'
 import { Retirement } from './retirement'
 import { Scenarios } from './scenarios'
 
@@ -36,7 +36,7 @@ export function Slide({ label, value, min, max, step, say, set }: { label: strin
 /** An amount to type. It cannot be seen or changed while values are hidden. */
 export function Amount({ label, value, set, show, hint }: { label: string; value: number | null; set: (v: number | null) => void; show: boolean; hint?: string }) {
   return <label><span>{label}{hint && <span class="mu sm"> {hint}</span>}</span>
-    {show ? <input type="number" inputMode="decimal" min="0" step="any" value={value ?? ''} placeholder="Not entered" onChange={(e) => { const n = e.currentTarget.valueAsNumber; set(Number.isNaN(n) ? null : Math.max(0, n)) }} />
+    {show ? <Typed type="number" inputMode="decimal" min="0" step="any" value={value ?? ''} placeholder="Not entered" done={(t) => set(t ? Math.max(0, Number(t)) : null)} />
       : <span class="mu">{value == null ? 'Not entered' : money(value, false)}. Turn on Show values to change it.</span>}</label>
 }
 
@@ -67,7 +67,8 @@ function Details({ v }: { v: PlanView }) {
         <Amount label={`${worker}’s yearly pay`} hint={facts.pay[worker] == null ? '(from the Tax Return tab)' : ''} value={payOf(sheet, facts, worker, day)} show={show} set={(n) => put('pay', worker, n)} />
         <Amount label={`Paid into ${worker}’s pension each year until retiring`} hint="(from everyone)" value={facts.paidIn[worker] ?? null} show={show} set={(n) => put('paidIn', worker, n)} />
         {people.filter((p) => !sheet.pensions.some((x) => /^state pension$/i.test(x.name) && x.holder === p)).map((p) => <Amount label={`${p}’s State Pension a year`} hint="(from the GOV.UK forecast)" value={facts.statePension[p] ?? null} show={show} set={(n) => put('statePension', p, n)} />)}
-        {incomes.filter((i) => !i.state).map((i) => <label>{i.name}, paid from age<input type="number" min="50" max="80" placeholder="Not known" value={i.from ?? ''} onChange={(e) => { const n = e.currentTarget.valueAsNumber; const startAge = { ...facts.startAge }; const k = `${i.holder}|${i.name}`; if (Number.isNaN(n)) delete startAge[k]; else startAge[k] = Math.min(80, Math.max(50, n)); setFacts({ startAge }) }} /></label>)}
+        {incomes.filter((i) => !i.state).map((i) => <label key={`${i.holder}|${i.name}`}>{i.name}, paid from age (50 to 80)<Typed type="number" inputMode="numeric" min="50" max="80" step="1" placeholder="Not known" value={i.from ?? ''}
+          done={(t) => { const startAge = { ...facts.startAge }, k = `${i.holder}|${i.name}`; if (t) startAge[k] = Math.min(80, Math.max(50, Math.round(Number(t)))); else delete startAge[k]; setFacts({ startAge }) }} /></label>)}
       </div>
     </section>
   )

@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks'
 import { money, pct } from '../core/format'
 import { DEFAULT_LIFE, type Plan } from '../core/plan'
 import { Lines } from './layers'
+import { Typed } from './parts'
 import type { PlanView } from './planning'
 import { ORDERS, yearName } from './retirement'
 
@@ -24,7 +25,7 @@ export function Scenarios({ v, open }: { v: PlanView; open: () => void }) {
       <section class="card stack"><h2>What you would have, plan by plan</h2>
         <Lines lines={runs.map((x, i) => ({ name: x.plan.name, color: COLORS[i], values: x.r.years.map((y) => y.total) }))} marks={marks} at={Math.min(at, marks.length - 1)} pick={setAt} show={show} label="Total each year for every plan" /></section>
       <div class="grid">{runs.map(({ plan, r }, i) => (
-        <section key={i} class="card stack w2"><div class="split"><i class="dot" style={{ background: COLORS[i] }} /><input class="title" type="text" maxLength={40} aria-label={`Name of plan ${i + 1}`} value={plan.name} onChange={(e) => edit(i, { name: e.currentTarget.value.trim() || `Plan ${i + 1}` })} /></div>
+        <section key={i} class="card stack w2"><div class="split"><i class="dot" style={{ background: COLORS[i] }} /><Typed class="title" type="text" maxLength={40} aria-label={`Name of plan ${i + 1}`} value={plan.name} done={(t) => edit(i, { name: t || `Plan ${i + 1}` })} /></div>
           <div><p class="mid">{r.shortAt == null ? 'Lasts' : `Short at ${r.shortAt}`}</p><p class="mu sm">{worker} retires at {plan.retire}, spending {money(plan.spend, show)}. {ORDERS[plan.order][0]}. {people.map((p) => `${p} to ${plan.lives[p] ?? DEFAULT_LIFE}`).join(', ')}. Growth {pct(plan.growth)}{plan.gift > 0 && `. Gives ${money(plan.gift, show)} at ${plan.giftAge}`}{plan.crash > 0 && `. Starts with a ${Math.round(plan.crash * 100)}% fall`}.</p></div>
           {rows.map(([name, f]) => { const value = f({ plan, r }), most = Math.max(...runs.map((x) => Math.abs(f(x))), 1); return <div><div class="split sm"><span>{name}</span><strong>{money(value, show)}</strong></div><i class="mini" style={{ width: `${(Math.max(0, value) / most) * 100}%`, background: COLORS[i] }} /></div> })}
           <div class="row"><button class="main" onClick={() => { save({ ...plans, pick: i }); open() }}>Change this plan</button>

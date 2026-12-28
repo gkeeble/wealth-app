@@ -2,6 +2,23 @@ import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import { money, pct } from '../core/format'
 
+/**
+ * A box to type in. What is typed stays as typed, even if the page redraws, and is saved only when the box is left.
+ * Never import preact/compat in this app: it turns every onChange into onInput, which saves each digit on its own.
+ */
+export function Typed({ value, done, type, ...rest }: {
+  value: string | number; done: (text: string) => void; type: 'text' | 'number'; inputMode?: 'numeric' | 'decimal'
+  min?: string; max?: string; step?: string; maxLength?: number; placeholder?: string; class?: string; 'aria-label'?: string
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const box = {
+    ...rest, value: draft ?? value, onBlur: () => setDraft(null),
+    onInput: (e: { currentTarget: HTMLInputElement }) => setDraft(e.currentTarget.value),
+    onChange: (e: { currentTarget: HTMLInputElement }) => { if (e.currentTarget.validity.badInput) return; done(e.currentTarget.value.trim()); setDraft(null) },
+  }
+  return type === 'number' ? <input {...box} type="number" /> : <input {...box} type="text" />
+}
+
 export function Pills<T extends string>({ label, options, value, pick }: { label: string; options: readonly (readonly [T, ComponentChildren])[]; value: T; pick: (v: T) => void }) {
   return (
     <div class="row" role="group" aria-label={label}>

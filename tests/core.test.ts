@@ -383,3 +383,9 @@ describe('plans', () => {
     expect(run(62).end.given).toBeCloseTo(100_000)
   })
 })
+
+it('the app never loads preact/compat, which would save every digit as it is typed', () => {
+  const files = import.meta.glob<string>('../src/**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true })
+  expect(Object.keys(files).length).toBeGreaterThan(10)
+  for (const [name, code] of Object.entries(files)) expect(code, name).not.toMatch(/from 'preact\/compat'/)
+})

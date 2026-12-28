@@ -1,5 +1,4 @@
 import type { ComponentChildren } from 'preact'
-import { flushSync } from 'preact/compat'
 import { useState } from 'preact/hooks'
 import type { OwnDate } from '../core/appdata'
 import { entries } from '../core/calendar'
@@ -85,7 +84,7 @@ const widgets: Widget[] = [
 
 /** Slides widgets to their new places where the browser supports it. */
 function smoothly(change: () => void) {
-  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(() => flushSync(change))
+  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(() => { change(); return new Promise<void>((done) => setTimeout(done, 50)) })
   else change()
 }
 
