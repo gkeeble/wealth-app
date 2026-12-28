@@ -3,7 +3,7 @@ import { daysAway, money, moneyShort, pct, showDay } from '../core/format'
 import { giftForm, homeForm } from '../core/edit'
 import { ageOn, homeOf } from '../core/plan'
 import { useStore } from '../core/store'
-import { bandsNow, estateTax, RULES } from '../core/tax'
+import { bandsNow, estateTax, RULES, sevenOn } from '../core/tax'
 import { totalOf } from '../core/wealth'
 import { Columns } from './charts'
 import { Edit } from './edit'
@@ -11,8 +11,6 @@ import { Pills } from './parts'
 import { Amount, Slide, type PlanView } from './planning'
 
 const CHANGE = Date.UTC(2027, 3, 6) / 86_400_000
-/** The same day of the year, seven years on. */
-const sevenOn = (day: number) => { const d = new Date(day * 86_400_000); return Date.UTC(d.getUTCFullYear() + 7, d.getUTCMonth(), d.getUTCDate()) / 86_400_000 }
 
 export function Inheritance({ v }: { v: PlanView }) {
   const { raw } = useStore().vault

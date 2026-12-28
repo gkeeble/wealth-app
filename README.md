@@ -14,6 +14,7 @@ A private, installable view of a wealth spreadsheet kept in Google Sheets. This 
 - `src/core/vault.ts` encrypts the copy kept on the device (PBKDF2, AES-GCM). The passphrase is never stored.
 - `src/core/appdata.ts` describes the app's own Drive file. When its shape changes, raise `SCHEMA` and add a step to `steps`.
 - Someone with view access to the sheet gets a read-only app. `choicesOf` in `store.ts` gives them the owner's plans from the shared copy, and any change they try stays in memory. They get no backups.
+- `src/tools/widgets.tsx` lists the Overview widgets. A new one is one entry there. Mark it `extra` so it waits in the library instead of appearing by itself.
 - `src/tools/registry.ts` lists the tools. A new tool is one file plus one line there.
 - Raise `version` in `package.json` for each release. The first refresh on a new version makes a backup.
 

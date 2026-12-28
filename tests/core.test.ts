@@ -6,7 +6,7 @@ import { assertAllowed } from '../src/core/google'
 import { parseSheet, SheetProblem } from '../src/core/sheet'
 import { newKey, openVault, saveVault, WrongPassphrase } from '../src/core/vault'
 import { entries, monthDays, toIcs } from '../src/core/calendar'
-import { dividendsByMonth, ifNotRenewed, passiveIncome, yearlyTotal } from '../src/core/income'
+import { maturingByMonth, dividendsByMonth, ifNotRenewed, passiveIncome, yearlyTotal } from '../src/core/income'
 import { compare, currentReturn, deadline, interestToEnter, isOpen, lineGap, parseTaxReturn } from '../src/core/taxreturn'
 import { homeOf, paidInOf, runPlan, startingFacts, startingPlans } from '../src/core/plan'
 import { inHundred, PAST, pathOf, PATHS, summarise, swingOf } from '../src/core/market'
@@ -16,7 +16,7 @@ import { a1, accountForm, canClose, clean, closeForm, confirmForm, differences, 
 import { movable, waysToSave } from '../src/core/ways'
 import { bandsFor, bandsNow, estateTax, homeBandPassed, personalTax } from '../src/core/tax'
 import { bankOf, measures, mixOf, reachOf, startingChoices, stress } from '../src/core/risk'
-import { byMaturity, chartGroups, dividendTotals, groupBy, growthSteps, maturing, outOfDate, rememberGood, totalOf, trend, trendOf, valueHoldings, withCost, yearlyInterest } from '../src/core/wealth'
+import { arrange, byMaturity, chartGroups, dividendTotals, groupBy, growthSteps, maturing, outOfDate, rememberGood, totalOf, trend, trendOf, valueHoldings, withCost, yearlyInterest } from '../src/core/wealth'
 
 const DAY = 20_800
 const SERIAL = DAY + 25_569
@@ -828,4 +828,21 @@ it('sorts holdings by maturity date, with undated ones last and largest first', 
   const h = (account: string, matures: number | null, value: number) => ({ ...one, account, matures, value })
   const list = [h('Undated small', null, 5), h('Later', DAY + 90, 50), h('Undated large', null, 70), h('Soon small', DAY + 9, 1), h('Soon large', DAY + 9, 2), h('Past', DAY - 1, 3)]
   expect(list.sort(byMaturity).map((x) => x.account)).toEqual(['Past', 'Soon large', 'Soon small', 'Later', 'Undated large', 'Undated small'])
+})
+
+it('keeps new widgets in the library until they are added', () => {
+  const list = [{ id: 'a' }, { id: 'b' }, { id: 'x', extra: true as const }, { id: 'y', extra: true as const }]
+  expect(arrange(list)).toEqual({ order: ['a', 'b', 'x', 'y'], hidden: ['x', 'y'] })
+  // A layout saved before the library existed.
+  expect(arrange(list, { order: ['b', 'a', 'gone'], hidden: ['a'] })).toEqual({ order: ['b', 'a', 'x', 'y'], hidden: ['a', 'x', 'y'] })
+  // x was added, so every id is in the saved order, and only y is put away.
+  expect(arrange(list, { order: ['b', 'a', 'y', 'x'], hidden: ['y'] })).toEqual({ order: ['b', 'a', 'y', 'x'], hidden: ['y'] })
+})
+
+it('adds up what matures month by month', () => {
+  const [one] = valueHoldings(parseSheet(demoSheet(DAY)), {}), day = Date.UTC(2026, 11, 28) / 86_400_000
+  const h = (account: string, y: number, m: number, d: number, value: number) => ({ ...one, account, value, matures: Date.UTC(y, m - 1, d) / 86_400_000 })
+  const months = maturingByMonth([h('Past', 2026, 12, 20, 9), h('B', 2027, 1, 31, 20), h('A', 2027, 1, 7, 10), h('Last', 2027, 11, 30, 5), h('Too late', 2027, 12, 1, 7), h('Empty', 2027, 2, 1, 0)], day)
+  expect(months.map((x) => x.value)).toEqual([0, 30, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5])
+  expect(months[1].parts.map((x) => x.name)).toEqual(['A', 'B'])
 })

@@ -109,3 +109,6 @@ export function estateTax(e: Estate, b: Bands = bandsNow()) {
 export function homeBandPassed(firstEstate: number, b: Bands) {
   return Math.max(0, b.homeBand - Math.max(0, firstEstate - b.homeBandFalls) / 2) / b.homeBand
 }
+
+/** The same day of the year, seven years on, when a gift stops counting. */
+export const sevenOn = (day: number) => { const d = new Date(day * 86_400_000); return Date.UTC(d.getUTCFullYear() + 7, d.getUTCMonth(), d.getUTCDate()) / 86_400_000 }

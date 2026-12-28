@@ -83,6 +83,14 @@ export const yearlyInterest = (items: Valued[]) => sum(items, (h) => (h.rate ? h
 export const withCost = (items: Valued[]) =>
   items.filter((h) => h.paidIn != null && h.paidIn > 0).map((h) => ({ ...h, gain: h.value - h.paidIn!, gainShare: (h.value - h.paidIn!) / h.paidIn! }))
 
+/** The order of the widgets and which are put away. An extra that this device's layout has never held stays in the library. */
+export function arrange(widgets: { id: string; extra?: true }[], saved?: { order: string[]; hidden: string[] }) {
+  const known = widgets.map((w) => w.id), had = saved?.order ?? []
+  // Widgets added by an upgrade are not in a saved layout yet, so they go at the end.
+  const order = [...new Set([...had.filter((id) => known.includes(id)), ...known])]
+  return { order, hidden: [...new Set([...(saved?.hidden ?? []), ...widgets.filter((w) => w.extra && !had.includes(w.id)).map((w) => w.id)])] }
+}
+
 export function holders(items: Holding[]) {
   return [...new Set(items.map((h) => h.holder).filter(Boolean))].sort()
 }
