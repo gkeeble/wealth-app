@@ -18,6 +18,9 @@ export function moneyShort(value: number, show: boolean) {
   return Math.abs(value) >= 1e6 ? `£${(value / 1e6).toFixed(2)}m` : `£${Math.round(value / 1e3)}k`
 }
 
+/** Hides any amounts inside a note from the sheet. */
+export const quiet = (note: string, show: boolean) => (show ? note : note.replace(/£[\d,.]*\d/g, '£XXX'))
+
 export const pct = (value: number) => percent.format(value)
 
 /** Dates are days since 1970, so time zones cannot move them. */

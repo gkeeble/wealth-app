@@ -1,9 +1,10 @@
 import { useState } from 'preact/hooks'
-import { daysAway, money, moneyChange, pct, showDay, today, type Day } from '../core/format'
+import { daysAway, money, moneyChange, pct, quiet, showDay, today, type Day } from '../core/format'
 import type { Sheet } from '../core/sheet'
 import { useStore } from '../core/store'
 import { chartGroups, dividendTotals, growthSteps, holders, totalOf, trend, trendOf, valueHoldings, type Valued } from '../core/wealth'
 import { Donut, PaidIn } from './charts'
+import { Income } from './income'
 import { Bars, Owners, Pills } from './parts'
 import { Risk } from './risk'
 import { Trend } from './trend'
@@ -107,16 +108,16 @@ function Growth({ sheet, show, owner }: { sheet: Sheet; show: boolean; owner: st
   )
 }
 
-function PensionCard({ sheet, show, owner }: { sheet: Sheet; show: boolean; owner: string }) {
+export function PensionCard({ sheet, show, owner, later }: { sheet: Sheet; show: boolean; owner: string; later?: boolean }) {
   const list = sheet.pensions.filter((p) => !owner || p.holder === owner)
   if (!list.length) return null
   return (
-    <section class="card stack"><h2>Pensions that pay an income</h2>
-      <p class="mu">These are an income rather than a pot of money, so they are not part of your total wealth.</p>
+    <section class="card stack"><h2>{later ? 'Pensions still to come' : 'Pensions that pay an income'}</h2>
+      <p class="mu">{later ? 'Not in the figure above. ' : ''}These are an income rather than a pot of money, so they are not part of your total wealth.</p>
       {list.map((p) => <div>
         <div class="split line"><span><strong>{p.name}</strong><span class="mu">, {p.holder}</span></span><strong>{p.yearly == null ? 'Error in sheet' : `${money(p.yearly, show)} a year`}</strong></div>
         <div class="split line"><span class="mu">Paid from age</span><span>{p.from || 'Not known'}</span></div>
-        {p.note && <p class="mu sm">{show ? p.note : p.note.replace(/£[\d,.]*\d/g, '£XXX')}</p>}
+        {p.note && <p class="mu sm">{quiet(p.note, show)}</p>}
       </div>)}
     </section>
   )
@@ -149,7 +150,7 @@ function DividendCard({ sheet, show, day }: { sheet: Sheet; show: boolean; day: 
 
 export function Portfolio() {
   const s = useStore()
-  const [view, setView] = useState<'holdings' | 'risk'>('holdings')
+  const [view, setView] = useState<'holdings' | 'income' | 'risk'>(s.part === 'income' ? 'income' : 'holdings')
   const [owner, setOwner] = useState('')
   const sheet = s.sheet!
   const day = today()
@@ -157,9 +158,9 @@ export function Portfolio() {
   const items = owner ? everyone.filter((h) => h.holder === owner) : everyone
   return (
     <>
-      <div class="head"><Pills label="View" value={view} pick={setView} options={[['holdings', 'Holdings'], ['risk', 'Risk']]} />
+      <div class="head"><Pills label="View" value={view} pick={setView} options={[['holdings', 'Holdings'], ['income', 'Income'], ['risk', 'Risk']]} />
         <Owners names={holders(everyone)} value={owner} pick={setOwner} /></div>
-      {view === 'holdings' ? <Holdings items={items} everyone={everyone} sheet={sheet} day={day} show={s.show} owner={owner} /> : <Risk items={items} sheet={sheet} day={day} />}
+      {view === 'income' ? <Income items={everyone} sheet={sheet} day={day} show={s.show} owner={owner} /> : view === 'holdings' ? <Holdings items={items} everyone={everyone} sheet={sheet} day={day} show={s.show} owner={owner} /> : <Risk items={items} sheet={sheet} day={day} />}
     </>
   )
 }

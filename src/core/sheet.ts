@@ -1,4 +1,5 @@
 import { fromSheetDay, type Day } from './format'
+import { parseTaxReturn, type TaxReturns } from './taxreturn'
 
 /** Raw cells exactly as Google returns them (unformatted values, dates as serial numbers). */
 export type Cell = string | number | boolean | null | undefined
@@ -12,6 +13,7 @@ export const TABS: Record<string, { find: (title: string) => boolean; cells: str
   Assumptions: { find: (t) => t === 'Assumptions', cells: 'A1:E80' },
   VCT: { find: (t) => t === 'VCT', cells: 'A1:C80' },
   Dividends: { find: (t) => t === 'Dividends', cells: 'A1:P1000' },
+  'Tax Return': { find: (t) => t === 'Tax Return', cells: 'A1:I200' },
   'Share pool': { find: (t) => / CGT$/.test(t), cells: 'A1:C40' },
 }
 const REQUIRED = ['Our Portfolio', 'History']
@@ -35,6 +37,8 @@ export interface KeyDate { event: string; day: Day }
 export interface Dividend { holding: string; day: Day; amount: number; taxYear: string; estimated: boolean }
 /** A final salary or State Pension: an income for life, so it has no value to add to the total. */
 export interface PensionIncome { name: string; holder: string; yearly: number | null; from: string; note: string }
+/** Who owns each holding on the Dividends tab, and how it is taxed. */
+export interface Payer { name: string; holder: string; tax: string }
 export interface Vct {
   invested: number | null
   value: number | null
@@ -51,7 +55,9 @@ export interface Sheet {
   /** The total on the sheet's own Dashboard, or null when it shows an error. */
   sheetTotal: number | null
   dividends: Dividend[]
+  payers: Payer[]
   pensions: PensionIncome[]
+  taxReturns: TaxReturns | null
   vct: Vct | null
   /** Pooled cost of the company shares, used for the gain or loss. */
   shareCost: number | null
@@ -152,6 +158,17 @@ export function parseSheet(raw: RawSheet): Sheet {
     }
   }
 
+  const payers: Payer[] = []
+  const about = findLabel(raw.Dividends ?? [], 'Tax treatment')
+  if (about) {
+    const t = table(raw.Dividends.slice(about.r), 'Dividends', ['Holding', 'Holder', 'Tax treatment'])
+    for (const r of t.body) {
+      const name = text(t.col(r, 'Holding'))
+      if (!name) break
+      payers.push({ name, holder: text(t.col(r, 'Holder')), tax: text(t.col(r, 'Tax treatment')) })
+    }
+  }
+
   const beside = (rows: Cell[][] | undefined, label: string) => rows?.find((r) => text(r[0]) === label)?.[1]
   const v = raw.VCT
   const vct: Vct | null = v?.length ? {
@@ -181,7 +198,8 @@ export function parseSheet(raw: RawSheet): Sheet {
     return (row && num(row[1])) ?? otherwise
   }
   return {
-    holdings, history, keyDates, dividends, pensions, vct,
+    holdings, history, keyDates, dividends, payers, pensions, vct,
+    taxReturns: parseTaxReturn(raw['Tax Return']),
     shareCost: num(beside(raw['Share pool'], 'Cost of the pool')),
     sheetTotal: total ? num(dash[total.r + 1]?.[total.c]) : null,
     staleAfterDays: setting('Value is out of date after (days)', 30),

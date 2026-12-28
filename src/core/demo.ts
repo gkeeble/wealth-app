@@ -1,6 +1,8 @@
 import { today } from './format'
 import type { RawSheet } from './sheet'
 
+const YEARS = ['2023/24', '2024/25', '2025/26', '2026/27']
+
 /** Made-up figures for trying the app and for tests. Not anyone's data. */
 export function demoSheet(now = today()): RawSheet {
   const s = (offset: number) => now + 25_569 + offset
@@ -39,8 +41,37 @@ export function demoSheet(now = today()): RawSheet {
       ['Total return before tax relief', 1_100], ['Total return including tax relief', 10_700], ['Holding period ends', s(700)],
     ],
     Dividends: [
+      ['Holding', 'Shares held', 'Holder', 'Tax treatment'], ['Growth VCT', 1, 'Alex', 'Tax-free if the VCT conditions are met'], ['Company shares', 1, 'Alex', 'Taxable'], [],
       ['Payment log'], ['Holding', 'Dividend', 'Payment date', 'Amount used (£)', 'Tax year', 'Status'],
       ['Growth VCT', 'First', s(-400), 1_500, '2025/26', 'Confirmed'], ['Growth VCT', 'Second', s(-200), 1_600, '2026/27', 'Confirmed'], ['Company shares', 'Quarter', s(-30), 120, '2026/27', 'Estimated'],
+    ],
+    'Tax Return': [
+      ['Tax return'], [],
+      ['Alex'], ['Line', 'Where it goes on the return', ...YEARS],
+      ['Pay from work', 'Employment pages (SA102) box 1', 88_000, 91_000, 96_500, 71_000],
+      ['Tax taken from pay', 'Employment pages (SA102) box 2', 22_600, 23_900, 26_100, 19_000],
+      ['UK interest', 'SA100 box 2 for UK accounts. Added up from the interest list below', 510, 640, 0, 0],
+      ['Dividends from UK companies', 'SA100 box 4', 60, 75, 90, 40],
+      ['Foreign dividends', 'Foreign pages (SA106)', 0, 300, 410, 120],
+      ['US tax actually taken', 'Foreign pages', 0, 45, 'Not entered', 'Not entered'],
+      ['Total taxable dividends', 'Check figure', 60, 375, 500, 160],
+      ['Company shares sold', 'Includes shares sold to pay the tax', 200, 150, 120, 40],
+      ['Share gain or loss', 'Needs the sale dates and prices', 4_200, -1_300, 'Needs sale prices', 'Needs sale prices'],
+      ['Items missing', 'Blank cells', 0, 1, 4, 4], [],
+      ['Sam'], ['Line', 'Where it goes on the return', ...YEARS],
+      ['UK interest', 'SA100 box 2', 3_900, 5_100, 0, 0],
+      ['UK fund and company dividends', 'SA100 boxes 4 and 5'],
+      ["Yearly interest at today's balances and rates", 'A guide only', '', '', '', 6_420],
+      ['Items missing', 'Blank cells', '', '', 3, 3], [],
+      ['Interest received outside ISAs'], ['Provider', 'Holder', ...YEARS, 'Yearly estimate now', 'Note'],
+      ['Bank A', 'Alex', 510, 640, '', '', 720, 'Annual interest statement'], ['Bank B', 'Sam', 2_100, 2_800, '', '', 3_600, 'Annual interest statement'], ['Bank C', 'Sam', 1_800, 2_300, '', '', 2_820, ''],
+      ['Leave out interest from ISAs.'], [],
+      ['Papers to collect for 2025/26'], ['Paper', 'Where to get it and what it is for', 'Who', 'Status'],
+      ['P60', 'Employer', 'Alex', 'Have it'], ['Interest statements', 'Each bank', 'Both', 'To get'], ['Fund tax report', 'Platform D', 'Both', 'To get'], ['Share sale statement', 'Broker F', 'Alex', 'To get'], [],
+      ["Alex's filed returns compared with the records here"], ['Item', 'What the comparison shows', '2023/24 filed', '2024/25 filed', '2023/24 records', '2024/25 records'],
+      ['Pay', 'Agrees', 88_000, 91_000, 88_000.4, 91_000.2], ['Foreign dividends', 'Missing from the return', 0, 0, 0, 300], ['UK interest', 'No statement yet', 510, 640, 'Not entered', 640], [],
+      ['Possible extra tax if these returns are corrected (estimate)'], ['Item', 'How it is worked out', '2023/24', '2024/25'],
+      ['Dividends left out', 'Estimated at £101 or less', 0, 101], ['Pension relief', 'Open question: only if it was claimed twice', 0, 250], ['Total', 'An estimate', 0, 351],
     ],
     'Share pool': [['Cost of the pool', 81_000]],
     Assumptions: [['Assumptions'], ['Value is out of date after (days)', 30], ['Highlight maturities within (days)', 90], [], ['Pensions that pay an income'],

@@ -55,5 +55,15 @@ export function Meter({ now, limit, over }: { now: number; limit: number; over: 
   return <div class="meter" aria-hidden="true"><i class={over ? 'over' : ''} style={{ width: `${Math.min(100, (now / end) * 100)}%` }} /><b style={{ left: `${Math.min(100, (limit / end) * 100)}%` }} /></div>
 }
 
+/** Columns to tap, one for each year or month. A column with no figure says so instead of looking like zero. */
+export function Columns({ items, picked, pick, high }: { items: { id: string; name: string; value: number | null; label: string; say: string }[]; picked: string; pick: (id: string) => void; high?: number }) {
+  const most = high ?? Math.max(...items.map((i) => Math.abs(i.value ?? 0)), 1)
+  return (
+    <div class="year" style={{ '--n': items.length }}>{items.map((i) => (
+      <button key={i.id} class={picked === i.id ? 'on' : ''} aria-pressed={picked === i.id} aria-label={`${i.name}: ${i.say}`} onClick={() => pick(i.id)}>
+        <span class="tall"><span class="sm">{i.label}</span>{!!i.value && <i class={i.value < 0 ? 'below' : ''} style={{ height: `${(Math.abs(i.value) / most) * 100}%` }} />}</span><strong>{i.name}</strong></button>))}</div>
+  )
+}
+
 /** Each type of date has its own shape as well as its own colour. */
 export const Mark = ({ kind }: { kind: DateKind }) => <i class={`mark ${kind.toLowerCase()}`} aria-hidden="true" />

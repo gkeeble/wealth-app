@@ -101,7 +101,7 @@ label.inline{flex-direction:row;align-items:center;gap:8px}
 .mid-row,.middle-row{align-items:center;flex-wrap:wrap}
 .mark{display:inline-block;flex:none;width:9px;height:9px;margin-right:5px;background:var(--s1);border-radius:50%}.mark.tax{background:var(--s2);border-radius:1px}.mark.investments{background:var(--s3);clip-path:polygon(50% 0,100% 100%,0 100%);border-radius:0}.mark.gifts{background:var(--s7);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);border-radius:0}.mark.other{background:none;border:2px solid var(--mu)}
 .marks{display:flex;justify-content:center;gap:3px;min-height:9px}.marks .mark{margin:0}
-.year{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px}
+.year{display:grid;grid-template-columns:repeat(var(--n,12),minmax(0,1fr));gap:4px}
 .year button{display:flex;flex-direction:column;align-items:center;gap:6px;border:0;padding:6px 2px;background:transparent}.year button.on{background:var(--soft);color:var(--ink)}
 .tall{height:120px;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;border-bottom:1px solid var(--ln)}.tall i{flex:0 1 auto;width:60%;max-width:34px;background:var(--s1);border-radius:4px 4px 0 0}
 .tall .sm{font-size:12px;font-weight:600}
@@ -109,4 +109,19 @@ label.inline{flex-direction:row;align-items:center;gap:8px}
 .days .has{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0;background:var(--soft);border-color:transparent}.days .has.on{background:var(--ink);color:var(--bg)}
 .days .now{border:2px solid var(--s1);border-radius:10px;font-weight:700}
 .scroll{max-height:420px;overflow:auto}
-@media(max-width:760px){.year{grid-template-columns:repeat(6,minmax(0,1fr))}.tall{height:72px}.scroll{max-height:none}}
+@media(max-width:760px){.year:not([style]),.year[style*=' 12']{grid-template-columns:repeat(6,minmax(0,1fr))}.tall{height:72px}.scroll{max-height:none}}
+.tall i.below{background:var(--s2)}.year button:hover i{filter:brightness(1.1)}
+.chips{display:flex;height:14px;gap:2px}.chips i{flex:1;background:var(--soft);border:1px solid var(--ln);border-radius:3px}.chips i.done{background:var(--s3);border-color:transparent}
+.span{position:relative;height:10px;border-radius:5px;background:var(--soft);overflow:hidden}.span i{display:block;height:100%;background:var(--s1);border-radius:5px}
+.pick{display:block;width:100%;border:0;border-top:1px solid var(--ln);border-radius:0;background:none;text-align:left;font-weight:400;padding:10px 0}.pick.on{background:var(--soft);color:var(--ink);padding:10px;border-radius:10px}.pick>.split{align-items:center}
+.pick .tag,.pick strong{flex:none}
+.pair{display:grid;grid-template-columns:62px 1fr;gap:4px 10px;align-items:center;margin-top:6px}.pair i{display:block;height:8px;border-radius:0 4px 4px 0;background:var(--s1);min-width:2px}.pair i.two{background:var(--s3)}
+.facts{gap:12px 28px}.facts>span{display:flex;flex-direction:column}.facts strong{font-size:18px}
+h3{margin:14px 0 4px;font-size:13.5px;color:var(--mu);font-weight:600}.part:first-child h3{margin-top:0}
+.tag.plain{background:var(--soft);color:var(--mu)}
+.pick>.mu.sm{display:block;margin-top:6px}
+@media(min-width:761px){.side{align-self:start;position:sticky;top:20px}}
+/* On a phone the picked line opens in place, because the panel beside the list would be far below it. */
+.inline{display:none}
+@media(max-width:760px){.side{display:none}.inline{display:flex;flex-direction:column;padding:10px 0 14px}}
+p.note{padding:10px 12px;border-radius:10px}

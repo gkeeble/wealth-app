@@ -6,6 +6,8 @@ import { assertAllowed } from '../src/core/google'
 import { parseSheet, SheetProblem } from '../src/core/sheet'
 import { newKey, openVault, saveVault, WrongPassphrase } from '../src/core/vault'
 import { entries, monthDays, toIcs } from '../src/core/calendar'
+import { dividendsByMonth, ifNotRenewed, passiveIncome, yearlyTotal } from '../src/core/income'
+import { compare, currentReturn, deadline, interestToEnter, isOpen, lineGap, parseTaxReturn } from '../src/core/taxreturn'
 import { bankOf, measures, reachOf, startingChoices, stress } from '../src/core/risk'
 import { chartGroups, dividendTotals, groupBy, growthSteps, maturing, outOfDate, rememberGood, totalOf, trend, trendOf, valueHoldings, withCost, yearlyInterest } from '../src/core/wealth'
 
@@ -221,5 +223,50 @@ describe('charts', () => {
     const feb = Date.UTC(2027, 1, 1) / 86_400_000 // a Monday
     expect(monthDays(feb)).toHaveLength(28)
     expect(monthDays(Date.UTC(2028, 1, 1) / 86_400_000)).toEqual([null, ...Array.from({ length: 29 }, (_, i) => Date.UTC(2028, 1, 1 + i) / 86_400_000)])
+  })
+})
+
+describe('passive income', () => {
+  const s = sheet(), items = valueHoldings(s, {})
+  it('adds interest at today’s rate to dividends of the last year', () => {
+    const all = passiveIncome(s, items, DAY)
+    expect(yearlyTotal(all)).toBeCloseTo(yearlyInterest(items) + dividendTotals(s.dividends, DAY).lastYear)
+    expect(all.find((x) => x.name === 'Growth VCT')).toMatchObject({ kind: 'VCT dividends', holder: 'Alex', taxFree: true, yearly: 1_600 })
+    expect(yearlyTotal(passiveIncome(s, items, DAY, 'Alex')) + yearlyTotal(passiveIncome(s, items, DAY, 'Sam'))).toBeCloseTo(yearlyTotal(all))
+    expect(all.some((x) => /pension/i.test(x.name))).toBe(false)
+  })
+  it('steps down as fixed accounts end, and adds up what was paid', () => {
+    const all = passiveIncome(s, items, DAY), ahead = ifNotRenewed(all, DAY)
+    expect(ahead[11].value).toBeCloseTo(yearlyTotal(all) - 80_000 * 0.045 - 60_000 * 0.047)
+    expect(ahead.flatMap((m) => m.parts)).toHaveLength(2)
+    expect(dividendsByMonth(s, all, DAY).reduce((a, m) => a + m.value, 0)).toBe(1_720)
+  })
+})
+
+describe('tax return', () => {
+  const t = sheet().taxReturns!
+  it('reads each block of the tab', () => {
+    expect(t.people.map((p) => [p.name, p.lines.length])).toEqual([['Alex', 9], ['Sam', 3]])
+    expect(t.people[0].lines.map((l) => l.page)).toEqual(['Employment pages', 'Employment pages', 'Main return', 'Main return', 'Foreign pages', 'Foreign pages', 'Checks and estimates', 'Capital gains pages', 'Capital gains pages'])
+    expect(t.interest.rows).toHaveLength(3)
+    expect(t.papers).toMatchObject({ year: '2025/26' })
+    expect(t.papers.list.filter((p) => p.have)).toHaveLength(1)
+    expect(t.past).toMatchObject({ name: 'Alex', years: ['2023/24', '2024/25'] })
+    expect(t.extra.total).toEqual([0, 351])
+    expect(isOpen(t.extra.rows[1].note)).toBe(true)
+    expect(parseTaxReturn(undefined)).toBeNull()
+  })
+  it('knows which lines are waiting', () => {
+    const sam = t.people[1].lines
+    expect(sam.map((l) => lineGap(l, 2))).toEqual([false, true, false])
+    expect(interestToEnter(t, 'Sam', '2025/26')).toHaveLength(2)
+    expect(interestToEnter(t, 'Sam', '2024/25')).toHaveLength(0)
+  })
+  it('moves on after the deadline and compares to the pound', () => {
+    const years = t.people[0].years
+    expect(currentReturn(years, deadline('2025/26'))).toBe('2025/26')
+    expect(currentReturn(years, deadline('2025/26') + 1)).toBe('2026/27')
+    expect(showDay(deadline('2025/26'))).toBe('31 Jan 2027')
+    expect([compare(88_000, 88_000.9), compare(0, 300), compare(0, 'Not entered')]).toEqual(['same', 'different', 'unknown'])
   })
 })

@@ -30,6 +30,8 @@ export interface State {
   needsSheet: boolean
   /** The tool on screen. */
   tool: string
+  /** The part of a tool to open first, when a link asks for one. */
+  part: string
   vault: Vault
   sheet: Sheet | null
 }
@@ -39,7 +41,7 @@ const LOCK_AFTER = 10 * 60_000
 
 let state: State = {
   phase: vaultExists() ? 'locked' : 'new',
-  linked: true, demo: false, show: false, busy: '', problem: '', notice: '', updateReady: false, needsSheet: false, tool: 'overview',
+  linked: true, demo: false, show: false, busy: '', problem: '', notice: '', updateReady: false, needsSheet: false, tool: 'overview', part: '',
   vault: emptyVault(), sheet: null,
 }
 let key: Key | null = null
@@ -97,7 +99,7 @@ async function afterOpening() {
 
 export const actions = {
   toggleShow: () => set({ show: !state.show }),
-  open(tool: string) { set({ tool, notice: '' }); scrollTo(0, 0) },
+  open(tool: string, part = '') { set({ tool, part, notice: '' }); scrollTo(0, 0) },
   dismiss: () => set({ problem: '', notice: '' }),
 
   create: (passphrase: string) => task('Setting up', async () => {
@@ -194,6 +196,7 @@ export const actions = {
   setRisk: (risk: Omit<RiskChoices, 'at'>) => changeApp({ risk: { ...risk, at: Date.now() } }),
   setDates: (items: OwnDate[]) => changeApp({ dates: { items, at: Date.now() } }),
 
+  sheetLink: () => (state.vault.app.sheet ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(state.vault.app.sheet.id)}/edit` : ''),
   updateReady: () => set({ updateReady: true }),
   async startDemo() {
     const { demoSheet } = await import('./demo')

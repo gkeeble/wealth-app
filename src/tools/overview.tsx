@@ -6,7 +6,9 @@ import { entries } from '../core/calendar'
 import { daysAway, money, moneyChange, pct, showDay, showTime, today, type Day } from '../core/format'
 import type { Sheet } from '../core/sheet'
 import { actions, device, useStore } from '../core/store'
-import { groupBy, holders, maturing, outOfDate, sum, totalOf, trend, valueHoldings, withCost, yearlyInterest, type Valued } from '../core/wealth'
+import { groupBy, holders, maturing, outOfDate, totalOf, trend, valueHoldings, withCost, type Valued } from '../core/wealth'
+import { passiveIncome, yearlyTotal } from '../core/income'
+import { currentReturn, deadline } from '../core/taxreturn'
 import { Bars, Few, Name, Owners } from './parts'
 import { Trend } from './trend'
 
@@ -24,7 +26,8 @@ function Total({ items, sheet, day, show, owner }: Data) {
     <>
       <div class="head">
         <div><p class="big">{money(total, show)}</p>
-          {last && <p class="mu">{moneyChange(total - last.value, show)} since {showDay(last.day)}, including any money paid in or taken out</p>}</div>
+          {last && <p class="mu">{moneyChange(total - last.value, show)} since {showDay(last.day)}, including any money paid in or taken out</p>}
+          <p><button class="link" onClick={() => actions.open('portfolio', 'income')}>{money(yearlyTotal(passiveIncome(sheet, items, day, owner)), show)} a year in passive income</button></p></div>
         <div class="row">{RANGES.map((r) => <button class={r === range ? 'on' : ''} aria-pressed={r === range} onClick={() => setRange(r)}>{r.label}</button>)}</div>
       </div>
       <Trend key={range.label + owner} points={all.filter((p) => day - p.day <= range.days)} show={show} />
@@ -46,10 +49,13 @@ const widgets: Widget[] = [
       <div><button onClick={() => actions.open('calendar')}>Open calendar</button></div></>) },
   { id: 'owners', title: 'By owner', size: 'w2', body: ({ items, show }) => <Bars rows={groupBy(items, (h) => h.holder)} show={show} /> },
   { id: 'types', title: 'By account type', size: 'w2', body: ({ items, show }) => <Bars rows={groupBy(items, (h) => h.type)} show={show} /> },
-  { id: 'interest', title: 'Savings interest', size: 'w2', body: ({ items, show }) => {
-    const saved = items.filter((h) => h.rate && h.value > 0)
-    return (<><div><p class="mid">{money(yearlyInterest(items), show)}</p><p class="mu">a year before tax, at today’s balances and rates</p></div>
-      {saved.length > 0 && <p class="mu sm">Average rate {pct(yearlyInterest(items) / sum(saved, (h) => h.value))} across {saved.length} accounts. Fund growth and dividends are not included.</p>}</>)
+  { id: 'interest', title: 'Passive income', size: 'w2', body: ({ items, sheet, day, show, owner }) => {
+    const streams = passiveIncome(sheet, items, day, owner)
+    const kinds = new Map<string, number>()
+    for (const x of streams) kinds.set(x.kind, (kinds.get(x.kind) ?? 0) + x.yearly)
+    return (<><div><p class="mid">{money(yearlyTotal(streams), show)}</p><p class="mu">a year before tax, from interest and dividends</p></div>
+      {streams.length > 0 && <Bars rows={[...kinds].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value)} show={show} />}
+      <div><button onClick={() => actions.open('portfolio', 'income')}>See where it comes from</button></div></>)
   } },
   { id: 'gain', title: 'Growth on what you paid in', size: 'w3', body: ({ items, show }) => (
     <><Few rows={withCost(items)} empty="No holdings have a “Paid in” figure on the sheet." draw={(h) => (
@@ -58,6 +64,15 @@ const widgets: Widget[] = [
   { id: 'stale', title: 'Values to update', size: 'w3', body: ({ items, sheet, day, show }) => (
     <Few rows={outOfDate(items, day, sheet.staleAfterDays)} empty="Every value is recent." draw={(h) => (
       <><Name title={h.account} sub={`${h.holder}, ${money(h.value, show)}`} /><span class="tag">{h.updated == null ? 'No date' : showDay(h.updated)}</span></>)} />) },
+  { id: 'tax', title: 'Tax return', size: 'w3', body: ({ sheet, day, owner }) => {
+    const t = sheet.taxReturns
+    if (!t) return <p class="mu">The sheet has no Tax Return tab.</p>
+    const year = currentReturn(t.people[0].years, day)
+    const papers = t.papers.year === year ? t.papers.list.filter((p) => !owner || p.who === owner || p.who === 'Both') : []
+    return (<><div><p class="mid">{daysAway(deadline(year), day)}</p><p class="mu">to send the {year} return and pay, by {showDay(deadline(year))}</p></div>
+      {papers.length > 0 && <p>{papers.filter((p) => p.have).length} of {papers.length} papers collected</p>}
+      <div><button onClick={() => actions.open('tax')}>Open tax return</button></div></>)
+  } },
 ]
 
 /** Slides widgets to their new places where the browser supports it. */
