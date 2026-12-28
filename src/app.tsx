@@ -9,6 +9,9 @@ function Gate({ fresh }: { fresh: boolean }) {
   const [b, setB] = useState('')
   const [sure, setSure] = useState(false)
   const [hint, setHint] = useState('')
+  const [visible, setVisible] = useState(false)
+  // Typed as a password field because its autocomplete values only exist for those.
+  const type = (visible ? 'text' : 'password') as 'password'
   const submit = (e: Event) => {
     e.preventDefault()
     if (!fresh) return void actions.unlock(a).then(() => setA(''))
@@ -22,13 +25,18 @@ function Gate({ fresh }: { fresh: boolean }) {
     <div class="gate"><form class="card stack" onSubmit={submit}>
       <h1>{fresh ? 'Set up Wealth' : 'Unlock Wealth'}</h1>
       {fresh && <p>Choose a passphrase for this device. It encrypts the copy kept here, so you will need it each time you open the app. It cannot be recovered, but your sheet stays safe in Google Drive if you forget it.</p>}
-      <label>Passphrase<input type="password" autocomplete={fresh ? 'new-password' : 'current-password'} value={a} required autofocus onInput={(e) => setA(e.currentTarget.value)} /></label>
-      {fresh && <label>Type it again<input type="password" autocomplete="new-password" value={b} required onInput={(e) => setB(e.currentTarget.value)} /></label>}
+      {/* Password managers only offer to save a passphrase that comes with a user name. */}
+      <input class="unseen" type="text" name="username" autocomplete="username" value="Wealth app" readOnly tabIndex={-1} aria-hidden="true" />
+      <label>Passphrase<input type={type} name="password" autocomplete={fresh ? 'new-password' : 'current-password'} value={a} required autofocus onInput={(e) => setA(e.currentTarget.value)} /></label>
+      {fresh && <label>Type it again<input type={type} name="password-again" autocomplete="new-password" value={b} required onInput={(e) => setB(e.currentTarget.value)} /></label>}
+      <button type="button" aria-pressed={visible} onClick={() => setVisible(!visible)}>{visible ? 'Hide passphrase' : 'Show passphrase'}</button>
+      {fresh && <p class="mu sm">Save it in your password manager or write it down before you continue.</p>}
       {message && <p role="alert" style={{ color: 'var(--bad)' }}>{message}</p>}
       <button class="main" disabled={!!s.busy}>{s.busy || (fresh ? 'Continue' : 'Unlock')}</button>
       {!fresh && (sure
         ? <div class="stack"><p>This removes the copy on this device, so you can set up again. Your sheet and backups stay in Google Drive.</p><div class="row"><button type="button" onClick={actions.forget}>Remove and start again</button><button type="button" onClick={() => setSure(false)}>Cancel</button></div></div>
         : <button type="button" onClick={() => setSure(true)}>I forgot my passphrase</button>)}
+      {s.updateReady && <button type="button" onClick={activateUpdate}>A new version is ready. Update now</button>}
       {fresh && <button type="button" onClick={actions.startDemo}>Look around with made-up figures</button>}
     </form></div>
   )

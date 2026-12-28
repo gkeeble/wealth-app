@@ -46,7 +46,9 @@ main{flex:1 1 0;min-width:0;max-width:1240px;margin:0 auto;padding:28px;display:
 .tip{position:absolute;top:0;pointer-events:none;background:var(--ink);color:var(--bg);border-radius:8px;padding:6px 10px;font-size:13px;white-space:nowrap}
 .gate{min-height:100dvh;display:grid;place-items:center;padding:20px}
 .gate .card{width:min(440px,100%);padding:28px}
-.gate input[type=password]{width:100%;min-height:48px;border:1px solid var(--mu);border-radius:10px;background:var(--bg);padding:0 14px}
+.gate label input{width:100%;min-height:48px;border:1px solid var(--mu);border-radius:10px;background:var(--bg);padding:0 14px}
+
+.unseen{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 label{display:flex;flex-direction:column;gap:6px;font-weight:600}
 summary{cursor:pointer;color:var(--mu);font-size:13.5px;padding:6px 0}
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 0;border-top:1px solid var(--ln);font-size:14px}td:last-child,th:last-child{text-align:right}
