@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { merge, migrate, NewerData, SCHEMA } from '../src/core/appdata'
 import { demoSheet } from '../src/core/demo'
-import { HIDDEN, fromSheetDay, money, moneyChange, moneyShort, showDay } from '../src/core/format'
+import { HIDDEN, fromSheetDay, money, moneyBox, moneyChange, moneyShort, readMoney, showDay, typedMoney } from '../src/core/format'
 import { assertAllowed } from '../src/core/google'
 import { parseSheet, SheetProblem } from '../src/core/sheet'
 import { newKey, openVault, saveVault, WrongPassphrase } from '../src/core/vault'
@@ -463,4 +463,14 @@ it('ways to pay less tax are worked out from who owns what', () => {
   // Sam's £6,420 of interest is inside the allowances, so moving Sam's savings saves nothing.
   expect(ways.some((w) => w.id === 'isa-Sam')).toBe(false)
   expect(ways.find((w) => w.id === 'interest')!.saves).toBeCloseTo((720 - 500) * 0.44)
+})
+
+it('money boxes show pounds and commas, and read back to the same figure', () => {
+  for (const [typed, shown, read] of [['950000', '£950,000', 950_000], ['£1,2345', '£12,345', 12_345], ['3140.399', '£3,140.39', 3_140.39], ['0050', '£50', 50], ['.5', '£0.5', 0.5], ['12.', '£12.', 12], ['abc', '', null], ['£', '', null]] as const) {
+    expect(typedMoney(typed)).toBe(shown)
+    expect(readMoney(shown)).toBe(read)
+  }
+  expect(moneyBox(317_459.7399)).toBe('£317,459.74')
+  expect(moneyBox(null)).toBe('')
+  expect(moneyBox(0)).toBe('£0')
 })

@@ -5,7 +5,7 @@ import { bankOf, bondsIn, byBank, FSCS_LIMIT, FSCS_SOURCE, insideOf, measures, m
 import type { Sheet } from '../core/sheet'
 import { actions, useStore } from '../core/store'
 import { Meter } from './charts'
-import { Typed } from './parts'
+import { MoneyBox, Typed } from './parts'
 import { groupBy, totalOf, type Valued } from '../core/wealth'
 
 const REACH: Record<Reach, string> = { days: 'Within days, after selling if needed', year: 'Within a year', later: 'Later than a year', unknown: 'Not known yet' }
@@ -51,7 +51,7 @@ export function Risk({ items, sheet, day }: { items: Valued[]; sheet: Sheet; day
         </tbody></table>
         <details><summary>Change my limits</summary><div class="fields">
           {([['company', 'One company'], ['dollars', 'US dollars'], ['locked', 'Locked for over a year']] as const).map(([k, l]) => <label>{l}<Percent label={`${l} limit`} value={c.limits[k]} set={(v) => save({ limits: { ...c.limits, [k]: v! } })} /></label>)}
-          <label>One bank, each person (£)<Typed type="number" inputMode="numeric" min="0" step="1000" value={c.limits.bank} done={(t) => { if (t && Number(t) >= 0) save({ limits: { ...c.limits, bank: Number(t) } }) }} /></label>
+          <label>One bank, each person<MoneyBox value={c.limits.bank} done={(n) => { if (n != null) save({ limits: { ...c.limits, bank: n } }) }} /></label>
         </div><p class="mu sm">These start at example levels, not advice. Only the bank limit comes from a rule: the <a href={FSCS_SOURCE} target="_blank" rel="noreferrer">£120,000 protection limit</a> for each person with each authorised bank.</p></details>
       </section>
 

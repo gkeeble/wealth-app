@@ -8,6 +8,16 @@ export const HIDDEN = '£XXX,XXX'
 
 export const money = (value: number, show: boolean) => (show ? pounds.format(value) : HIDDEN)
 
+/** Tidies what is typed in a money box: £, commas and up to two decimals. Anything that is not a figure is dropped. */
+export function typedMoney(text: string) {
+  const [, whole = '', rest] = /^(\d*)(?:(\.\d{0,2}).*)?/.exec(text.replace(/[^\d.]/g, '')) ?? []
+  if (!whole && rest == null) return ''
+  return `£${(whole.replace(/^0+(?=\d)/, '') || '0').replace(/\B(?=(\d{3})+$)/g, ',')}${rest ?? ''}`
+}
+export const moneyBox = (value: number | null) => (value == null ? '' : typedMoney(Number.isInteger(value) ? String(value) : value.toFixed(2)))
+/** The figure in a money box, or null when it is empty. */
+export const readMoney = (text: string) => { const t = text.replace(/[^\d.]/g, ''); return /\d/.test(t) ? Number(t) : null }
+
 export function moneyChange(value: number, show: boolean) {
   if (!show) return HIDDEN
   return Math.round(value) === 0 ? 'No change' : `${value > 0 ? '+' : ''}${pounds.format(value)}`

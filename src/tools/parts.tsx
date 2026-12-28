@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
-import { money, pct } from '../core/format'
+import { money, moneyBox, pct, readMoney, typedMoney } from '../core/format'
 
 /**
  * A box to type in. What is typed stays as typed, even if the page redraws, and is saved only when the box is left.
@@ -17,6 +17,25 @@ export function Typed({ value, done, type, ...rest }: {
     onChange: (e: { currentTarget: HTMLInputElement }) => { if (e.currentTarget.validity.badInput) return; done(e.currentTarget.value.trim()); setDraft(null) },
   }
   return type === 'number' ? <input {...box} type="number" /> : <input {...box} type="text" />
+}
+
+/** A box for pounds. It adds £ and commas while typing and keeps the cursor beside the same digit. Like Typed, it saves when the box is left.
+ * It cannot use onChange, because browsers skip that event once a script has set the value. */
+export function MoneyBox({ value, done, placeholder }: { value: number | null; done: (n: number | null) => void; placeholder?: string }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  return <input type="text" inputMode="decimal" autocomplete="off" placeholder={placeholder} value={draft ?? moneyBox(value)}
+    onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+    onBlur={(e) => { if (draft != null && draft !== moneyBox(value)) done(readMoney(e.currentTarget.value)); setDraft(null) }}
+    onInput={(e) => {
+      const box = e.currentTarget, digits = (s: string) => s.replace(/[^\d.]/g, '').length
+      const after = digits(box.value.slice(box.selectionStart ?? box.value.length))
+      const next = typedMoney(box.value)
+      let at = next.length
+      while (at > 1 && digits(next.slice(at)) < after) at--
+      box.value = next
+      box.setSelectionRange(at, at)
+      setDraft(next)
+    }} />
 }
 
 export function Pills<T extends string>({ label, options, value, pick }: { label: string; options: readonly (readonly [T, ComponentChildren])[]; value: T; pick: (v: T) => void }) {

@@ -6,7 +6,7 @@ import { actions, useStore } from '../core/store'
 import { RULES } from '../core/tax'
 import { valueHoldings, type Valued } from '../core/wealth'
 import { Inheritance } from './inheritance'
-import { Pills, Typed } from './parts'
+import { MoneyBox, Pills, Typed } from './parts'
 import { Retirement } from './retirement'
 import { Scenarios } from './scenarios'
 
@@ -36,7 +36,7 @@ export function Slide({ label, value, min, max, step, say, set }: { label: strin
 /** An amount to type. It cannot be seen or changed while values are hidden. */
 export function Amount({ label, value, set, show, hint }: { label: string; value: number | null; set: (v: number | null) => void; show: boolean; hint?: string }) {
   return <label><span>{label}{hint && <span class="mu sm"> {hint}</span>}</span>
-    {show ? <Typed type="number" inputMode="decimal" min="0" step="any" value={value ?? ''} placeholder="Not entered" done={(t) => set(t ? Math.max(0, Number(t)) : null)} />
+    {show ? <MoneyBox value={value} placeholder="Not entered" done={set} />
       : <span class="mu">{value == null ? 'Not entered' : money(value, false)}. Turn on Show values to change it.</span>}</label>
 }
 
