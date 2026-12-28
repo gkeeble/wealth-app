@@ -1,18 +1,23 @@
 import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
-import type { OwnDate } from '../core/appdata'
+import type { OwnDate, RiskChoices, TaxChoices } from '../core/appdata'
 import { entries } from '../core/calendar'
 import { daysAway, money, moneyChange, pct, showDay, showTime, today, type Day } from '../core/format'
 import type { Sheet } from '../core/sheet'
 import { actions, device, useStore } from '../core/store'
 import { groupBy, holders, maturing, outOfDate, totalOf, trend, valueHoldings, withCost, type Valued } from '../core/wealth'
+import { inForce, startLearning, suggestions } from '../core/learn'
+import { RULES } from '../core/tax'
+import { measures, startingChoices } from '../core/risk'
 import { runPlan, startingPlans, type Plans } from '../core/plan'
 import { passiveIncome, yearlyTotal } from '../core/income'
-import { currentReturn, deadline } from '../core/taxreturn'
+import { currentReturn, deadline, yearEnd } from '../core/taxreturn'
+import { Meter } from './charts'
+import { Suggest } from './learning'
 import { Bars, Few, Name, Owners } from './parts'
 import { Trend } from './trend'
 
-interface Data { items: Valued[]; sheet: Sheet; day: Day; show: boolean; owner: string; own: OwnDate[]; all: Valued[]; plans: Plans }
+interface Data { items: Valued[]; sheet: Sheet; day: Day; show: boolean; owner: string; own: OwnDate[]; all: Valued[]; plans: Plans; monthly: number[]; risk: Omit<RiskChoices, 'at'>; taxed?: TaxChoices }
 interface Widget { id: string; title: string; size: 'w2' | 'w3' | 'w4' | 'w6'; body: (d: Data) => ComponentChildren }
 
 const RANGES = [{ label: '3 months', days: 92 }, { label: '1 year', days: 366 }, { label: 'All', days: Infinity }]
@@ -43,8 +48,8 @@ const widgets: Widget[] = [
     <Few rows={maturing(items)} empty="No fixed savings with a maturity date." draw={(h) => (
       <><Name title={h.account} sub={`${h.holder}, ${money(h.value, show)}, ${showDay(h.matures!)}`} />
         <span class={h.matures! - day <= sheet.maturingWithinDays ? 'tag' : 'mu sm'}>{daysAway(h.matures!, day)}</span></>)} />) },
-  { id: 'dates', title: 'Coming up', size: 'w3', body: ({ sheet, items, day, own }) => (
-    <><Few rows={entries(sheet, items, own, day, day + 730).filter((e) => e.kind !== 'Savings')} empty="Nothing due in the next two years." draw={(e) => (
+  { id: 'dates', title: 'Coming up', size: 'w3', body: ({ sheet, items, day, own, monthly }) => (
+    <><Few rows={entries(sheet, items, own, day, day + 730, monthly).filter((e) => e.kind !== 'Savings')} empty="Nothing due in the next two years." draw={(e) => (
       <><Name title={e.title} sub={showDay(e.day)} /><span class="mu sm" style={{ whiteSpace: 'nowrap' }}>{daysAway(e.day, day)}</span></>)} />
       <div><button onClick={() => actions.open('calendar')}>Open calendar</button></div></>) },
   { id: 'owners', title: 'By owner', size: 'w2', body: ({ items, show }) => <Bars rows={groupBy(items, (h) => h.holder)} show={show} /> },
@@ -80,6 +85,24 @@ const widgets: Widget[] = [
       {papers.length > 0 && <p>{papers.filter((p) => p.have).length} of {papers.length} papers collected</p>}
       <div><button onClick={() => actions.open('tax')}>Open tax return</button></div></>)
   } },
+  { id: 'limits', title: 'Risk against your limits', size: 'w3', body: ({ items, sheet, day, risk }) => {
+    const m = measures(items, risk, sheet, day), top = m.banks[0]
+    const rows = [
+      ...(m.company.share > 0 ? [['One company', m.company.share, 0, risk.limits.company] as const] : []),
+      ['US dollars', m.dollars.share, m.dollars.unknown, risk.limits.dollars] as const, ['Locked for over a year', m.locked.share, m.locked.unknown, risk.limits.locked] as const,
+      ...(top ? [['Largest total with one bank', top.value / risk.limits.bank, 0, 1] as const] : []),
+    ]
+    return (<>{rows.map(([name, now, unknown, limit]) => <div><div class="split"><span>{name}</span><span class={now > limit ? 'tag' : 'mu sm'}>{unknown > 0 ? 'At least ' : ''}{pct(now)}{now > limit ? ', over' : ''} {name.startsWith('Largest') ? 'of the limit' : `against ${pct(limit)}`}</span></div><Meter now={now} limit={limit} over={now > limit} /></div>)}
+      <div><button onClick={() => actions.open('portfolio', 'risk')}>Open risk</button></div></>)
+  } },
+  { id: 'isa', title: 'ISA allowance', size: 'w3', body: ({ all, day, show, owner, taxed }) => {
+    const d = new Date(day * 86_400_000), start = d.getUTCFullYear() - (day < Date.UTC(d.getUTCFullYear(), 3, 6) / 86_400_000 ? 1 : 0)
+    const year = `${start}/${String((start + 1) % 100).padStart(2, '0')}`, paid = taxed?.isa.year === year ? taxed.isa.paid : {}
+    return (<><div><p class="mid">{daysAway(yearEnd(year), day)}</p><p class="mu">to use the {year} allowance of {money(RULES.isaYearly, true)} each</p></div>
+      {holders(all).filter((p) => !owner || p === owner).map((p) => <div class="stack tight"><div class="split"><span>{p}</span><span class="mu sm">{paid[p] == null ? 'Not entered' : `${money(Math.max(0, RULES.isaYearly - paid[p]), show)} still to use`}</span></div>
+        {paid[p] != null && <div class="span" role="img" aria-label={`${pct(Math.min(1, paid[p] / RULES.isaYearly))} used`}><i style={{ width: `${Math.min(1, paid[p] / RULES.isaYearly) * 100}%` }} /></div>}</div>)}
+      <div><button onClick={() => actions.open('tax', 'save')}>Open Save tax</button></div></>)
+  } },
 ]
 
 /** Slides widgets to their new places where the browser supports it. */
@@ -103,8 +126,19 @@ export function Overview() {
   const known = widgets.map((w) => w.id)
   // Widgets added by an upgrade are not in a saved layout yet, so they go at the end.
   const order = [...new Set([...(saved?.order ?? []).filter((id) => known.includes(id)), ...known])]
-  const hidden = saved?.hidden ?? []
-  const save = (o: string[], h: string[]) => smoothly(() => actions.setLayout({ order: o, hidden: h }))
+  const learn = s.vault.app.learn ?? startLearning()
+  // Widgets moved up by a suggestion come first without changing the saved layout, so switching that off puts them back.
+  const first = inForce(learn, 'first', day).filter((id) => known.includes(id))
+  order.sort((a, b) => Number(first.includes(b)) - Number(first.includes(a)))
+  const hidden = (saved?.hidden ?? []).filter((id) => !first.includes(id))
+  const save = (o: string[], h: string[]) => smoothly(() => {
+    actions.setLayout({ order: o, hidden: h })
+    // Moving widgets by hand takes over from what was learned.
+    if (first.length) actions.setLearning({ rules: learn.rules.map((r) => (r.on && r.id.startsWith('first:') ? { ...r, on: false, at: Date.now() } : r)) })
+  })
+  const app = s.vault.app
+  const risk = app.risk ?? startingChoices()
+  const idea = suggestions(learn, { sheet, items: everyone, day, now: Date.now(), plans: app.plans, risk: app.risk, order, hidden, titles: Object.fromEntries(widgets.map((w) => [w.id, w.title])) })[0]
   const shown = order.filter((id) => !hidden.includes(id))
   const place = (id: string, target: string) => {
     if (id === target || !id) return
@@ -131,6 +165,7 @@ export function Overview() {
       {standIns.length > 0 && <section class="card note warn"><strong>{standIns.map((h) => h.account).join(', ')}:</strong> the sheet shows an error for this value, so the app uses the last good figure, from {showDay(standIns[0].standInFrom!)}.</section>}
       {missing.length > 0 && <section class="card note bad"><strong>{missing.map((h) => h.account).join(', ')}:</strong> the sheet shows an error and there is no earlier figure, so the total is too low.</section>}
       {gap >= 1 && <section class="card note warn">The app’s total and the sheet’s own total differ by {money(gap, s.show)}. Check the Our Portfolio and Dashboard tabs.</section>}
+      {idea && !editing && <Suggest key={idea.id} s={idea} />}
       {editing && <section class="card row"><span class="mu">Drag widgets, or use their buttons. Hidden widgets:</span>
         {order.filter((id) => hidden.includes(id)).map((id) => <button onClick={() => save(order, hidden.filter((x) => x !== id))}>Add {widgets.find((w) => w.id === id)!.title}</button>)}
         {!hidden.length && <span>None</span>}</section>}
@@ -144,7 +179,7 @@ export function Overview() {
                 {editing && <div class="row"><button aria-label={`Move ${w.title} earlier`} disabled={!i} onClick={() => place(id, shown[i - 1])}>←</button>
                   <button aria-label={`Move ${w.title} later`} disabled={i === shown.length - 1} onClick={() => place(id, shown[i + 1])}>→</button>
                   <button aria-label={`Hide ${w.title}`} onClick={() => save(order, [...hidden, id])}>Hide</button></div>}</div>
-              {w.body({ items, sheet, day, show: s.show, owner, own: s.vault.app.dates?.items ?? [], all: everyone, plans: s.vault.app.plans ?? startingPlans() })}
+              {w.body({ items, sheet, day, show: s.show, owner, own: s.vault.app.dates?.items ?? [], all: everyone, plans: s.vault.app.plans ?? startingPlans(), monthly: inForce(learn, 'remind', day).map(Number), risk, taxed: app.tax })}
             </section>
           )
         })}

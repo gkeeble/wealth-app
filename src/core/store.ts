@@ -3,7 +3,9 @@ import { emptyAppData, merge, migrate, type AppData, type Device, type Layout, t
 import { undo, say, type Change } from './edit'
 import { today } from './format'
 import * as google from './google'
+import { inForce, savedSheet, sawView, startedWith, startLearning, type Learning, type Suggestion } from './learn'
 import type { Plans } from './plan'
+import { startingChoices } from './risk'
 import { parseSheet, SheetProblem, type RawSheet, type Sheet } from './sheet'
 import { eraseVault, newKey, openVault, saveVault, vaultExists, WrongPassphrase, type Key } from './vault'
 import { rememberGood, type LastGood } from './wealth'
@@ -92,6 +94,18 @@ function changeApp(change: Partial<AppData>) {
     .catch((e) => set({ problem: words(e) }))
 }
 
+/** Notes about use wait on this device and go to Drive with the next save, so opening a view never causes a request. */
+function noticed(next: (l: Learning) => Learning) {
+  const was = state.vault.app.learn ?? startLearning(), now = next(was)
+  if (now !== was) void keep({ app: { ...state.vault.app, learn: now }, unsaved: true })
+}
+let started = false
+function firstOpened(tool: string) {
+  if (started) return
+  started = true
+  noticed((l) => startedWith(l, tool, Date.now()))
+}
+
 const words = (e: unknown) =>
   e instanceof google.SheetMoved ? `Nothing was saved, because the sheet has changed since the app read it. ${e.list.slice(0, 3).map((d) => (state.show ? `${d.label}: the app had ${say(d.kind, d.read)}, the sheet now has ${say(d.kind, d.now)}.` : `${d.label} is different.`)).join(' ')} The app has read the sheet again, so check the figures and start again.`
     : e instanceof google.SignInNeeded ? 'Sign in to Google again to refresh.'
@@ -147,6 +161,7 @@ async function write(change: Change, record: (at: number, list: Made[]) => Made[
       throw e
     }
     done = true
+    noticed((l) => savedSheet(l, today()))
     const at = Date.now()
     await keep({ changes: record(at, state.vault.changes ?? []).slice(0, 30) })
     await readInto(state.vault.app, state.vault.appFileId).catch(() => { throw new Error('Saved to your sheet, but the app could not read it back. Press Refresh on Overview.') })
@@ -165,7 +180,14 @@ export const actions = {
     return write(undo(made.change), (_, list) => list.map((m) => (m.at === at ? { ...m, undone: true } : m)), `Undone: ${made.change.title}.`)
   },
   toggleShow: () => set({ show: !state.show }),
-  open(tool: string, part = '') { set({ tool, part, notice: '', undoable: 0 }); scrollTo(0, 0) },
+  open(tool: string, part = '') {
+    set({ tool, part, notice: '', undoable: 0 })
+    scrollTo(0, 0)
+    if (tool !== 'settings' && tool !== 'overview') firstOpened(tool)
+    actions.saw(tool, part)
+  },
+  /** Notes that a view was opened today, for suggestions. Holds no amounts. */
+  saw: (tool: string, part = '') => noticed((l) => sawView(l, part ? `${tool}/${part}` : tool, today())),
   dismiss: () => set({ problem: '', notice: '', undoable: 0 }),
 
   create: (passphrase: string) => task('Setting up', async () => {
@@ -181,7 +203,10 @@ export const actions = {
       const opened = await openVault<Vault>(passphrase)
       key = opened.key
       const vault = { ...emptyVault(), ...opened.content, app: migrate(opened.content.app) }
-      set({ vault, sheet: vault.raw ? parseSheet(vault.raw) : null, phase: 'open' })
+      // Only the first opening goes to the usual place. After a lock, the same screen comes back.
+      const usual = started ? undefined : inForce(vault.app.learn, 'start', today())[0]
+      set({ vault, sheet: vault.raw ? parseSheet(vault.raw) : null, phase: 'open', ...(usual ? { tool: usual } : {}) })
+      if (usual) started = true
     } catch (e) {
       throw e instanceof WrongPassphrase ? new Error('That passphrase did not work. Try again.') : e
     }
@@ -260,6 +285,18 @@ export const actions = {
   setRisk: (risk: Omit<RiskChoices, 'at'>) => changeApp({ risk: { ...risk, at: Date.now() } }),
   setPlans: (plans: Plans) => changeApp({ plans: { ...plans, at: Date.now() } }),
   setTax: (tax: Omit<TaxChoices, 'at'>) => changeApp({ tax: { ...tax, at: Date.now() } }),
+  setLearning(change: Partial<Learning>) { changeApp({ learn: { ...(state.vault.app.learn ?? startLearning()), ...change, at: Date.now() } }) },
+  /** Nothing a suggestion offers happens until this is called. */
+  answer(s: Suggestion, yes: boolean) {
+    const l = state.vault.app.learn ?? startLearning(), at = Date.now()
+    if (yes && s.bank) {
+      const { limits, mix, access, banks } = state.vault.app.risk ?? startingChoices()
+      actions.setRisk({ limits, mix, access, banks: { ...banks, ...Object.fromEntries(s.bank.keys.map((k) => [k, s.bank!.name])) } })
+    }
+    if (yes && s.rule) actions.setLearning({ rules: [...l.rules.filter((r) => r.id !== s.id), { ...s.rule, on: true, at }] })
+    else actions.setLearning({ no: { ...l.no, [s.id]: at } })
+    if (yes && s.open) actions.open(...s.open)
+  },
   setDates: (items: OwnDate[]) => changeApp({ dates: { items, at: Date.now() } }),
 
   sheetLink: () => (state.vault.app.sheet ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(state.vault.app.sheet.id)}/edit` : ''),

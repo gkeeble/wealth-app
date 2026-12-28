@@ -21,7 +21,7 @@ export interface PlanView {
   people: string[]
   /** The person who still has pay, whose retirement age the plan sets. */
   worker: string
-  run: (change: Partial<Plan>, facts?: Partial<Facts>) => PlanResult
+  run: (change: Partial<Plan>, facts?: Partial<Facts>, path?: readonly number[]) => PlanResult
   /** Tries a change while a slider moves, and keeps it once it is let go. */
   setPlan: (change: Partial<Plan>, keep?: boolean) => void
   setFacts: (change: Partial<Facts>) => void
@@ -108,12 +108,12 @@ export function Planning() {
   const worker = [...people].sort((a, b) => payOf(sheet, plans.facts, b, day) - payOf(sheet, plans.facts, a, day))[0]
   const v: PlanView = {
     plans, plan, result, items, sheet, day, show: s.show, people, worker, save, setFacts,
-    run: (change, facts) => runPlan(items, sheet, { ...plans.facts, ...facts }, { ...plan, ...change }, day)!,
+    run: (change, facts, path) => runPlan(items, sheet, { ...plans.facts, ...facts }, { ...plan, ...change }, day, path)!,
     setPlan: (change, keep = true) => { const next = { ...plans, list: plans.list.map((p) => (p === plan ? { ...p, ...change } : p)) }; if (keep) save(next); else setDraft(next) },
   }
   return (
     <>
-      <div class="head"><Pills label="View" value={view} pick={setView} options={[['retirement', 'Retirement'], ['inheritance', 'Inheritance'], ['scenarios', 'Compare plans']]} />
+      <div class="head"><Pills label="View" value={view} pick={(x) => { setView(x); actions.saw('planning', x === 'retirement' ? '' : x) }} options={[['retirement', 'Retirement'], ['inheritance', 'Inheritance'], ['scenarios', 'Compare plans']]} />
         {view !== 'scenarios' && <label class="inline">Plan<select value={plans.list.indexOf(plan)} onChange={(e) => save({ ...plans, pick: Number(e.currentTarget.value) })}>{plans.list.map((p, i) => <option value={i}>{p.name}</option>)}</select></label>}</div>
       {view === 'retirement' ? <Retirement v={v} /> : view === 'inheritance' ? <Inheritance v={v} /> : <Scenarios v={v} open={() => setView('retirement')} />}
       <Gaps v={v} />
@@ -122,7 +122,7 @@ export function Planning() {
         <p class="mu">These are estimates, not advice or a forecast. Check pension withdrawals, gifts and wills with a regulated adviser before you act.</p>
         <details><summary>Show the assumptions</summary><ul class="mu">
           <li>All amounts are in today’s money. The plan starts at the nearest 6 April, with today’s balances.</li>
-          <li>Growth is the same every year: {pct(plan.growth)} above inflation for investments, {pct(plan.cash)} above for savings, with inflation at {pct(plan.inflation)}. Real markets move up and down.</li>
+          <li>Apart from the market test, growth is the same every year: {pct(plan.growth)} above inflation for investments, {pct(plan.cash)} above for savings, with inflation at {pct(plan.inflation)}. Real markets move up and down.</li>
           <li>Tax follows the 2027/28 rules for England. Thresholds stay fixed until April {RULES.frozenUntil}, then the main ones rise with inflation.</li>
           <li>Until {worker} retires, pay covers your spending. Pay, future share awards and National Insurance are not modelled.</li>
           <li>Outside ISAs, 2% of the value of funds and shares is taxed as dividends each year. Gains are taxed when sold, using the “Paid in” cost on your sheet where there is one.</li>

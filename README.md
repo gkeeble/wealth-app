@@ -9,6 +9,8 @@ A private, installable view of a wealth spreadsheet kept in Google Sheets. This 
 - `src/core/sheet.ts` reads the tabs by their headings. `src/core/wealth.ts` holds every calculation, so tools cannot disagree.
 - `src/core/tax.ts` holds the tax rules as data, with a source and check date for each. `src/core/plan.ts` runs a plan year by year from today to the second death.
 - `src/core/pay.ts` reads the payslips and works out the pension allowance. `src/core/ways.ts` lists other ways to pay less tax.
+- `src/core/market.ts` tests a plan over many market paths, with the figures it relies on and their source.
+- `src/core/learn.ts` holds the rules that turn use into suggestions. It records views and days, never amounts, and nothing changes without a yes.
 - `src/core/vault.ts` encrypts the copy kept on the device (PBKDF2, AES-GCM). The passphrase is never stored.
 - `src/core/appdata.ts` describes the app's own Drive file. When its shape changes, raise `SCHEMA` and add a step to `steps`.
 - `src/tools/registry.ts` lists the tools. A new tool is one file plus one line there.

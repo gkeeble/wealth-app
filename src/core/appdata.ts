@@ -1,7 +1,8 @@
+import { mergeLearning, type Learning } from './learn'
 import type { Plans } from './plan'
 
 /** What the app keeps in its own Drive file. Account data stays in the sheet. */
-export const SCHEMA = 4
+export const SCHEMA = 5
 
 export interface Layout { order: string[]; hidden: string[]; at: number }
 export type Device = 'phone' | 'computer'
@@ -27,6 +28,7 @@ export interface AppData {
   plans?: Plans & { at: number }
   tax?: TaxChoices
   dates?: { items: OwnDate[]; at: number }
+  learn?: Learning
   backup?: { at: number; version: string }
 }
 
@@ -37,6 +39,7 @@ const steps: Record<number, (d: any) => any> = {
   1: (d) => d, // 2 adds risk and dates, which start empty
   2: (d) => d, // 3 adds plans, which start empty
   3: (d) => d, // 4 adds tax, which starts empty
+  4: (d) => d, // 5 adds learn, which starts empty
 }
 
 export class NewerData extends Error {}
@@ -60,6 +63,8 @@ export function merge(a: AppData, b: AppData): AppData {
   const dates = newer(a.dates, b.dates)
   const plans = newer(a.plans, b.plans)
   const tax = newer(a.tax, b.tax)
+  const learn = a.learn && b.learn ? mergeLearning(a.learn, b.learn) : a.learn ?? b.learn
+  if (learn) out.learn = learn
   if (tax) out.tax = tax
   if (plans) out.plans = plans
   if (risk) out.risk = risk

@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks'
 import { daysAway, money, moneyChange, pct, quiet, showDay, today, type Day } from '../core/format'
 import type { Sheet } from '../core/sheet'
 import { accountForm, canClose, closeForm, confirmForm, dividendForm, holdingForm, pensionForm } from '../core/edit'
-import { useStore } from '../core/store'
+import { actions, useStore } from '../core/store'
 import { chartGroups, dividendTotals, growthSteps, holders, totalOf, trend, trendOf, valueHoldings, type Valued } from '../core/wealth'
 import { Donut, PaidIn } from './charts'
 import { Edit } from './edit'
@@ -164,7 +164,7 @@ function DividendCard({ sheet, show, day }: { sheet: Sheet; show: boolean; day: 
 
 export function Portfolio() {
   const s = useStore()
-  const [view, setView] = useState<'holdings' | 'income' | 'risk'>(s.part === 'income' ? 'income' : 'holdings')
+  const [view, setView] = useState<'holdings' | 'income' | 'risk'>(s.part === 'income' || s.part === 'risk' ? s.part : 'holdings')
   const [owner, setOwner] = useState('')
   const sheet = s.sheet!
   const day = today()
@@ -172,7 +172,7 @@ export function Portfolio() {
   const items = owner ? everyone.filter((h) => h.holder === owner) : everyone
   return (
     <>
-      <div class="head"><Pills label="View" value={view} pick={setView} options={[['holdings', 'Holdings'], ['income', 'Income'], ['risk', 'Risk']]} />
+      <div class="head"><Pills label="View" value={view} pick={(x) => { setView(x); actions.saw('portfolio', x === 'holdings' ? '' : x) }} options={[['holdings', 'Holdings'], ['income', 'Income'], ['risk', 'Risk']]} />
         <Owners names={holders(everyone)} value={owner} pick={setOwner} /></div>
       {view === 'income' ? <Income items={everyone} sheet={sheet} day={day} show={s.show} owner={owner} /> : view === 'holdings' ? <Holdings items={items} everyone={everyone} sheet={sheet} day={day} show={s.show} owner={owner} /> : <Risk items={items} sheet={sheet} day={day} />}
     </>

@@ -23,6 +23,8 @@ export interface Plan {
   isa: boolean
   /** A fall in investments in the first year of retirement. */
   crash: number
+  /** Yearly ups and downs for the market test. Left out, it follows what the holdings are made of. */
+  swing?: number
 }
 /** Things the sheet does not hold. Birth is the month only, because the app needs no more. */
 export interface Facts {
@@ -143,7 +145,8 @@ function addCash(pots: Pot[], owner: string, amount: number, kind: Kind = 'cash'
 }
 const none = <K extends string>(keys: readonly K[]) => Object.fromEntries(keys.map((k) => [k, 0])) as Record<K, number>
 
-export function runPlan(items: Valued[], sheet: Sheet, facts: Facts, plan: Plan, day: Day): PlanResult | null {
+/** With a path, investments grow by its figure for each year, above inflation, instead of the plan's own steady rate. */
+export function runPlan(items: Valued[], sheet: Sheet, facts: Facts, plan: Plan, day: Day, path?: readonly number[]): PlanResult | null {
   const people = peopleIn(items)
   if (!people.length || people.some((p) => !birthDay(facts.born[p] ?? ''))) return null
   const born = (p: string) => facts.born[p]
@@ -153,8 +156,8 @@ export function runPlan(items: Valued[], sheet: Sheet, facts: Facts, plan: Plan,
   let pots = potsOf(items, sheet).filter((p) => people.includes(p.owner))
   const start = firstYear(day)
   const inf = plan.inflation
-  const invest = (1 + plan.growth) * (1 + inf) - 1, save = (1 + plan.cash) * (1 + inf) - 1
-  const rate = (k: Kind) => (k === 'cash' || k === 'isaCash' ? save : invest)
+  const save = (1 + plan.cash) * (1 + inf) - 1
+  const isSaved = (k: Kind) => k === 'cash' || k === 'isaCash'
   const lossLeft = none(people), taxFreeUsed = none(people)
   const years: PlanYear[] = []
   let alive = [...people], homeBands = 1, crashed = plan.crash === 0, giftMade: { amount: number; day: Day; real: number } | null = null, shortAt: number | null = null
@@ -163,6 +166,7 @@ export function runPlan(items: Valued[], sheet: Sheet, facts: Facts, plan: Plan,
 
   for (let y = start; ; y++) {
     const from = at(y, 4, 6), next = at(y + 1, 4, 6), i = y - start
+    const invest = (1 + (path?.[i] ?? plan.growth)) * (1 + inf) - 1
     const k = (1 + inf) ** i, bands = bandsFor(y, inf)
     const part = (when: Day) => Math.min(1, Math.max(0, (next - when) / (next - from)))
     const retired = pay[worker] > 0 && alive.includes(worker) ? part(birthdayAt(born(worker), plan.retire)) : 1
@@ -172,7 +176,7 @@ export function runPlan(items: Valued[], sheet: Sheet, facts: Facts, plan: Plan,
       if (own) own.value += paidIn * k * working
       else pots.push({ owner: worker, kind: 'pension', value: paidIn * k * working, cost: 0, tax: 'quarter' })
     }
-    if (!crashed && retired > 0) { for (const p of pots) if (rate(p.kind) === invest) p.value *= 1 - plan.crash; crashed = true }
+    if (!crashed && retired > 0) { for (const p of pots) if (!isSaved(p.kind)) p.value *= 1 - plan.crash; crashed = true }
     if (!giftMade && plan.gift > 0 && next > birthdayAt(born(worker), plan.giftAge) && alive.length) {
       let left = plan.gift * k
       for (const kind of ORDER) for (const p of pots.filter((q) => q.kind === kind)) { const t = Math.min(left, p.value); p.cost *= p.value ? 1 - t / p.value : 0; p.value -= t; left -= t }
@@ -240,7 +244,7 @@ export function runPlan(items: Valued[], sheet: Sheet, facts: Facts, plan: Plan,
       p.cost *= p.value ? 1 - take[n] / p.value : 0
       p.value -= take[n]
       if (p.kind === 'funds') p.cost += p.value * DIVIDEND_YIELD
-      p.value *= 1 + rate(p.kind)
+      p.value *= 1 + (isSaved(p.kind) ? save : invest)
     })
     const over = sure - wanted - tax
     if (over > 0 && retired > 0) addCash(pots, alive[0], over)

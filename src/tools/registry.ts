@@ -10,10 +10,10 @@ import { TaxReturn } from './tax'
 export interface Tool { id: string; title: string; version: string; view: ComponentType }
 
 export const tools: Tool[] = [
-  { id: 'overview', title: 'Overview', version: '1.3', view: Overview },
-  { id: 'portfolio', title: 'Portfolio', version: '1.3', view: Portfolio },
-  { id: 'calendar', title: 'Calendar', version: '1.1', view: Calendar },
-  { id: 'planning', title: 'Planning', version: '1.1', view: Planning },
-  { id: 'tax', title: 'Tax', version: '1.2', view: TaxReturn },
-  { id: 'settings', title: 'Settings', version: '1.1', view: Settings },
+  { id: 'overview', title: 'Overview', version: '1.4', view: Overview },
+  { id: 'portfolio', title: 'Portfolio', version: '1.4', view: Portfolio },
+  { id: 'calendar', title: 'Calendar', version: '1.2', view: Calendar },
+  { id: 'planning', title: 'Planning', version: '1.2', view: Planning },
+  { id: 'tax', title: 'Tax', version: '1.3', view: TaxReturn },
+  { id: 'settings', title: 'Settings', version: '1.2', view: Settings },
 ]

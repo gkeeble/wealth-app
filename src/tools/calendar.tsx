@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks'
 import type { DateKind } from '../core/appdata'
 import { entries, monthDays, toIcs, type Entry } from '../core/calendar'
 import { daysAway, money, moneyShort, showDay, today } from '../core/format'
+import { inForce } from '../core/learn'
 import { actions, useStore } from '../core/store'
 import { sum, valueHoldings } from '../core/wealth'
 import { Mark } from './charts'
@@ -25,7 +26,7 @@ export function Calendar() {
   const start = new Date(day * MS)
   const months = Array.from({ length: 12 }, (_, i) => Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + i, 1) / MS)
   const nextYear = Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 12, 1) / MS
-  const all = entries(sheet, valueHoldings(sheet, s.vault.lastGood), own, day, day + 366 * 10)
+  const all = entries(sheet, valueHoldings(sheet, s.vault.lastGood), own, day, day + 366 * 10, inForce(s.vault.app.learn, 'remind', day).map(Number))
     .filter((e) => e.day < nextYear || e.source !== 'GOV.UK' && e.source !== 'End of the tax year')
   const list = all.filter((e) => !kind || e.kind === kind)
   const shown = picked != null ? list.filter((e) => e.day === picked) : month === 'later' ? list.filter((e) => e.day >= nextYear) : month ? list.filter((e) => monthOf(e.day) === month) : list

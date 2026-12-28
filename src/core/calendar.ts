@@ -29,7 +29,12 @@ function taxDates(from: Day, to: Day): Entry[] {
 const kindOf = (event: string): DateKind =>
   /\bgift/i.test(event) ? 'Gifts' : /\bvct\b/i.test(event) ? 'Investments' : /tax|allowance|pension/i.test(event) ? 'Tax' : 'Other'
 
-export function entries(sheet: Sheet, items: Valued[], own: OwnDate[], from: Day, to: Day): Entry[] {
+function nextMonthly(date: number, from: Day, count: number): Day[] {
+  const d = new Date(from * 86_400_000), first = d.getUTCMonth() + (d.getUTCDate() > date ? 1 : 0)
+  return Array.from({ length: count }, (_, i) => Date.UTC(d.getUTCFullYear(), first + i, date) / 86_400_000)
+}
+
+export function entries(sheet: Sheet, items: Valued[], own: OwnDate[], from: Day, to: Day, monthly: number[] = []): Entry[] {
   const inRange = (d: Day | null | undefined): d is Day => d != null && d >= from && d <= to
   const sheetDates: Entry[] = sheet.keyDates.filter((k) => inRange(k.day)).map((k) => ({ id: `key-${k.day}-${k.event}`, day: k.day, title: k.event, kind: kindOf(k.event), source: 'Dashboard tab' }))
   const taken = new Set(sheetDates.filter((e) => e.kind === 'Tax').map((e) => e.day))
@@ -40,6 +45,8 @@ export function entries(sheet: Sheet, items: Valued[], own: OwnDate[], from: Day
     ...items.filter((h) => h.value > 0 && inRange(h.matures)).map((h): Entry => ({ id: `mat-${h.key}`, day: h.matures!, title: `${h.account} matures`, kind: 'Savings', holder: h.holder, value: h.value, source: 'Our Portfolio tab' })),
     ...own.filter((o) => inRange(o.day)).map((o): Entry => ({ id: o.id, day: o.day, title: o.title, kind: o.kind, source: 'Added by you', own: true })),
   ]
+  // Only the next three, so a monthly reminder does not crowd out everything else.
+  for (const d of monthly) for (const day of nextMonthly(d, from, 3)) if (inRange(day)) list.push({ id: `update-${day}`, day, title: 'Update your values', kind: 'Other', source: 'Learned from use' })
   if (inRange(sheet.vct?.holdUntil) && !sheetDates.some((e) => e.day === sheet.vct!.holdUntil)) list.push({ id: 'vct', day: sheet.vct!.holdUntil!, title: 'VCT holding period ends', kind: 'Investments', source: 'VCT tab' })
   return list.sort((a, b) => a.day - b.day || a.title.localeCompare(b.title))
 }

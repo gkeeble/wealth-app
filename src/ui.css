@@ -148,3 +148,4 @@ label .split>strong,.line>strong{white-space:nowrap}
 .edit .line{display:flex;flex-direction:column;gap:2px}.was{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;overflow-wrap:anywhere}.was s{color:var(--mu)}
 .acts{display:flex;flex-wrap:wrap;gap:8px}.acts:has(.edit){flex-direction:column;flex-wrap:nowrap}.full{flex:1;min-width:0}
 .edit .mu.sm,.holdings .edit .mu.sm{display:block;margin:0}.edit .was .mu.sm,.holdings .edit .was .mu.sm{display:inline}.edit{scroll-margin:16px 0 96px}
+.dots{display:grid;grid-template-columns:repeat(20,1fr);gap:4px;max-width:340px}.dots i{aspect-ratio:1;border-radius:50%;border:1.5px solid var(--s2)}.dots .yes{background:var(--s3);border-color:transparent;border-radius:3px}

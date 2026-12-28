@@ -9,6 +9,8 @@ import { entries, monthDays, toIcs } from '../src/core/calendar'
 import { dividendsByMonth, ifNotRenewed, passiveIncome, yearlyTotal } from '../src/core/income'
 import { compare, currentReturn, deadline, interestToEnter, isOpen, lineGap, parseTaxReturn } from '../src/core/taxreturn'
 import { homeOf, runPlan, startingFacts, startingPlans } from '../src/core/plan'
+import { inHundred, PAST, pathOf, PATHS, summarise, swingOf } from '../src/core/market'
+import { actualGrowth, inForce, mergeLearning, monthlyDay, savedSheet, sawView, startedWith, startLearning, suggestions, type Learning } from '../src/core/learn'
 import { companyPays, compareChoices, fullMatch, salaryFrom, allowanceFor, allowanceYear, chargeOn, lastPound, latest, mostWithoutCharge, parsePay, worthOf } from '../src/core/pay'
 import { a1, accountForm, canClose, clean, closeForm, confirmForm, differences, dividendForm, FormProblem, formulaCells, FORMULAS, giftForm, holdingForm, homeForm, interestForm, landed, logRows, onlyEdits, paperForm, pensionForm, requests, undo, type Change, type Look } from '../src/core/edit'
 import { movable, waysToSave } from '../src/core/ways'
@@ -635,5 +637,115 @@ describe('changing the sheet', () => {
     expect(() => clean({ ...f, kind: 'percent' }, 4.5)).toThrow('decimal')
     const box = start()
     expect(holdingForm(box.raw, pick(box.s, 'Easy access', 'Alex'), DAY).review({ Amount: 240_000 }).warn).toContain('10.0 times')
+  })
+})
+
+describe('market test', () => {
+  const s = sheet(), items = valueHoldings(s, {})
+  const facts = { ...startingFacts(), born: { Alex: '1967-06', Sam: '1970-06' } }, plan = startingPlans().list[0]
+  it('uses the plan’s own steady growth when a path never moves', () => {
+    const flat = pathOf(0, plan.growth, 0)
+    expect(flat[0]).toBeCloseTo(0.03, 10)
+    expect(runPlan(items, s, facts, plan, DAY, flat)!.end.family).toBeCloseTo(runPlan(items, s, facts, plan, DAY)!.end.family, 4)
+  })
+  it('moves by the spread asked for, with the middle at the plan’s growth', () => {
+    const all = Array.from({ length: PATHS }, (_, n) => pathOf(n, 0.03, 0.174)).flat(), mean = all.reduce((a, v) => a + v, 0) / all.length
+    const spread = Math.sqrt(all.reduce((a, v) => a + (v - mean) ** 2, 0) / all.length)
+    expect(spread).toBeGreaterThan(0.168); expect(spread).toBeLessThan(0.18)
+    expect([...all].sort((a, b) => a - b)[all.length / 2]).toBeCloseTo(0.03, 3)
+    expect(Math.min(...all)).toBeGreaterThan(-1)
+  })
+  it('gives the same markets every time, in mirrored pairs', () => {
+    expect(pathOf(7, 0.03, 0.15)).toEqual(pathOf(7, 0.03, 0.15))
+    expect((1 + pathOf(0, 0.03, 0.15)[4]) * (1 + pathOf(1, 0.03, 0.15)[4])).toBeCloseTo(1.03 ** 2, 8)
+  })
+  it('sets the ups and downs from what is held, and counts unknown funds as shares', () => {
+    const one = (change: object) => [{ ...items[0], value: 100, ...change }]
+    const inside = { ...s, inside: [{ account: 'Mixed', holder: 'Alex', shares: 0.5, bonds: 0.5 }] } as unknown as typeof s
+    expect(swingOf(one({ assetClass: 'Funds', type: 'ISA', account: 'Mixed', holder: 'Alex' }), { mix: {} }, inside).swing).toBeCloseTo((PAST.shares + PAST.bonds) / 2)
+    expect(swingOf(one({ assetClass: 'Funds', type: 'ISA', account: 'Other', holder: 'Alex' }), { mix: {} }, inside)).toEqual({ swing: PAST.shares, unknown: 1 })
+    expect(swingOf(one({ assetClass: 'Cash savings' }), { mix: {} }, s)).toEqual({ swing: 0, unknown: 0 })
+  })
+  it('adds up the paths', () => {
+    const m = summarise(Array.from({ length: 100 }, (_, i) => ({ totals: [i], shortAt: i < 12 ? 70 + i : null })))
+    expect(m.lasts).toBe(0.88)
+    expect(m.badAge).toBe(79)
+    expect(m.bands[0].low).toBe(10); expect(m.bands[0].high).toBe(89)
+    expect([inHundred(0.999), inHundred(1), inHundred(0.001), inHundred(0)]).toEqual([99, 100, 1, 0])
+  })
+  it('a fall in investments leaves savings alone, even when both grow at the same rate', () => {
+    const run = (crash: number) => runPlan(items.filter((h) => h.assetClass === 'Cash savings'), s, { ...facts, paidIn: { Alex: 0 } }, { ...plan, growth: 0.01, cash: 0.01, crash }, DAY)!
+    expect(run(0.5).years[0].total).toBeCloseTo(run(0).years[0].total, 6)
+  })
+})
+
+describe('learning from use', () => {
+  const s = sheet(), items = valueHoldings(s, {})
+  const titles = { plan: 'Retirement plan', isa: 'ISA allowance', dates: 'Coming up', interest: 'Passive income' }
+  const about = (change: object = {}) => ({ sheet: s, items, day: DAY, now: DAY * 86_400_000, order: ['total', 'assets', 'dates', 'interest', 'plan', 'isa'], hidden: [] as string[], titles, ...change })
+  const opened = (view: string, days: number, day = DAY) => { let l = startLearning(); for (let i = 0; i < days; i++) l = sawView(l, view, day - i); return l }
+  it('counts days, not taps, and stops when switched off', () => {
+    const l = opened('planning', 3)
+    expect(sawView(l, 'planning', DAY)).toBe(l)
+    expect(sawView({ ...l, on: false }, 'tax', DAY).seen.tax).toBeUndefined()
+    expect(sawView(l, 'settings', DAY)).toBe(l)
+  })
+  it('suggests moving a view that is opened often, once', () => {
+    expect(suggestions(opened('planning', 4), about())).toEqual([])
+    const l = opened('planning', 5), [found] = suggestions(l, about())
+    expect(found).toMatchObject({ id: 'first:plan', rule: { id: 'first:plan' } })
+    expect(suggestions({ ...l, no: { 'first:plan': DAY * 86_400_000 - 1 } }, about())).toEqual([])
+    expect(suggestions({ ...l, rules: [{ ...found.rule!, on: false, at: 1 }] }, about())).toEqual([])
+    expect(suggestions({ ...l, on: false }, about())).toEqual([])
+    expect(suggestions(opened('calendar', 9), about())).toEqual([]) // already near the top
+    expect(suggestions(opened('calendar', 9), about({ hidden: ['dates'] }))[0].id).toBe('first:dates')
+  })
+  it('moves the ISA widget only until 5 April', () => {
+    const feb = Date.UTC(2027, 1, 10) / 86_400_000, may = Date.UTC(2027, 4, 10) / 86_400_000, end = Date.UTC(2027, 3, 5) / 86_400_000
+    const [found] = suggestions(opened('tax/save', 6, feb), about({ day: feb }))
+    expect(found.rule!.until).toBe(end)
+    const l: Learning = { ...startLearning(), rules: [{ ...found.rule!, on: true, at: 1 }] }
+    expect(inForce(l, 'first', end)).toEqual(['isa'])
+    expect(inForce(l, 'first', end + 1)).toEqual([])
+    expect(suggestions(opened('tax/save', 6, may), about({ day: may }))).toEqual([])
+  })
+  it('finds a monthly habit and puts it in the calendar', () => {
+    const d = (m: number, n: number) => Date.UTC(2026, m, n) / 86_400_000
+    expect(monthlyDay([d(8, 14), d(9, 15), d(9, 28), d(10, 16)])).toBe(15)
+    expect(monthlyDay([d(8, 2), d(9, 15), d(10, 16)])).toBeNull()
+    expect(monthlyDay([d(7, 15), d(8, 15), d(10, 15)])).toBeNull()
+    let l = startLearning(); for (const x of [d(8, 14), d(9, 15), d(10, 16)]) l = savedSheet(l, x)
+    expect(suggestions(l, about())[0].id).toBe('remind:15')
+    const list = entries(s, [], [], d(10, 16), d(10, 16) + 730, [15]).filter((e) => e.source === 'Learned from use')
+    expect(list.map((e) => new Date(e.day * 86_400_000).toISOString().slice(0, 10))).toEqual(['2026-12-15', '2027-01-15', '2027-02-15'])
+  })
+  it('suggests opening on the tool that is always opened first', () => {
+    let l = startLearning(); for (let i = 1; i <= 6; i++) l = startedWith(l, i === 2 ? 'tax' : 'portfolio', i)
+    expect(suggestions(l, about()).map((x) => x.id)).toEqual(['start:portfolio'])
+  })
+  it('points out a plan that differs from the sheet, and changes nothing itself', () => {
+    const plans = startingPlans(), before = structuredClone(plans)
+    const found = suggestions(startLearning(), about({ plans })).map((x) => x.id)
+    expect(found).toContain('review:cash')
+    expect(plans).toEqual(before)
+    expect(actualGrowth(s, items, DAY)).toBeNull() // under a year of records
+    const year = { ...s, history: items.filter((h) => h.type === 'ISA').map((h) => ({ key: h.key, day: DAY - 366, value: h.value / 1.1, flow: 0 })) }
+    expect(actualGrowth(year, items, DAY)!.yearly).toBeCloseTo(0.1, 2)
+  })
+  it('offers a corrected bank name to matching accounts only', () => {
+    const cash = items.find((h) => h.assetClass === 'Cash savings')!, twin = { ...cash, key: 'twin', holder: 'Sam', value: 10 }
+    const risk = { ...startingChoices(), banks: { [cash.key]: 'Real Bank' } }
+    const [found] = suggestions(startLearning(), about({ items: [...items, twin], risk }))
+    expect(found.bank).toEqual({ keys: ['twin'], name: 'Real Bank' })
+  })
+  it('joins two devices, and keeps cleared notes cleared', () => {
+    const rule = (on: boolean, at: number) => ({ id: 'first:plan', what: '', why: '', on, at })
+    const a: Learning = { ...opened('planning', 3), rules: [rule(true, 5)], at: 5 }, b: Learning = { ...opened('planning', 2, DAY - 10), rules: [rule(false, 9)], at: 9 }
+    const m = mergeLearning(a, b)
+    expect(m.seen.planning).toHaveLength(5)
+    expect(m.rules).toEqual([rule(false, 9)])
+    const cleared = mergeLearning(a, { ...startLearning(), cleared: DAY * 86_400_000 + 1, at: DAY * 86_400_000 + 1 })
+    expect(cleared.seen).toEqual({})
+    expect(cleared.rules).toHaveLength(1)
   })
 })

@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks'
 import { money, pct } from '../core/format'
 import { ageOn, DEFAULT_LIFE, GROUPS, SOURCES, type Order, type PlanYear } from '../core/plan'
 import { Layers } from './layers'
+import { MarketTest } from './market'
 import { Pills } from './parts'
 import { Slide, type PlanView } from './planning'
 
@@ -27,7 +28,7 @@ export function Retirement({ v }: { v: PlanView }) {
   const bestFamily = Math.max(...orders.map((x) => x.r.end.family), 1)
   return (
     <>
-      <section class="card head"><div><p class="big">{r.shortAt == null ? 'The money lasts' : `Runs short at ${r.shortAt}`}</p>
+      <section class="card head"><div><p class="big">{r.shortAt == null ? 'Lasts at steady growth' : `Runs short at ${r.shortAt}`}</p>
         <p class="mu">{r.shortAt == null ? `to the end of this plan, when ${r.end.who} is ${r.end.age}` : `when ${worker} is ${r.shortAt}, before the end of this plan`}</p></div>
         <div class="row facts"><span><strong>{money(r.spent, show)}</strong><span class="mu sm">spent in retirement</span></span><span><strong>{money(r.taxPaid, show)}</strong><span class="mu sm">tax on savings and pensions</span></span><span><strong>{money(r.end.left, show)}</strong><span class="mu sm">left at the end</span></span></div></section>
       <div class="grid">
@@ -52,6 +53,7 @@ export function Retirement({ v }: { v: PlanView }) {
           {y.short > 50 && <p class="note warn">{money(y.short, show)} short of your spending this year.</p>}
           {chart === 'income' && y.retired < 1 && <p class="mu sm">{y.retired === 0 ? `${worker} is still working, so only tax on savings is taken.` : `${worker} retires during this year, so this is part of a year.`}</p>}</section>
       </div>
+      <MarketTest v={v} marks={marks} />
       <section class="card stack"><h2>Which money to use first</h2><p class="mu">The same spending, taken in a different order. Tap one to use it in this plan.</p>
         <div>{orders.map(({ o, r: x }) => <button class={o === plan.order ? 'pick on' : 'pick'} aria-pressed={o === plan.order} onClick={() => setPlan({ order: o })}>
           <span class="split"><strong>{ORDERS[o][0]}</strong><span>{x.shortAt == null ? <span class="tag good">Lasts</span> : <span class="tag">Short at {x.shortAt}</span>}</span></span>

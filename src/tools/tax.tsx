@@ -107,7 +107,7 @@ export function TaxReturn() {
   const none = <section class="card stack"><h2>No tax return figures yet</h2><p class="mu">The app reads these from the sheet’s Tax Return tab. If the sheet has that tab, press Refresh on Overview.</p><div><button onClick={() => actions.open('overview')}>Open Overview</button></div></section>
   return (
     <>
-      <div class="head"><Pills label="View" value={view} pick={setView} options={[['now', 'Return'], ['save', 'Save tax'], ['past', 'Past returns']]} />
+      <div class="head"><Pills label="View" value={view} pick={(x) => { setView(x); actions.saw('tax', x === 'now' ? '' : x) }} options={[['now', 'Return'], ['save', 'Save tax'], ['past', 'Past returns']]} />
         {data && view !== 'save' && <Pills label="Whose return" value={name} pick={setName} options={data.people.map((p) => [p.name, p.name] as const)} />}</div>
       {view === 'save' ? <SaveTax day={day} show={s.show} /> : !data ? none : view === 'now' ? <Return key={name} data={data} name={name} year={year} setYear={setYear} day={day} show={s.show} /> : <Past key={name} data={data} name={name} day={day} show={s.show} />}
       {view !== 'save' && <p class="mu sm">Figures come from the sheet’s Tax Return tab. Check them against your own papers before you send a return. The app does not send anything to HMRC.</p>}
