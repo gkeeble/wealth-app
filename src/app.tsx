@@ -44,10 +44,19 @@ function Gate({ fresh }: { fresh: boolean }) {
 
 const Connect = () => {
   const s = useStore()
+  const width = { maxWidth: '560px' }
+  if (s.needsSheet) return (
+    <section class="card stack" style={width}><h2>Choose your sheet</h2>
+      <p>You are signed in, but this Google account has no saved sheet choice. If you already set up the app on another device, you may have signed in here with a different account.</p>
+      <div class="row"><button class="main" disabled={!!s.busy} onClick={() => actions.refresh(true)}>{s.busy || 'Choose sheet'}</button>
+        <button disabled={!!s.busy} onClick={actions.switchAccount}>Use another account</button></div>
+    </section>
+  )
   return (
-    <section class="card stack" style={{ maxWidth: '560px' }}><h2>Connect your sheet</h2>
-      <p>Sign in to Google, then choose your wealth sheet. The app can only open the file you choose and files it makes itself, not the rest of your Drive.</p>
-      {s.linked ? <div><button class="main" disabled={!!s.busy} onClick={() => actions.refresh()}>{s.busy || 'Sign in and choose sheet'}</button></div>
+    <section class="card stack" style={width}><h2>Sign in to Google</h2>
+      <p>If you have already chosen your sheet on another device, the app finds it once you sign in with the same Google account. Otherwise you choose it next.</p>
+      <p>The app can only open the file you choose and files it makes itself, not the rest of your Drive.</p>
+      {s.linked ? <div><button class="main" disabled={!!s.busy} onClick={() => actions.refresh()}>{s.busy || 'Sign in'}</button></div>
         : <p class="mu">This copy of the app has not been linked to a Google project yet, so sign-in is not available.</p>}
     </section>
   )

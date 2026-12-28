@@ -26,6 +26,8 @@ export interface State {
   problem: string
   notice: string
   updateReady: boolean
+  /** Signed in, but this Google account has no saved sheet choice yet. */
+  needsSheet: boolean
   vault: Vault
   sheet: Sheet | null
 }
@@ -35,7 +37,7 @@ const LOCK_AFTER = 10 * 60_000
 
 let state: State = {
   phase: vaultExists() ? 'locked' : 'new',
-  linked: true, demo: false, show: false, busy: '', problem: '', notice: '', updateReady: false,
+  linked: true, demo: false, show: false, busy: '', problem: '', notice: '', updateReady: false, needsSheet: false,
   vault: emptyVault(), sheet: null,
 }
 let key: Key | null = null
@@ -112,14 +114,14 @@ export const actions = {
     if (state.demo || state.phase !== 'open') return
     key = null
     google.forgetToken()
-    set({ phase: 'locked', vault: emptyVault(), sheet: null, show: false, problem: '', notice: '' })
+    set({ phase: 'locked', vault: emptyVault(), sheet: null, needsSheet: false, show: false, problem: '', notice: '' })
   },
 
-  async forget() {
-    await google.signOut().catch(() => {})
+  forget() {
+    google.signOut()
     eraseVault()
     key = null
-    set({ phase: 'new', vault: emptyVault(), sheet: null, show: false, problem: '', notice: '' })
+    set({ phase: 'new', vault: emptyVault(), sheet: null, needsSheet: false, show: false, problem: '', notice: '' })
   },
 
   /** Signs in if needed, reads the sheet, backs up once per version, then saves settings. */
@@ -128,15 +130,16 @@ export const actions = {
     await google.signIn()
     const found = await google.findAppFile()
     let app = found ? merge(state.vault.app, migrate(found.data)) : state.vault.app
-    if (chooseAgain || !app.sheet) {
+    if (!app.sheet && !chooseAgain) return set({ needsSheet: true })
+    if (chooseAgain) {
       const picked = await google.pickSheet()
-      if (!picked) { if (!app.sheet) set({ notice: 'No sheet chosen yet.' }); return }
+      if (!picked) return
       app = { ...app, sheet: { ...picked, at: Date.now() } }
     }
     const { name, raw } = await google.readSheet(app.sheet!.id)
     const sheet = parseSheet(raw) // throws before the saved copy is replaced
     app = { ...app, sheet: { ...app.sheet!, name } }
-    set({ sheet })
+    set({ sheet, needsSheet: false })
     await keep({ app, appFileId: found?.id, raw, readAt: Date.now(), lastGood: rememberGood(sheet, state.vault.lastGood, today()), unsaved: true })
     if (app.backup?.version !== __VERSION__) {
       set({ busy: 'Making a backup' })
@@ -167,6 +170,11 @@ export const actions = {
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
   }),
+
+  switchAccount() {
+    google.signOut()
+    set({ needsSheet: false, problem: '', notice: '' })
+  },
 
   setLayout(layout: Omit<Layout, 'at'>) {
     const { app } = state.vault

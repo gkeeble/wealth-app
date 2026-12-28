@@ -16,6 +16,7 @@ export class GoogleProblem extends Error {
 }
 
 let config: Config | null = null
+let chooseAccount = false
 let token: { value: string; until: number } | null = null
 
 export async function loadConfig(): Promise<boolean> {
@@ -59,20 +60,21 @@ export async function signIn(): Promise<void> {
         if (r.error) return bad(new GoogleProblem(r.error === 'access_denied' ? 'Google sign-in was cancelled.' : `Google sign-in failed (${r.error}).`))
         if (!window.google.accounts.oauth2.hasGrantedAllScopes(r, SCOPE)) return bad(new GoogleProblem('The app needs the Drive permission to read the sheet you choose. Sign in again and leave it ticked.'))
         token = { value: r.access_token, until: Date.now() + (Number(r.expires_in) - 60) * 1000 }
+        chooseAccount = false
         ok()
       },
       error_callback: (e: any) =>
         bad(new GoogleProblem(e.type === 'popup_failed_to_open' ? 'Your browser blocked the Google window. Allow pop-ups for this app and try again.' : 'The Google window was closed before sign-in finished.')),
-    }).requestAccessToken()
+    }).requestAccessToken(chooseAccount ? { prompt: 'select_account' } : {})
   })
 }
 
 export const forgetToken = () => { token = null }
 
-export async function signOut() {
-  const t = token?.value
+/** Permission is not revoked, because that would cut off the person's other devices too. */
+export function signOut() {
   token = null
-  if (t && window.google) await new Promise<void>((done) => window.google.accounts.oauth2.revoke(t, () => done()))
+  chooseAccount = true
 }
 
 /**
