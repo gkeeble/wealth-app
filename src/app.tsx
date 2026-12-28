@@ -80,9 +80,9 @@ export function App() {
         {s.demo && <section class="card note row"><span>These figures are made up.</span><button onClick={() => location.reload()}>Leave</button></section>}
         {s.updateReady && <section class="card note row"><span>A new version is ready.</span><button class="main" onClick={activateUpdate}>Update now</button></section>}
         <div role="status" class="stack">
-          {s.busy && s.sheet && <section class="card note">{s.busy}…</section>}
+          {s.busy && s.sheet && !s.problem && <section class="card note">{s.busy}…</section>}
           {s.problem && <section class="card note bad split"><span>{s.problem}</span><button onClick={actions.dismiss}>Close</button></section>}
-          {s.notice && <section class="card note split"><span>{s.notice}</span><button onClick={actions.dismiss}>Close</button></section>}
+          {s.notice && <section class="card note split"><span>{s.notice}</span><span class="row">{s.undoable > 0 && <button onClick={() => void actions.undoChange(s.undoable)}>Undo</button>}<button onClick={actions.dismiss}>Close</button></span></section>}
         </div>
         {tool.id !== 'settings' && !s.sheet ? <Connect /> : <View key={id} />}
       </main>

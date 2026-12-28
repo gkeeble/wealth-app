@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { emptyAppData, merge, migrate, type AppData, type Device, type Layout, type OwnDate, type RiskChoices, type TaxChoices } from './appdata'
+import { undo, say, type Change } from './edit'
 import { today } from './format'
 import * as google from './google'
 import type { Plans } from './plan'
@@ -16,7 +17,13 @@ interface Vault {
   raw?: RawSheet
   readAt?: number
   lastGood: LastGood
+  /** Whether the person turned on changes to the sheet on this device. */
+  editing?: boolean
+  rights?: google.Rights
+  /** Changes made from this device, newest first, so they can be undone. */
+  changes?: Made[]
 }
+export interface Made { at: number; change: Change; undone?: boolean }
 
 export interface State {
   phase: 'new' | 'locked' | 'open'
@@ -26,6 +33,8 @@ export interface State {
   busy: string
   problem: string
   notice: string
+  /** When the notice is about a change that can be undone, the time it was made. */
+  undoable: number
   updateReady: boolean
   /** Signed in, but this Google account has no saved sheet choice yet. */
   needsSheet: boolean
@@ -42,7 +51,7 @@ const LOCK_AFTER = 10 * 60_000
 
 let state: State = {
   phase: vaultExists() ? 'locked' : 'new',
-  linked: true, demo: false, show: false, busy: '', problem: '', notice: '', updateReady: false, needsSheet: false, tool: 'overview', part: '',
+  linked: true, demo: false, show: false, busy: '', problem: '', notice: '', undoable: 0, updateReady: false, needsSheet: false, tool: 'overview', part: '',
   vault: emptyVault(), sheet: null,
 }
 let key: Key | null = null
@@ -84,12 +93,13 @@ function changeApp(change: Partial<AppData>) {
 }
 
 const words = (e: unknown) =>
-  e instanceof google.SignInNeeded ? 'Sign in to Google again to refresh.'
+  e instanceof google.SheetMoved ? `Nothing was saved, because the sheet has changed since the app read it. ${e.list.slice(0, 3).map((d) => (state.show ? `${d.label}: the app had ${say(d.kind, d.read)}, the sheet now has ${say(d.kind, d.now)}.` : `${d.label} is different.`)).join(' ')} The app has read the sheet again, so check the figures and start again.`
+    : e instanceof google.SignInNeeded ? 'Sign in to Google again to refresh.'
     : e instanceof Error ? e.message : 'Something went wrong. Try again.'
 
 async function task(label: string, work: () => Promise<void>) {
   if (state.busy) return
-  set({ busy: label, problem: '', notice: '' })
+  set({ busy: label, problem: '', notice: '', undoable: 0 })
   try { await work() } catch (e) { set({ problem: words(e) }) } finally { set({ busy: '' }) }
 }
 
@@ -98,10 +108,65 @@ async function afterOpening() {
   google.prepareSignIn().catch(() => {})
 }
 
+/** Reads the whole sheet and keeps it. A sheet that cannot be understood never replaces the saved copy. */
+async function readInto(app: AppData, appFileId?: string) {
+  const { name, raw } = await google.readSheet(app.sheet!.id)
+  const sheet = parseSheet(raw)
+  const next = { ...app, sheet: { ...app.sheet!, name } }
+  set({ sheet })
+  await keep({ app: next, appFileId, raw, readAt: Date.now(), lastGood: rememberGood(sheet, state.vault.lastGood, today()), unsaved: true })
+  return next
+}
+
+/** Why the sheet cannot be changed from here, or nothing when it can. */
+export function whyNot(s: State): '' | 'demo' | 'refresh' | 'viewer' | 'off' {
+  if (s.demo) return 'demo'
+  if (!s.vault.rights) return 'refresh'
+  return !s.vault.rights.canEdit ? 'viewer' : !s.vault.editing ? 'off' : ''
+}
+
+const DAY = 86_400_000
+/** Writes a change to the sheet. Returns true once the sheet has been read back and shows it. */
+async function write(change: Change, record: (at: number, list: Made[]) => Made[], say: string) {
+  let done = false
+  await task('Saving to your sheet', async () => {
+    if (whyNot(state)) throw new Error('Changes to the sheet are turned off on this device.')
+    await google.signIn()
+    const { app, rights } = state.vault
+    if (!app.sheet) throw new SheetProblem('Choose your sheet first.')
+    if (!app.backup || Date.now() - app.backup.at > DAY) {
+      set({ busy: 'Making a backup first' })
+      await google.backUp(app.sheet, app, new Date())
+      await keep({ app: { ...state.vault.app, backup: { at: Date.now(), version: __VERSION__ } }, unsaved: true })
+      set({ busy: 'Saving to your sheet' })
+    }
+    try {
+      await google.writeChange(app.sheet.id, change, `${rights?.name || 'Owner'}, in the wealth app`, new Date())
+    } catch (e) {
+      if (e instanceof google.SheetMoved) await readInto(state.vault.app, state.vault.appFileId).catch(() => {})
+      throw e
+    }
+    done = true
+    const at = Date.now()
+    await keep({ changes: record(at, state.vault.changes ?? []).slice(0, 30) })
+    await readInto(state.vault.app, state.vault.appFileId).catch(() => { throw new Error('Saved to your sheet, but the app could not read it back. Press Refresh on Overview.') })
+    await saveSettings().catch(() => {}) // Drive catches up at the next refresh
+    set({ notice: say, undoable: state.vault.changes?.[0]?.at === at && !state.vault.changes[0].undone ? at : 0 })
+  })
+  return done
+}
+
 export const actions = {
+  setEditing: (editing: boolean) => void keep({ editing }),
+  saveChange: (change: Change) => write(change, (at, list) => [{ at, change }, ...list], `Saved to your sheet: ${change.title}.`),
+  undoChange(at: number) {
+    const made = state.vault.changes?.find((m) => m.at === at && !m.undone)
+    if (!made) return Promise.resolve(false)
+    return write(undo(made.change), (_, list) => list.map((m) => (m.at === at ? { ...m, undone: true } : m)), `Undone: ${made.change.title}.`)
+  },
   toggleShow: () => set({ show: !state.show }),
-  open(tool: string, part = '') { set({ tool, part, notice: '' }); scrollTo(0, 0) },
-  dismiss: () => set({ problem: '', notice: '' }),
+  open(tool: string, part = '') { set({ tool, part, notice: '', undoable: 0 }); scrollTo(0, 0) },
+  dismiss: () => set({ problem: '', notice: '', undoable: 0 }),
 
   create: (passphrase: string) => task('Setting up', async () => {
     key = await newKey(passphrase)
@@ -127,14 +192,14 @@ export const actions = {
     if (state.demo || state.phase !== 'open') return
     key = null
     google.forgetToken()
-    set({ phase: 'locked', vault: emptyVault(), sheet: null, needsSheet: false, show: false, problem: '', notice: '' })
+    set({ phase: 'locked', vault: emptyVault(), sheet: null, needsSheet: false, show: false, problem: '', notice: '', undoable: 0 })
   },
 
   forget() {
     google.signOut()
     eraseVault()
     key = null
-    set({ phase: 'new', vault: emptyVault(), sheet: null, needsSheet: false, show: false, problem: '', notice: '' })
+    set({ phase: 'new', vault: emptyVault(), sheet: null, needsSheet: false, show: false, problem: '', notice: '', undoable: 0 })
   },
 
   /** Signs in if needed, reads the sheet, backs up once per version, then saves settings. */
@@ -149,11 +214,9 @@ export const actions = {
       if (!picked) return
       app = { ...app, sheet: { ...picked, at: Date.now() } }
     }
-    const { name, raw } = await google.readSheet(app.sheet!.id)
-    const sheet = parseSheet(raw) // throws before the saved copy is replaced
-    app = { ...app, sheet: { ...app.sheet!, name } }
-    set({ sheet, needsSheet: false })
-    await keep({ app, appFileId: found?.id, raw, readAt: Date.now(), lastGood: rememberGood(sheet, state.vault.lastGood, today()), unsaved: true })
+    app = await readInto(app, found?.id)
+    set({ needsSheet: false })
+    await keep({ rights: await google.readRights(app.sheet!.id).catch(() => undefined) })
     if (app.backup?.version !== __VERSION__) {
       set({ busy: 'Making a backup' })
       await google.backUp(app.sheet!, (found?.data as AppData) ?? app, new Date())
@@ -187,7 +250,7 @@ export const actions = {
 
   switchAccount() {
     google.signOut()
-    set({ needsSheet: false, problem: '', notice: '' })
+    set({ needsSheet: false, problem: '', notice: '', undoable: 0 })
   },
 
   setLayout(layout: Omit<Layout, 'at'>) {

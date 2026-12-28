@@ -1,11 +1,13 @@
 import { useState } from 'preact/hooks'
 import { daysAway, money, moneyChange, pct, quiet, showDay, today, type Day } from '../core/format'
 import type { Sheet } from '../core/sheet'
+import { accountForm, canClose, closeForm, confirmForm, dividendForm, holdingForm, pensionForm } from '../core/edit'
 import { useStore } from '../core/store'
 import { chartGroups, dividendTotals, growthSteps, holders, totalOf, trend, trendOf, valueHoldings, type Valued } from '../core/wealth'
 import { Donut, PaidIn } from './charts'
+import { Edit } from './edit'
 import { Income } from './income'
-import { Bars, Owners, Pills } from './parts'
+import { Bars, Few, Owners, Pills } from './parts'
 import { Risk } from './risk'
 import { Trend } from './trend'
 
@@ -25,11 +27,13 @@ function Detail({ h, sheet, day, show }: { h: Valued; sheet: Sheet; day: Day; sh
     ...past.map((p): [string, string] => [`Value on ${showDay(p.day)}`, money(p.value, show)]),
   ]
   const points = trendOf(sheet, [h], day)
+  const { raw } = useStore().vault
   return (
     <div class="stack">
       {cost && h.value > 0 ? <PaidIn paid={cost} value={h.value} show={show} /> : null}
       {new Set(points.map((p) => Math.round(p.value))).size > 1 && <Trend points={points} show={show} />}
       <dl>{facts.map(([k, v]) => <div class="split line"><dt class="mu">{k}</dt><dd>{v}</dd></div>)}</dl>
+      {raw && <div class="acts"><Edit label="Update" make={() => holdingForm(raw, h, day)} />{canClose(raw, h) && <Edit label="It matured or closed" make={() => closeForm(raw, sheet, h, day)} />}</div>}
     </div>
   )
 }
@@ -56,6 +60,7 @@ function Holdings({ items, everyone, sheet, day, show, owner }: { items: Valued[
   const total = totalOf(all)
   const largest = Math.max(...rows.map((h) => h.value), 1)
   const points = chosen ? trendOf(sheet, all, day) : trend(sheet, worth, day, owner || undefined)
+  const { raw } = useStore().vault
   const cost = (h: Valued) => (h.type === 'Shares' ? sheet.shareCost : h.paidIn)
   return (
     <>
@@ -88,6 +93,7 @@ function Holdings({ items, everyone, sheet, day, show, owner }: { items: Valued[
             </>)
           })}</tbody></table>
         {none.length > 0 && <button onClick={() => setEmpty(!empty)}>{empty ? 'Hide empty accounts' : `Show ${none.length} empty ${none.length === 1 ? 'account' : 'accounts'}`}</button>}
+        {raw && <Edit label="Add an account" make={() => accountForm(raw, sheet, day)} />}
         <p class="mu sm">Growth compares the value with what was paid in, before any dividends paid out. For company shares it uses the pooled cost for tax. “Not known” means the sheet has no paid-in figure.</p>
       </section>
       <PensionCard sheet={sheet} show={show} owner={owner} />
@@ -110,6 +116,7 @@ function Growth({ sheet, show, owner }: { sheet: Sheet; show: boolean; owner: st
 
 export function PensionCard({ sheet, show, owner, later }: { sheet: Sheet; show: boolean; owner: string; later?: boolean }) {
   const list = sheet.pensions.filter((p) => !owner || p.holder === owner)
+  const { raw } = useStore().vault
   if (!list.length) return null
   return (
     <section class="card stack"><h2>{later ? 'Pensions still to come' : 'Pensions that pay an income'}</h2>
@@ -118,6 +125,7 @@ export function PensionCard({ sheet, show, owner, later }: { sheet: Sheet; show:
         <div class="split line"><span><strong>{p.name}</strong><span class="mu">, {p.holder}</span></span><strong>{p.yearly == null ? 'Error in sheet' : `${money(p.yearly, show)} a year`}</strong></div>
         <div class="split line"><span class="mu">Paid from age</span><span>{p.from || 'Not known'}</span></div>
         {p.note && <p class="mu sm">{quiet(p.note, show)}</p>}
+        {raw && <Edit label="Update" make={() => pensionForm(raw, p)} />}
       </div>)}
     </section>
   )
@@ -136,14 +144,18 @@ function VctCard({ sheet, show, day }: { sheet: Sheet; show: boolean; day: Day }
 }
 
 function DividendCard({ sheet, show, day }: { sheet: Sheet; show: boolean; day: Day }) {
+  const { raw } = useStore().vault
   if (!sheet.dividends.length) return null
+  const guesses = sheet.dividends.filter((x) => x.estimated).sort((a, b) => b.day - a.day)
   const d = dividendTotals(sheet.dividends, day)
   return (
     <section class="card stack w3"><h2>Dividends</h2>
       <div><p class="mid">{money(d.lastYear, show)}</p><p class="mu">paid in the last 12 months</p></div>
       {d.byHolding.length > 0 && <Bars rows={d.byHolding} show={show} />}
       <details><summary>By tax year</summary><table><tbody>{d.byTaxYear.map((y) => <tr><td>{y.name}</td><td>{money(y.value, show)}</td></tr>)}</tbody></table></details>
-      <p class="mu sm">From the Dividends tab. Some payments there are estimates.</p>
+      {guesses.length > 0 && <details><summary>{guesses.length} {guesses.length === 1 ? 'payment is' : 'payments are'} an estimate</summary><Few rows={guesses} empty="" draw={(x) => <div class="full"><p class="split"><span>{x.holding}<br /><span class="mu sm">{showDay(x.day)}</span></span><strong>{money(x.amount, show)}</strong></p>{raw && <Edit plain label="Enter the real amount" make={() => confirmForm(raw, x)} />}</div>} /></details>}
+      {raw && <Edit label="Add a dividend" make={() => dividendForm(raw, sheet, day)} />}
+      <p class="mu sm">From the Dividends tab.</p>
     </section>
   )
 }

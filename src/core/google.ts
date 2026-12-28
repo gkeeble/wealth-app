@@ -1,5 +1,6 @@
-import { giftTab, TABS, SheetProblem, type RawSheet } from './sheet'
+import { GIFTS, giftTab, TABS, SheetProblem, text, type Cell, type RawSheet } from './sheet'
 import type { AppData } from './appdata'
+import { differences, FORMULAS, formulaCells, landed, LOG_HEAD, logRows, onlyEdits, requests, rowsOf, type Change, type Difference, type Look } from './edit'
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file'
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets'
@@ -77,23 +78,27 @@ export function signOut() {
   chooseAccount = true
 }
 
+/** What one request may touch besides reading. */
+interface Allowed { ownFileId?: string; sheetId?: string }
+
 /**
- * The only route to Google. It refuses any request that could change the wealth sheet:
- * Sheets requests may only read, and Drive changes may only touch files the app made.
+ * The only route to Google. Everything may be read, but only two things may be changed: files the app made, and
+ * single cells in the chosen sheet, through the short list of requests in edit.ts.
  */
-export function assertAllowed(url: string, method: string, ownFileId?: string) {
+export function assertAllowed(url: string, method: string, { ownFileId, sheetId }: Allowed = {}, body?: unknown) {
   if (method === 'GET') return
   const u = new URL(url)
+  const path = u.pathname
   if (u.hostname === 'www.googleapis.com') {
-    const path = u.pathname
     if (method === 'POST' && (path === '/drive/v3/files' || path === '/upload/drive/v3/files' || /^\/drive\/v3\/files\/[^/]+\/copy$/.test(path))) return
     if (method === 'PATCH' && ownFileId && path === `/upload/drive/v3/files/${ownFileId}`) return
   }
-  throw new Error('Blocked: the app only reads the sheet.')
+  if (u.hostname === 'sheets.googleapis.com' && method === 'POST' && sheetId && path === `/v4/spreadsheets/${encodeURIComponent(sheetId)}:batchUpdate` && typeof body === 'string' && onlyEdits(JSON.parse(body))) return
+  throw new Error('Blocked: the app may not make this change.')
 }
 
-async function call(url: string, init: RequestInit = {}, ownFileId?: string): Promise<Response> {
-  assertAllowed(url, init.method ?? 'GET', ownFileId)
+async function call(url: string, init: RequestInit = {}, allowed: Allowed = {}): Promise<Response> {
+  assertAllowed(url, init.method ?? 'GET', allowed, init.body)
   if (!signedIn()) throw new SignInNeeded()
   const r = await fetch(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token!.value}` } }).catch(() => {
     throw new GoogleProblem('No connection. Showing the last saved copy.')
@@ -127,6 +132,9 @@ export async function pickSheet(): Promise<{ id: string; name: string } | null> 
   })
 }
 
+/** Tabs the app can change that also hold formulas, which it must leave alone. */
+const EDITED = ['Our Portfolio', 'Assumptions', 'Dividends', 'Tax Return']
+
 export async function readSheet(id: string): Promise<{ name: string; raw: RawSheet }> {
   const base = `${SHEETS}/${encodeURIComponent(id)}`
   const about = await (await call(`${base}?fields=properties.title,sheets.properties.title`)).json()
@@ -142,9 +150,13 @@ export async function readSheet(id: string): Promise<{ name: string; raw: RawShe
   if (!tabs.length) throw new SheetProblem('This does not look like the wealth sheet. Choose another file.')
   const q = new URLSearchParams({ valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'SERIAL_NUMBER' })
   for (const t of tabs) q.append('ranges', t.range)
-  const got = await (await call(`${base}/values:batchGet?${q}`)).json()
+  const sums = tabs.filter((t) => EDITED.includes(t.name))
+  const f = new URLSearchParams({ valueRenderOption: 'FORMULA' })
+  for (const t of sums) f.append('ranges', t.range)
+  const [got, formulas] = await Promise.all([`${base}/values:batchGet?${q}`, ...(sums.length ? [`${base}/values:batchGet?${f}`] : [])].map(async (u) => (await call(u)).json()))
   const raw: RawSheet = {}
   tabs.forEach((t, i) => { raw[t.name] = got.valueRanges[i].values ?? [] })
+  raw[FORMULAS] = sums.map((t, i) => [t.name, formulaCells(formulas.valueRanges[i].values ?? [])])
   return { name: about.properties.title, raw }
 }
 
@@ -169,7 +181,7 @@ export async function findAppFile(): Promise<{ id: string; data: unknown } | nul
 export async function saveAppFile(id: string | undefined, data: AppData): Promise<string> {
   const text = JSON.stringify(data, null, 1)
   if (id) {
-    await call(`${UPLOAD}/${id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: text }, id)
+    await call(`${UPLOAD}/${id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: text }, { ownFileId: id })
     return id
   }
   const r = await call(`${UPLOAD}?uploadType=multipart&fields=id`, { method: 'POST', ...multipart({ name: APP_FILE.name, appProperties: APP_FILE.tag }, text) })
@@ -202,4 +214,58 @@ export async function backUp(sheet: { id: string; name: string }, data: AppData,
 export async function exportSheet(id: string): Promise<Blob> {
   const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
   return (await call(`${DRIVE}/${encodeURIComponent(id)}/export?mimeType=${encodeURIComponent(type)}`)).blob()
+}
+
+export interface Rights { canEdit: boolean; name: string }
+/** Google decides who may change the sheet. The name goes in the Change Log. */
+export async function readRights(id: string): Promise<Rights> {
+  const [file, about] = await Promise.all([
+    call(`${DRIVE}/${encodeURIComponent(id)}?fields=capabilities(canEdit)`).then((r) => r.json()),
+    call('https://www.googleapis.com/drive/v3/about?fields=user(displayName)').then((r) => r.json()).catch(() => null),
+  ])
+  return { canEdit: file.capabilities?.canEdit === true, name: about?.user?.displayName ?? '' }
+}
+
+/** The sheet no longer holds what the app read, so nothing was written. */
+export class SheetMoved extends Error {
+  constructor(readonly list: Difference[]) { super('The sheet has changed since the app last read it.') }
+}
+
+const quoted = (title: string) => `'${title.replaceAll("'", "''")}'`
+
+/** Reads the rows a change touches, as they are now. */
+async function lookAt(id: string, title: string, c: Change): Promise<{ look: Look; sheet: number; log: number }> {
+  const q = new URLSearchParams({ fields: 'sheets(properties(sheetId,title),data(startRow,rowData(values(userEnteredValue(formulaValue),effectiveValue,effectiveFormat(numberFormat(type))))))' })
+  for (const r of rowsOf(c)) q.append('ranges', `${quoted(title)}!A${r + 1}:Z${r + 1}`)
+  q.append('ranges', "'Change Log'!A1:I1")
+  const got = await (await call(`${SHEETS}/${encodeURIComponent(id)}?${q}`)).json()
+  const tab = (name: string) => got.sheets.find((s: any) => s.properties.title === name)
+  const log = tab('Change Log'), sheet = tab(title)
+  const heads = (log?.data?.[0]?.rowData?.[0]?.values ?? []).map((v: any) => text(v.effectiveValue?.stringValue))
+  if (!sheet || !LOG_HEAD.every((h, i) => heads[i] === h)) throw new SheetProblem('The Change Log tab is missing or its headings have changed, so nothing was saved.')
+  const rows = new Map<number, any[]>()
+  for (const d of sheet.data ?? []) (d.rowData ?? []).forEach((r: any, i: number) => rows.set((d.startRow ?? 0) + i, r.values ?? []))
+  const look: Look = (row, col) => {
+    const cell = rows.get(row)?.[col], v = cell?.effectiveValue ?? {}
+    return { value: (v.numberValue ?? v.stringValue ?? v.boolValue ?? (v.errorValue ? '#ERROR' : '')) as Cell, formula: cell?.userEnteredValue?.formulaValue ?? '', isDate: /^DATE/.test(cell?.effectiveFormat?.numberFormat?.type ?? '') }
+  }
+  return { look, sheet: sheet.properties.sheetId, log: log.properties.sheetId }
+}
+
+/** Checks the cells again, writes them with their Change Log rows in one step, then reads them back. */
+export async function writeChange(id: string, c: Change, by: string, now: Date) {
+  const title = c.tab.startsWith(GIFTS) ? c.tab.slice(GIFTS.length) : c.tab
+  const before = await lookAt(id, title, c)
+  const moved = differences(c, before.look)
+  if (moved.length) throw new SheetMoved(moved)
+  const serial = (now.getTime() - now.getTimezoneOffset() * 60_000) / 86_400_000 + 25_569
+  const body = JSON.stringify({ requests: requests(c, before, before.look, logRows(c, title, by, serial)) })
+  const unsure = 'Google did not confirm this change, so it may or may not be in the sheet. Press Refresh and check before you try again.'
+  try {
+    await call(`${SHEETS}/${encodeURIComponent(id)}:batchUpdate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }, { sheetId: id })
+  } catch (e) {
+    throw e instanceof GoogleProblem && (e.status === 0 || e.status >= 500) ? new GoogleProblem(unsure, e.status) : e
+  }
+  const after = await lookAt(id, title, c).catch(() => { throw new GoogleProblem(unsure) })
+  if (!landed(c, after.look)) throw new GoogleProblem('The sheet does not show the new figures as expected. Open the sheet and check this entry before you go on.')
 }

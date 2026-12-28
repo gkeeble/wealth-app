@@ -10,12 +10,14 @@ import { dividendsByMonth, ifNotRenewed, passiveIncome, yearlyTotal } from '../s
 import { compare, currentReturn, deadline, interestToEnter, isOpen, lineGap, parseTaxReturn } from '../src/core/taxreturn'
 import { homeOf, runPlan, startingFacts, startingPlans } from '../src/core/plan'
 import { allowanceFor, allowanceYear, chargeOn, lastPound, latest, mostWithoutCharge, parsePay, worthOf } from '../src/core/pay'
+import { a1, accountForm, canClose, clean, closeForm, confirmForm, differences, dividendForm, FormProblem, formulaCells, FORMULAS, giftForm, holdingForm, homeForm, interestForm, landed, logRows, onlyEdits, paperForm, pensionForm, requests, undo, type Change, type Look } from '../src/core/edit'
 import { waysToSave } from '../src/core/ways'
 import { bandsFor, bandsNow, estateTax, homeBandPassed, personalTax } from '../src/core/tax'
 import { bankOf, measures, mixOf, reachOf, startingChoices, stress } from '../src/core/risk'
 import { chartGroups, dividendTotals, groupBy, growthSteps, maturing, outOfDate, rememberGood, totalOf, trend, trendOf, valueHoldings, withCost, yearlyInterest } from '../src/core/wealth'
 
 const DAY = 20_800
+const SERIAL = DAY + 25_569
 const sheet = () => parseSheet(demoSheet(DAY))
 
 describe('reading the sheet', () => {
@@ -80,7 +82,7 @@ describe('hidden amounts', () => {
   })
 })
 
-describe('the sheet is read-only', () => {
+describe('requests to Google', () => {
   const D = 'https://www.googleapis.com'
   it.each([
     ['PUT', 'https://sheets.googleapis.com/v4/spreadsheets/abc/values/A1'],
@@ -90,11 +92,22 @@ describe('the sheet is read-only', () => {
     ['DELETE', `${D}/drive/v3/files/mine`],
     ['POST', `${D}/drive/v3/files/abc/permissions`],
     ['POST', 'https://example.com/drive/v3/files'],
-  ])('blocks %s %s', (method, url) => expect(() => assertAllowed(url, method, 'mine')).toThrow())
+  ])('blocks %s %s', (method, url) => expect(() => assertAllowed(url, method, { ownFileId: 'mine' })).toThrow())
+  it('lets only single-cell edits reach only the chosen sheet', () => {
+    const url = 'https://sheets.googleapis.com/v4/spreadsheets/abc:batchUpdate'
+    const start = { sheetId: 1, rowIndex: 2, columnIndex: 3 }
+    const good = { updateCells: { start, rows: [{ values: [{ userEnteredValue: { numberValue: 1 } }] }], fields: 'userEnteredValue' } }
+    const send = (requests: unknown[], sheetId = 'abc', to = url) => () => assertAllowed(to, 'POST', { sheetId }, JSON.stringify({ requests }))
+    expect(send([good])).not.toThrow()
+    expect(send([good], 'other')).toThrow()
+    expect(send([good], 'abc', url.replace('abc', 'other'))).toThrow()
+    for (const bad of [{ deleteSheet: { sheetId: 1 } }, { deleteDimension: { range: {} } }, { updateCells: { range: { sheetId: 1 }, fields: '*' } }, { updateCells: { ...good.updateCells, fields: '*' } }, { insertDimension: { range: { dimension: 'ROWS', startIndex: 1, endIndex: 9 } } }, { ...good, deleteSheet: {} }]) expect(send([good, bad])).toThrow()
+    expect(send([])).toThrow()
+  })
   it('allows reading, copying and its own file', () => {
     assertAllowed('https://sheets.googleapis.com/v4/spreadsheets/abc', 'GET')
     assertAllowed(`${D}/drive/v3/files/abc/copy?fields=id`, 'POST')
-    assertAllowed(`${D}/upload/drive/v3/files/mine?uploadType=media`, 'PATCH', 'mine')
+    assertAllowed(`${D}/upload/drive/v3/files/mine?uploadType=media`, 'PATCH', { ownFileId: 'mine' })
   })
 })
 
@@ -473,4 +486,127 @@ it('money boxes show pounds and commas, and read back to the same figure', () =>
   expect(moneyBox(317_459.7399)).toBe('£317,459.74')
   expect(moneyBox(null)).toBe('')
   expect(moneyBox(0)).toBe('£0')
+})
+
+describe('changing the sheet', () => {
+  /** A small stand-in for Google Sheets: holds formulas and values, and applies the app's requests. */
+  const start = () => {
+    const raw = demoSheet(DAY)
+    raw.Assumptions = [...raw.Assumptions, [], ['Property'], ['Property', 'Holder', 'Value', 'As at'], ['Home', '', 400_000, SERIAL - 50]]
+    raw['Our Portfolio'][8][10] = 5_000 // a number a formula uses
+    raw['Gifts: Robin'].splice(4, 0, [])
+    const at = raw.Dividends.findIndex((r) => r[0] === 'Holding' && r[1] === 'Dividend')
+    raw.Dividends = [...raw.Dividends.slice(0, at), ...raw.Dividends.slice(at).map((r, i) => [r[0], r[1], r[2], i ? '' : 'Amount paid, from voucher (£)', r[3], r[4], r[5]]), ['', '', '', '', '', '', '']]
+    const grid: Record<string, unknown[][]> = structuredClone(raw)
+    grid['Our Portfolio'][7][4] = '=1+1'
+    grid.Dividends.slice(at + 1).forEach((r, i) => { r[4] = `=D${at + 2 + i}` })
+    raw[FORMULAS] = ['Our Portfolio', 'Dividends'].map((t) => [t, formulaCells(grid[t] as never)])
+    return { raw, grid, s: parseSheet(raw) }
+  }
+  type Box = ReturnType<typeof start>
+  const lookIn = ({ raw, grid }: Box, tab: string): Look => (r, c) => { const f = grid[tab][r]?.[c]; const formula = typeof f === 'string' && f.startsWith('='); return { value: raw[tab][r]?.[c] ?? '', formula: formula ? f : '', isDate: false } }
+  const apply = (box: Box, c: Change) => {
+    const look = lookIn(box, c.tab)
+    expect(differences(c, look)).toEqual([])
+    const body = { requests: requests(c, { sheet: 1, log: 2 }, look, logRows(c, c.tab, 'Tester', SERIAL)) }
+    expect(onlyEdits(JSON.parse(JSON.stringify(body)))).toBe(true)
+    for (const q of body.requests as any[]) {
+      if (q.insertDimension) for (const g of [box.raw, box.grid]) g[c.tab].splice(q.insertDimension.range.startIndex, 0, [])
+      if (q.updateCells) {
+        const { rowIndex: r, columnIndex: col } = q.updateCells.start, v = q.updateCells.rows[0].values[0].userEnteredValue ?? {}
+        const val = v.numberValue ?? v.stringValue ?? v.formulaValue ?? ''
+        for (const g of [box.raw, box.grid]) { g[c.tab][r] ??= []; g[c.tab][r][col] = val }
+      }
+    }
+    expect(landed(c, look)).toBe(true)
+    return parseSheet(box.raw)
+  }
+  const pick = (s: ReturnType<typeof parseSheet>, account: string, holder: string) => s.holdings.find((h) => h.account === account && h.holder === holder)!
+
+  it('updates one holding, stamps the date, logs it and undoes it', () => {
+    const box = start(), h = pick(box.s, 'Easy access', 'Alex')
+    const c = holdingForm(box.raw, h, DAY).review({ Amount: 25_000.5, 'Fixed Interest': 0.035 })
+    expect(c.cells.map((x) => [a1(x.row, x.col), x.after])).toEqual([['E2', 25_000.5], ['G2', 0.035], ['L2', SERIAL]])
+    expect(logRows(c, 'Our Portfolio', 'Tester', 1).map((r) => r.slice(2, 6))).toEqual([['E2', 'Bank A, Easy access: Value', 24_000, 25_000.5], ['G2', 'Bank A, Easy access: Interest rate (%)', '3%', '3.5%']])
+    const before = structuredClone(box.raw)
+    expect(pick(apply(box, c), 'Easy access', 'Alex')).toMatchObject({ amount: 25_000.5, rate: 0.035, updated: DAY })
+    apply(box, undo(c))
+    expect(box.raw).toEqual(before)
+  })
+  it('records a check when nothing changed', () => {
+    const box = start(), form = holdingForm(box.raw, pick(box.s, 'Easy access', 'Alex'), DAY)
+    expect(form.review({}).cells.map((x) => [x.label, x.silent])).toEqual([['Last updated', false]])
+  })
+  it('stops when the cell, the row or a heading is not what was read', () => {
+    const box = start(), c = holdingForm(box.raw, pick(box.s, 'Easy access', 'Alex'), DAY).review({ Amount: 1 })
+    const spoil = (r: number, col: number, v: string | number) => { const b = start(); b.raw['Our Portfolio'][r][col] = v; return differences(c, lookIn(b, 'Our Portfolio')).length }
+    expect([spoil(1, 4, 24_001), spoil(1, 0, 'Other'), spoil(0, 4, 'Paid in')]).toEqual([1, 1, 1])
+    const f = start(); f.grid['Our Portfolio'][1][4] = '=2*3'
+    expect(differences(c, lookIn(f, 'Our Portfolio'))).toHaveLength(1)
+  })
+  it('locks formulas and numbers that formulas use', () => {
+    const { raw, s } = start()
+    const locked = (account: string) => holdingForm(raw, pick(s, account, 'Alex'), DAY).fields.filter((f) => f.locked).map((f) => f.id)
+    expect([locked('Company shares'), locked('Growth VCT')]).toEqual([['Amount'], ['Notes']])
+    expect(() => holdingForm(raw, pick(s, 'Company shares', 'Alex'), SERIAL).review({ Amount: 5 }).cells.map((c) => c.label)).not.toThrow()
+    expect(holdingForm(raw, pick(s, 'Company shares', 'Alex'), DAY).review({ Amount: 5 }).cells.map((c) => c.label)).toEqual(['Last updated'])
+    expect(canClose(raw, pick(s, 'Company shares', 'Alex'))).toBe(false)
+  })
+  it('moves the money when an account closes, so the total only gains the interest', () => {
+    const box = start(), h = box.s.holdings.find((x) => x.institute === 'Bank B')!, to = pick(box.s, 'Easy access', 'Alex')
+    const form = closeForm(box.raw, box.s, h, DAY)
+    expect(form.fields[1].options!.some(([, l]) => l.includes('Company shares'))).toBe(false)
+    const total = (s: typeof box.s) => s.holdings.reduce((a, x) => a + (x.amount ?? 0), 0)
+    const was = total(box.s), c = form.review({ paid: 83_600, to: to.key })
+    const after = apply(box, c)
+    expect(total(after) - was).toBe(3_600)
+    expect(after.holdings.find((x) => x.institute === 'Bank B')).toMatchObject({ amount: 0, matures: null })
+    expect(form.review({}).warn).toContain('lowers your total')
+  })
+  it('adds an account inside the list, refuses a second one, and reuses the row after an undo', () => {
+    const box = start(), form = accountForm(box.raw, box.s, DAY)
+    const typed = { Institute: 'Bank Z', Account: 'New saver', Holder: 'Sam', Type: 'GIA', 'Asset class': 'Cash savings', Amount: 500, Maturing: SERIAL + 365 }
+    const c = form.review(typed), last = Math.max(...box.s.holdings.map((h) => h.row))
+    expect(c.insertAt).toBe(last)
+    expect(c.cells.filter((x) => x.kind === 'formula').map((x) => x.after)).toEqual(['=E10*G10', '=E10*I10', '=IF(N10="",,E10-N10)'])
+    expect(c.cells.filter((x) => x.after === '').map((x) => x.label)).toEqual(['Fixed Interest', 'Potential Interest', 'Notes', 'Paid in'])
+    const after = apply(box, c)
+    expect(after.holdings.map((h) => h.account).slice(-2)).toEqual(['New saver', 'Old saver'])
+    expect(logRows(c, 'x', 'y', 1)).toHaveLength(1)
+    expect(() => accountForm(box.raw, after, DAY).review(typed)).toThrow(FormProblem)
+    const gone = apply(box, undo(c))
+    expect(gone.holdings).toHaveLength(box.s.holdings.length)
+    box.raw[FORMULAS] = []
+    expect(accountForm(box.raw, gone, DAY).review(typed).insertAt).toBeUndefined()
+  })
+  it('adds a gift above the total and a dividend in a prepared row', () => {
+    const box = start()
+    const g = giftForm(box.raw, DAY)!.review({ date: SERIAL - 3, item: 'Wedding', amount: 5_000, regular: 'yes' })
+    expect(apply(box, g).gifts.find((x) => x.item === 'Wedding')).toMatchObject({ amount: 5_000, exempt: true, day: DAY - 3 })
+    expect(() => giftForm(box.raw, DAY)!.review({ date: SERIAL - 3, item: 'x', amount: 1 })).toThrow('no empty row')
+    const d = dividendForm(box.raw, box.s, DAY)!
+    expect(() => d.review({ holding: 'Growth VCT', date: SERIAL + 2, amount: 1 })).toThrow('future')
+    expect(() => d.review({ holding: 'Growth VCT', date: SERIAL - 200, amount: 1 })).toThrow('already')
+    const c = d.review({ holding: 'Growth VCT', date: SERIAL - 1, amount: 1_700 })
+    expect(c.cells[0].row).toBe(box.raw.Dividends.length - 1)
+    apply(box, c)
+    expect(() => dividendForm(box.raw, box.s, DAY)!.review({ holding: 'Growth VCT', date: SERIAL, amount: 1 })).toThrow('no prepared empty row')
+  })
+  it('changes estimates, home, pensions, interest and papers', () => {
+    const box = start()
+    const guess = box.s.dividends.find((x) => x.estimated)!
+    expect(confirmForm(box.raw, guess)!.review({ paid: 119.5 }).cells).toMatchObject([{ row: guess.row, col: 3, after: 119.5 }])
+    expect(apply(box, homeForm(box.raw, DAY)!.review({ Value: 420_000 })).home).toBe(420_000)
+    expect(apply(box, pensionForm(box.raw, box.s.pensions[0])!.review({ 'Paid from age': '60' })).pensions[0].from).toBe('60')
+    expect(apply(box, interestForm(box.raw, 'Bank B', 'Sam', '2025/26')!.review({ interest: 3_600 })).taxReturns!.interest.rows[1].values).toEqual([2_100, 2_800, 3_600, null])
+    expect(apply(box, paperForm(box.raw, 'Fund tax report')!.review({ status: 'Have it' })).taxReturns!.papers.list[2].have).toBe(true)
+  })
+  it('refuses private numbers, future gifts and slips of the decimal point', () => {
+    const f = { id: 'x', label: 'Notes', kind: 'text' as const, value: '' }
+    for (const bad of ['Account 12345678', 'QQ 12 34 56 C', 'sort 12-34-56']) expect(() => clean(f, bad)).toThrow('Leave it out')
+    expect(clean(f, 'Closed 28/12/2026, £120,000')).toBe('Closed 28/12/2026, £120,000')
+    expect(() => clean({ ...f, kind: 'percent' }, 4.5)).toThrow('decimal')
+    const box = start()
+    expect(holdingForm(box.raw, pick(box.s, 'Easy access', 'Alex'), DAY).review({ Amount: 240_000 }).warn).toContain('10.0 times')
+  })
 })

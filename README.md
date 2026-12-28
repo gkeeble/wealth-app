@@ -4,7 +4,8 @@ A private, installable view of a wealth spreadsheet kept in Google Sheets. This 
 
 ## How it works
 
-- `src/core/google.ts` is the only code that talks to Google. `assertAllowed` blocks any request that could change the sheet.
+- `src/core/google.ts` is the only code that talks to Google. `assertAllowed` blocks every change except to files the app made and single-cell edits to the chosen sheet.
+- `src/core/edit.ts` builds every edit: which cells, what they held when read, and what they will hold. `writeChange` in `google.ts` reads those cells again, stops if anything differs, writes them with their Change Log rows in one request, and reads them back. Formulas are never overwritten.
 - `src/core/sheet.ts` reads the tabs by their headings. `src/core/wealth.ts` holds every calculation, so tools cannot disagree.
 - `src/core/tax.ts` holds the tax rules as data, with a source and check date for each. `src/core/plan.ts` runs a plan year by year from today to the second death.
 - `src/core/pay.ts` reads the payslips and works out the pension allowance. `src/core/ways.ts` lists other ways to pay less tax.
@@ -26,3 +27,5 @@ Turn on the Google Sheets, Google Drive and Google Picker APIs. The app asks for
 ## Commands
 
 `npm run dev`, `npm test`, `npm run build`
+
+Test edits against a mocked sheet or a copy, never the real one.

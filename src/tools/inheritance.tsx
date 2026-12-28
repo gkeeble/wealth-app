@@ -1,9 +1,12 @@
 import { useState } from 'preact/hooks'
 import { daysAway, money, moneyShort, pct, showDay } from '../core/format'
+import { giftForm, homeForm } from '../core/edit'
 import { ageOn, homeOf } from '../core/plan'
+import { useStore } from '../core/store'
 import { bandsNow, estateTax, RULES } from '../core/tax'
 import { totalOf } from '../core/wealth'
 import { Columns } from './charts'
+import { Edit } from './edit'
 import { Pills } from './parts'
 import { Amount, Slide, type PlanView } from './planning'
 
@@ -12,6 +15,7 @@ const CHANGE = Date.UTC(2027, 3, 6) / 86_400_000
 const sevenOn = (day: number) => { const d = new Date(day * 86_400_000); return Date.UTC(d.getUTCFullYear() + 7, d.getUTCMonth(), d.getUTCDate()) / 86_400_000 }
 
 export function Inheritance({ v }: { v: PlanView }) {
+  const { raw } = useStore().vault
   const { plan, plans: { facts }, result, items, sheet, day, show, people, setPlan, setFacts, worker } = v
   const [when, setWhen] = useState<'now' | 'after' | 'end'>(day < CHANGE ? 'after' : 'end')
   const [age, setAge] = useState('')
@@ -69,12 +73,14 @@ export function Inheritance({ v }: { v: PlanView }) {
       <section class="card stack"><h2>Your home and debts</h2>
         <div class="fields"><Amount label="Home value today" hint={facts.home == null && sheet.home != null ? '(from your sheet)' : ''} value={homeValue} show={show} set={(n) => setFacts({ home: n })} /><Amount label="Mortgage and other debts" value={facts.debts} show={show} set={(n) => setFacts({ debts: n ?? 0 })} />
           <label class="inline"><input type="checkbox" checked={facts.toChildren} onChange={(ev) => setFacts({ toChildren: ev.currentTarget.checked })} />The home goes to children or grandchildren</label></div>
+        {raw && sheet.home != null && <Edit label="Update the value in your sheet" make={() => homeForm(raw, day)} saved={() => setFacts({ home: null })} />}
         <p class="mu sm">The app assumes your wills leave everything to each other first, that you are married or civil partners, and that the home keeps pace with inflation. The plan never sells the home to pay for spending. Other property is not included.</p></section>
     </>
   )
 }
 
 function Gifts({ v: { sheet, day, show } }: { v: PlanView }) {
+  const { raw } = useStore().vault
   const [open, setOpen] = useState(-1)
   const live = sheet.gifts.filter((g) => !g.exempt && sevenOn(g.day) > day), exempt = sheet.gifts.filter((g) => g.exempt)
   return (
@@ -87,6 +93,7 @@ function Gifts({ v: { sheet, day, show } }: { v: PlanView }) {
           {open === i && <span class="mu sm">Stops counting in {daysAway(end, day).toLowerCase()}. Until then it uses part of the tax-free band. Only gifts above that band are taxed, at {pct(RULES.estateRate * RULES.giftRate[years]).replace('.0', '')} for a gift this old.</span>}</button>) })}</div>
       {exempt.length > 0 && <details><summary>{exempt.length} {exempt.length === 1 ? 'gift' : 'gifts'} marked as regular gifts out of income</summary>{exempt.map((g) => <p class="line split"><span>{g.to}, {g.item}<br /><span class="mu sm">{showDay(g.day)}</span></span><strong>{money(g.amount, show)}</strong></p>)}
         <p class="mu sm">Left out of the tax, as the sheet marks them. HMRC decides after a death, so keep records showing they came from spare income.</p></details>}
+      {raw && <Edit label="Add a gift" make={() => giftForm(raw, day)} />}
       <p class="mu sm">The £3,000 yearly allowance for gifts is not taken off, so the app may count slightly too much. Gifts are set against the last person to die, whoever made them.</p></section>
   )
 }

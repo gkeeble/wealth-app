@@ -1,8 +1,10 @@
 import { useState } from 'preact/hooks'
 import { daysAway, money, moneyShort, quiet, showDay, today } from '../core/format'
+import { interestForm, paperForm } from '../core/edit'
 import { actions, useStore } from '../core/store'
 import { compare, currentReturn, deadline, interestToEnter, isCount, isGap, isInterestTotal, isOpen, lastChange, lineGap, PAGES, yearEnd, yearStart, type Entry, type TaxLine, type TaxReturns } from '../core/taxreturn'
 import { Columns } from './charts'
+import { Edit } from './edit'
 import { Pills } from './parts'
 import { SaveTax } from './save'
 
@@ -14,6 +16,7 @@ const inSheet = () => { const link = actions.sheetLink(); return link ? <a href=
 function Return({ data, name, year, setYear, day, show }: { data: TaxReturns; name: string; year: string; setYear: (y: string) => void; day: number; show: boolean }) {
   const person = data.people.find((p) => p.name === name)!
   const [line, setLine] = useState('')
+  const { raw } = useStore().vault
   const [only, setOnly] = useState(false)
   const [open, setOpen] = useState('')
   const at = person.years.indexOf(year)
@@ -57,12 +60,11 @@ function Return({ data, name, year, setYear, day, show }: { data: TaxReturns; na
         <section class="card w3 stack side"><h2>{chosen.label}</h2>{detail}</section>
       </div>
       {interest.length > 0 && cell >= 0 && <section class="card stack"><div class="head"><h2>Interest received outside ISAs</h2>{inSheet()}</div>
-        <p class="mu">Enter these in the sheet from each provider’s yearly statement. The estimate uses today’s balances and rates, so it is a guide, not a figure for the return.</p>
-        <table class="holdings"><thead><tr><th scope="col">Provider</th><th scope="col">{year}</th><th scope="col" class="n">Estimate for a year now</th></tr></thead><tbody>{interest.map((r) => <tr><th scope="row">{r.provider}<span class="mu sm">{quiet(r.note, show)}</span></th>
+        <p class="mu">Take these from each provider’s yearly statement. The estimate uses today’s balances and rates, so it is a guide, not a figure for the return.</p>
+        <table class="holdings"><thead><tr><th scope="col">Provider</th><th scope="col">{year}</th><th scope="col" class="n">Estimate for a year now</th></tr></thead><tbody>{interest.map((r) => <tr><th scope="row">{r.provider}<span class="mu sm">{quiet(r.note, show)}</span>{raw && <Edit plain label={`Enter ${year}`} make={() => interestForm(raw, r.provider, r.holder, year)} />}</th>
           <td data-l={year}>{isGap(r.values[cell]) ? <span class="tag">Not entered</span> : words(r.values[cell], '', show)}</td><td data-l="Estimate now" class="n">{r.estimate == null ? <span class="mu">None</span> : money(r.estimate, show)}</td></tr>)}</tbody></table></section>}
       {papers.length > 0 && <section class="card stack"><div class="head"><h2>Papers for {year}</h2>{inSheet()}</div>
-        <div>{[...papers].sort((a, b) => +a.have - +b.have).map((p) => <button key={p.name} class={open === p.name ? 'pick on' : 'pick'} aria-expanded={open === p.name} onClick={() => setOpen(open === p.name ? '' : p.name)}><span class="split"><span>{p.name}</span><span class={p.have ? 'tag good' : 'tag'}>{p.status || 'To get'}</span></span>{open === p.name && <span class="mu sm">{quiet(p.where, show)}{p.who === 'Both' && '. Needed for each of you.'}</span>}</button>)}</div>
-        <p class="mu sm">Change a status on the sheet’s Tax Return tab, then refresh here.</p></section>}
+        <div>{[...papers].sort((a, b) => +a.have - +b.have).map((p) => <div key={p.name}><button class={open === p.name ? 'pick on' : 'pick'} aria-expanded={open === p.name} onClick={() => setOpen(open === p.name ? '' : p.name)}><span class="split"><span>{p.name}</span><span class={p.have ? 'tag good' : 'tag'}>{p.status || 'To get'}</span></span>{open === p.name && <span class="mu sm">{quiet(p.where, show)}{p.who === 'Both' && '. Needed for each of you.'}</span>}</button>{open === p.name && raw && <Edit label="Change the status" make={() => paperForm(raw, p.name)} />}</div>)}</div></section>}
     </>
   )
 }

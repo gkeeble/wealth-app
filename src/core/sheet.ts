@@ -16,6 +16,7 @@ export const TABS: Record<string, { find: (title: string) => boolean; cells: str
   Dividends: { find: (t) => t === 'Dividends', cells: 'A1:P1000' },
   'Tax Return': { find: (t) => t === 'Tax Return', cells: 'A1:I200' },
   Pay: { find: (t) => t === 'Pay', cells: 'A1:M400' },
+  'Change Log': { find: (t) => t === 'Change Log', cells: 'A1:I3000' },
   'Share pool': { find: (t) => / CGT$/.test(t), cells: 'A1:C40' },
 }
 /** Gift tabs are named after the person, so any one-word tab not listed above may be one. parseSheet keeps only those with the right headings. */
@@ -25,6 +26,8 @@ const REQUIRED = ['Our Portfolio', 'History']
 
 export interface Holding {
   key: string
+  /** Its row on Our Portfolio, counted from 0, so an edit can find it again. */
+  row: number
   institute: string
   account: string
   type: string
@@ -39,9 +42,11 @@ export interface Holding {
 }
 export interface HistoryRow { key: string; day: Day; value: number; flow: number }
 export interface KeyDate { event: string; day: Day }
-export interface Dividend { holding: string; day: Day; amount: number; taxYear: string; estimated: boolean }
+export interface Dividend { holding: string; day: Day; amount: number; taxYear: string; estimated: boolean; row: number }
 /** A final salary or State Pension: an income for life, so it has no value to add to the total. */
 export interface PensionIncome { name: string; holder: string; yearly: number | null; from: string; note: string }
+/** One row of the Change Log. */
+export interface Logged { day: Day; tab: string; cell: string; item: string; from: Cell; to: Cell; by: string }
 /** Who owns each holding on the Dividends tab, and how it is taxed. */
 export interface Payer { name: string; holder: string; tax: string }
 export interface Vct {
@@ -76,20 +81,22 @@ export interface Sheet {
   vct: Vct | null
   /** Pooled cost of the company shares, used for the gain or loss. */
   shareCost: number | null
+  /** The newest changes first. */
+  log: Logged[]
   staleAfterDays: number
   maturingWithinDays: number
 }
 
 export class SheetProblem extends Error {}
 
-const text = (c: Cell) => (c == null ? '' : String(c).trim())
+export const text = (c: Cell) => (c == null ? '' : String(c).trim())
 const num = (c: Cell) => (typeof c === 'number' && Number.isFinite(c) ? c : null)
 const day = (c: Cell) => (typeof c === 'number' && c > 0 ? fromSheetDay(c) : null)
 const keyOf = (institute: string, account: string, type: string, holder: string) =>
   [institute, account, type, holder].map((s) => s.toLowerCase()).join('|')
 
 /** Finds columns by their heading, so moving a column in the sheet does not mix up figures. */
-function table(rows: Cell[][], tab: string, needed: string[]) {
+export function table(rows: Cell[][], tab: string, needed: string[]) {
   const at = rows.findIndex((r) => needed.every((n) => r.some((c) => text(c) === n)))
   if (at < 0) throw new SheetProblem(`The ${tab} tab has changed. The app needs these column headings: ${needed.join(', ')}.`)
   const head = rows[at].map(text)
@@ -97,10 +104,10 @@ function table(rows: Cell[][], tab: string, needed: string[]) {
     const i = head.indexOf(name)
     return i < 0 ? undefined : r[i]
   }
-  return { body: rows.slice(at + 1), col }
+  return { body: rows.slice(at + 1), col, head, at }
 }
 
-function findLabel(rows: Cell[][], label: string) {
+export function findLabel(rows: Cell[][], label: string) {
   for (let r = 0; r < rows.length; r++) {
     const c = rows[r].findIndex((x) => text(x) === label)
     if (c >= 0) return { r, c }
@@ -114,7 +121,7 @@ export function parseSheet(raw: RawSheet): Sheet {
   const p = table(raw['Our Portfolio'], 'Our Portfolio', ['Institute', 'Account', 'Type', 'Holder', 'Amount'])
   const holdings: Holding[] = []
   const seen = new Set<string>()
-  for (const r of p.body) {
+  for (const [i, r] of p.body.entries()) {
     const [institute, account, type, holder] = ['Institute', 'Account', 'Type', 'Holder'].map((h) => text(p.col(r, h)))
     if (!institute && !account) continue // totals and notes below the table
     let key = keyOf(institute, account, type, holder)
@@ -122,7 +129,7 @@ export function parseSheet(raw: RawSheet): Sheet {
     seen.add(key)
     const amount = p.col(r, 'Amount')
     holdings.push({
-      key, institute, account, type, holder,
+      key, row: p.at + 1 + i, institute, account, type, holder,
       assetClass: text(p.col(r, 'Asset class')) || 'Not set',
       amount: text(amount) === '' ? 0 : num(amount),
       matures: day(p.col(r, 'Maturing')),
@@ -165,11 +172,11 @@ export function parseSheet(raw: RawSheet): Sheet {
   const dividends: Dividend[] = []
   if (raw.Dividends?.length) {
     const d = table(raw.Dividends, 'Dividends', ['Holding', 'Payment date', 'Amount used (£)'])
-    for (const r of d.body) {
+    for (const [i, r] of d.body.entries()) {
       const when = day(d.col(r, 'Payment date'))
       const amount = num(d.col(r, 'Amount used (£)'))
       if (when == null || amount == null) continue
-      dividends.push({ holding: text(d.col(r, 'Holding')), day: when, amount, taxYear: text(d.col(r, 'Tax year')), estimated: text(d.col(r, 'Status')) === 'Estimated' })
+      dividends.push({ holding: text(d.col(r, 'Holding')), day: when, amount, taxYear: text(d.col(r, 'Tax year')), estimated: text(d.col(r, 'Status')) === 'Estimated', row: d.at + 1 + i })
     }
   }
 
@@ -246,12 +253,19 @@ export function parseSheet(raw: RawSheet): Sheet {
   }
   gifts.sort((x, y) => x.day - y.day)
 
+  const log: Logged[] = []
+  for (const r of (raw['Change Log'] ?? []).slice(1).reverse()) {
+    const when = day(r[0])
+    if (when != null) log.push({ day: when, tab: text(r[1]), cell: text(r[2]), item: text(r[3]), from: r[4], to: r[5], by: text(r[8]) })
+    if (log.length === 40) break
+  }
+
   const setting = (name: string, otherwise: number) => {
     const row = (raw.Assumptions ?? []).find((r) => text(r[0]) === name)
     return (row && num(row[1])) ?? otherwise
   }
   return {
-    holdings, history, keyDates, dividends, payers, gifts, pensions, home, inside, vct,
+    holdings, history, keyDates, dividends, payers, gifts, pensions, home, inside, vct, log,
     taxReturns: parseTaxReturn(raw['Tax Return']),
     pay: parsePay(raw.Pay),
     shareCost: num(beside(raw['Share pool'], 'Cost of the pool')),

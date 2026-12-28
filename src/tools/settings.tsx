@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks'
 import { showTime } from '../core/format'
 import { actions, useStore } from '../core/store'
+import { Changes } from './edit'
 import { tools } from './registry'
 
 export const THEME = 'wealth.theme'
@@ -19,8 +20,9 @@ export function Settings() {
   return (
     <>
       <section class="card stack"><h2>Your sheet</h2>
-        <p>{app.sheet ? <>The app reads <strong>{app.sheet.name}</strong> and never changes it.{s.vault.readAt && ` Last read ${showTime(s.vault.readAt)}.`}</> : 'No sheet chosen yet.'}</p>
+        <p>{app.sheet ? <>The app reads <strong>{app.sheet.name}</strong>.{s.vault.readAt && ` Last read ${showTime(s.vault.readAt)}.`}</> : 'No sheet chosen yet.'}</p>
         <div class="row"><button disabled={off} onClick={() => actions.refresh()}>Refresh</button><button disabled={off} onClick={() => actions.refresh(true)}>Choose another sheet</button></div></section>
+      <Changes />
       <section class="card stack"><h2>Backups</h2>
         <p>{app.backup ? `Last backup ${showTime(app.backup.at)}.` : 'No backup yet.'} A copy of the sheet and your settings goes in the “Wealth app backups” folder in your Google Drive the first time you use each new version.</p>
         <div class="row"><button disabled={off} onClick={actions.backUpNow}>Back up now</button><button disabled={off} onClick={actions.exportAll}>Download as Excel</button></div></section>
