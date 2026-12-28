@@ -67,6 +67,8 @@ export function trend(sheet: Sheet, total: number, day: Day, holder?: string): P
   return [...totals].map(([d, value]) => ({ day: d, value })).sort((a, b) => a.day - b.day)
 }
 
+/** Earliest maturity date first. Holdings with no date come last, largest first. */
+export const byMaturity = (a: Valued, b: Valued) => (a.matures ?? Infinity) === (b.matures ?? Infinity) ? b.value - a.value : (a.matures ?? Infinity) - (b.matures ?? Infinity)
 export const maturing = (items: Valued[]) =>
   items.filter((h) => h.matures != null && h.value > 0).sort((a, b) => a.matures! - b.matures!)
 

@@ -3,7 +3,7 @@ import { daysAway, money, moneyChange, pct, quiet, showDay, today, type Day } fr
 import type { Sheet } from '../core/sheet'
 import { accountForm, canClose, closeForm, confirmForm, dividendForm, holdingForm, pensionForm } from '../core/edit'
 import { actions, useStore } from '../core/store'
-import { chartGroups, dividendTotals, growthSteps, holders, totalOf, trend, trendOf, valueHoldings, type Valued } from '../core/wealth'
+import { byMaturity, chartGroups, dividendTotals, growthSteps, holders, totalOf, trend, trendOf, valueHoldings, type Valued } from '../core/wealth'
 import { Donut, PaidIn } from './charts'
 import { Edit } from './edit'
 import { Income } from './income'
@@ -11,7 +11,8 @@ import { Bars, Few, Owners, Pills } from './parts'
 import { Risk } from './risk'
 import { Trend } from './trend'
 
-const SORTS = [['value', 'Largest first'], ['name', 'By name'], ['updated', 'Oldest value first']] as const
+const SORTS = [['value', 'Largest first'], ['name', 'By name'], ['updated', 'Oldest value first'], ['matures', 'Maturing soonest first']] as const
+type Sort = (typeof SORTS)[number][0]
 
 const GROUPS = [['assetClass', 'Asset class'], ['type', 'Account type'], ['institute', 'Provider'], ['holder', 'Owner']] as const
 type Group = (typeof GROUPS)[number][0]
@@ -45,7 +46,7 @@ function Holdings({ items, everyone, sheet, day, show, owner }: { items: Valued[
   const [group, setGroup] = useState<Group>('assetClass')
   const [picked, setPicked] = useState('')
   const [range, setRange] = useState<string>('')
-  const [sort, setSort] = useState<'value' | 'name' | 'updated'>('value')
+  const [order, setSort] = useState<Sort>('value')
   const [open, setOpen] = useState('')
   const [empty, setEmpty] = useState(false)
   const by = (h: Valued) => h[group] || 'Not set'
@@ -57,8 +58,10 @@ function Holdings({ items, everyone, sheet, day, show, owner }: { items: Valued[
   const chosen = slices.find((g) => g.name === picked)
   const all = items.filter((h) => !chosen || chosen.names.includes(by(h)))
   const none = all.filter((h) => h.value === 0 && !h.missing)
-  const rows = all.filter((h) => empty || !none.includes(h)).sort((a, b) =>
-    sort === 'name' ? a.account.localeCompare(b.account) : sort === 'updated' ? (a.updated ?? -1) - (b.updated ?? -1) || b.value - a.value : b.value - a.value)
+  const listed = all.filter((h) => empty || !none.includes(h)), dated = listed.some((h) => h.matures != null)
+  const sort = order === 'matures' && !dated ? 'value' : order
+  const rows = listed.sort((a, b) =>
+    sort === 'matures' ? byMaturity(a, b) : sort === 'name' ? a.account.localeCompare(b.account) : sort === 'updated' ? (a.updated ?? -1) - (b.updated ?? -1) || b.value - a.value : b.value - a.value)
   const total = totalOf(all)
   const largest = Math.max(...rows.map((h) => h.value), 1)
   const points = chosen ? trendOf(sheet, all, day) : trend(sheet, worth, day, owner || undefined)
@@ -77,7 +80,7 @@ function Holdings({ items, everyone, sheet, day, show, owner }: { items: Valued[
       </div>
       <div class="split mid-row">
         {chosen ? <button onClick={() => setPicked('')}>Showing {chosen.name}. Show everything</button> : <span class="mu">Tap a slice above to see only those holdings.</span>}
-        <label class="inline">Sort<select value={sort} onChange={(e) => setSort(e.currentTarget.value as 'value')}>{SORTS.map(([v, l]) => <option value={v}>{l}</option>)}</select></label>
+        <label class="inline">Sort<select value={sort} onChange={(e) => setSort(e.currentTarget.value as Sort)}>{SORTS.filter(([v]) => v !== 'matures' || dated).map(([v, l]) => <option value={v}>{l}</option>)}</select></label>
       </div>
       <section class="card">
         <div class="split"><h2>{rows.length} holdings</h2><strong>{money(total, show)}</strong></div>
@@ -86,7 +89,7 @@ function Holdings({ items, everyone, sheet, day, show, owner }: { items: Valued[
             const paid = cost(h)
             const old = h.updated == null || day - h.updated > sheet.staleAfterDays
             return (<>
-              <tr key={h.key}><th scope="row"><button class="link" aria-expanded={open === h.key} onClick={() => setOpen(open === h.key ? '' : h.key)}>{h.account}</button><span class="mu sm">{h.institute}, {h.type}{h.matures ? `, matures ${showDay(h.matures)}` : ''}</span>{h.value > 0 && <i class="mini" style={{ width: `${(h.value / largest) * 100}%`, background: colorOf(h) }} />}</th>
+              <tr key={h.key}><th scope="row"><button class="link" aria-expanded={open === h.key} onClick={() => setOpen(open === h.key ? '' : h.key)}>{h.account}</button><span class="mu sm">{h.institute}, {h.type}{h.matures ? `, matures ${showDay(h.matures)}${sort === 'matures' ? ` (${daysAway(h.matures, day).toLowerCase()})` : ''}` : ''}</span>{h.value > 0 && <i class="mini" style={{ width: `${(h.value / largest) * 100}%`, background: colorOf(h) }} />}</th>
                 <td data-l="Owner">{h.holder}</td>
                 <td data-l="Value" class="n"><strong>{h.missing ? 'Error in sheet' : money(h.value, show)}</strong>{h.standInFrom != null && <span class="mu sm">from {showDay(h.standInFrom)}</span>}</td>
                 <td data-l={saves(h) ? 'Interest' : 'Growth'} class="n">{h.rate ? <>{money(h.value * h.rate, show)} a year<span class="mu sm">{pct2(h.rate)}</span></> : saves(h) ? <span class="mu">No set rate</span> : paid ? <>{moneyChange(h.value - paid, show)}<span class="mu sm">{pct((h.value - paid) / paid)}</span></> : <span class="mu">Not known</span>}</td>

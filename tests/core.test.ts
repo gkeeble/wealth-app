@@ -16,7 +16,7 @@ import { a1, accountForm, canClose, clean, closeForm, confirmForm, differences, 
 import { movable, waysToSave } from '../src/core/ways'
 import { bandsFor, bandsNow, estateTax, homeBandPassed, personalTax } from '../src/core/tax'
 import { bankOf, measures, mixOf, reachOf, startingChoices, stress } from '../src/core/risk'
-import { chartGroups, dividendTotals, groupBy, growthSteps, maturing, outOfDate, rememberGood, totalOf, trend, trendOf, valueHoldings, withCost, yearlyInterest } from '../src/core/wealth'
+import { byMaturity, chartGroups, dividendTotals, groupBy, growthSteps, maturing, outOfDate, rememberGood, totalOf, trend, trendOf, valueHoldings, withCost, yearlyInterest } from '../src/core/wealth'
 
 const DAY = 20_800
 const SERIAL = DAY + 25_569
@@ -821,4 +821,11 @@ describe('sharing plans', () => {
     for (const bad of [{ ...good, role: 'writer' }, { ...good, role: 'owner' }, { type: 'anyone', role: 'reader' }, { ...good, type: 'domain' }, { ...good, transfer: true }]) expect(send(bad)).toThrow()
     expect(send({}, 'shared', 'DELETE')).toThrow()
   })
+})
+
+it('sorts holdings by maturity date, with undated ones last and largest first', () => {
+  const [one] = valueHoldings(parseSheet(demoSheet(DAY)), {})
+  const h = (account: string, matures: number | null, value: number) => ({ ...one, account, matures, value })
+  const list = [h('Undated small', null, 5), h('Later', DAY + 90, 50), h('Undated large', null, 70), h('Soon small', DAY + 9, 1), h('Soon large', DAY + 9, 2), h('Past', DAY - 1, 3)]
+  expect(list.sort(byMaturity).map((x) => x.account)).toEqual(['Past', 'Soon large', 'Soon small', 'Later', 'Undated large', 'Undated small'])
 })
