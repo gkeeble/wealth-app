@@ -84,6 +84,6 @@ export function demoSheet(now = today()): RawSheet {
     Assumptions: [['Assumptions'], ['Value is out of date after (days)', 30], ['Highlight maturities within (days)', 90], [], ['Pensions that pay an income'],
       ['Pension', 'Holder', 'Yearly amount', 'Paid from age', 'Note'], ['Old employer', 'Alex', 4_000, 65, 'Before tax'], ['State Pension', 'Alex', 12_000, 67, ''], [],
       ['Workplace pension choices'], ['Own payment', 'Holder', 'Company match', 'From National Insurance', 'Company total', 'Chosen now'],
-      [0.03, 'Alex', 0.03, 0, 0.03, 'No'], [0.05, 'Alex', 0.0625, 0, 0.0625, 'No'], [0.08, 'Alex', 0.0625, 0, 0.0625, 'Yes']],
+      [0.03, 'Alex', 0.03, 0, 0.03, 'No'], [0.05, 'Alex', 0.0625, 0, 0.0625, 'No'], [0.08, 'Alex', 0.0625, 0, 0.0625, 'Yes'], ['Cash instead of pension', 'Alex', '', '', 0.05, 'No']],
   }
 }

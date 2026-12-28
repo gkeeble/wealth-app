@@ -1,5 +1,5 @@
 import type { Day } from './format'
-import { latest } from './pay'
+import { basisOf } from './pay'
 import type { Sheet } from './sheet'
 import { bandsFor, estateTax, homeBandPassed, personalTax, RULES, type Gift } from './tax'
 import type { Valued } from './wealth'
@@ -110,12 +110,14 @@ export function payOf(sheet: Sheet, facts: Facts, name: string, day: Day) {
 }
 /** The home's value, from the facts or from the sheet, or null when neither has it. */
 export const homeOf = (sheet: Sheet, facts: Facts) => facts.home ?? sheet.home
+/** Whether someone gets cash instead of pension payments, from the payslips or the sheet. */
+export const takesCash = (sheet: Sheet, name: string) => sheet.pay?.holder === name && basisOf(sheet.pay, sheet.choices[name]).onCash != null
 /** Paid into the pension in a year by everyone, from the facts or from the newest payslip. */
 export function paidInOf(sheet: Sheet, facts: Facts, name: string) {
   if (facts.paidIn[name] != null) return facts.paidIn[name]
   if (sheet.pay?.holder !== name) return 0
-  const n = latest(sheet.pay)
-  return 12 * (n.own + n.employer)
+  const b = basisOf(sheet.pay, sheet.choices[name])
+  return b.onCash ? 0 : 12 * (b.own + b.employer)
 }
 export const isState = (name: string) => /^state pension$/i.test(name)
 /** Pensions that pay an income, with the age each starts, or null when nobody has said. */

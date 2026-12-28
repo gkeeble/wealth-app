@@ -246,7 +246,14 @@ export function parseSheet(raw: RawSheet): Sheet {
     const t = table(a.slice(offer.r + 1), 'Assumptions', ['Own payment', 'Holder', 'Company match', 'From National Insurance', 'Chosen now'])
     for (const r of t.body) {
       const [own, match, extra] = ['Own payment', 'Company match', 'From National Insurance'].map((c) => num(t.col(r, c)))
-      if (own == null) break
+      if (own == null) {
+        // A last row can give the cash paid in place of the pension. Its "Chosen now" is Yes, or Switched with a date.
+        const c = choices[text(t.col(r, 'Holder'))], rate = num(t.col(r, 'Company total')), said = text(t.col(r, 'Chosen now'))
+        if (!/^cash instead of pension$/i.test(text(t.col(r, 'Own payment')))) break
+        const d = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(said)
+        if (c && rate != null && rate > 0 && rate < 1) c.cash = { rate, asked: /^(yes|switched)\b/i.test(said), since: d ? Date.UTC(+d[3], +d[2] - 1, +d[1]) / 86_400_000 : null }
+        continue
+      }
       if (match == null || own <= 0) continue
       const c = (choices[text(t.col(r, 'Holder'))] ??= { steps: [], perOwn: 0, chosen: 0 })
       c.steps.push({ own, match })

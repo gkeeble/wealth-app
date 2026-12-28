@@ -8,10 +8,10 @@ import { newKey, openVault, saveVault, WrongPassphrase } from '../src/core/vault
 import { entries, monthDays, toIcs } from '../src/core/calendar'
 import { dividendsByMonth, ifNotRenewed, passiveIncome, yearlyTotal } from '../src/core/income'
 import { compare, currentReturn, deadline, interestToEnter, isOpen, lineGap, parseTaxReturn } from '../src/core/taxreturn'
-import { homeOf, runPlan, startingFacts, startingPlans } from '../src/core/plan'
+import { homeOf, paidInOf, runPlan, startingFacts, startingPlans } from '../src/core/plan'
 import { inHundred, PAST, pathOf, PATHS, summarise, swingOf } from '../src/core/market'
 import { actualGrowth, inForce, mergeLearning, monthlyDay, savedSheet, sawView, startedWith, startLearning, suggestions, type Learning } from '../src/core/learn'
-import { companyPays, compareChoices, fullMatch, salaryFrom, allowanceFor, allowanceYear, chargeOn, lastPound, latest, mostWithoutCharge, parsePay, worthOf } from '../src/core/pay'
+import { basisOf, bestMix, fullYear, companyPays, compareChoices, fullMatch, salaryFrom, allowanceFor, allowanceYear, chargeOn, lastPound, latest, mostWithoutCharge, parsePay, worthOf } from '../src/core/pay'
 import { a1, accountForm, canClose, clean, closeForm, confirmForm, differences, dividendForm, FormProblem, formulaCells, FORMULAS, giftForm, holdingForm, homeForm, interestForm, landed, logRows, onlyEdits, paperForm, pensionForm, requests, undo, type Change, type Look } from '../src/core/edit'
 import { movable, waysToSave } from '../src/core/ways'
 import { bandsFor, bandsNow, estateTax, homeBandPassed, personalTax } from '../src/core/tax'
@@ -471,6 +471,56 @@ describe('pension allowance', () => {
     expect(list[2].worth).toBeCloseTo(7_440 * 0.8 - 2_400 * 0.53)
     // 20% is £12,000 and brings £6,000, so £8,000 is over and taxed at 45%.
     expect(list[6].worth).toBeCloseTo(18_000 * 0.8 - 8_000 * 0.45 - 12_000 * 0.53)
+  })
+  describe('cash instead of pension', () => {
+    const c = { steps: [{ own: 0.05, match: 0.1 }, { own: 0.2, match: 0.1 }], perOwn: 0, chosen: 0.2, cash: { rate: 0.06, asked: false, since: null } }
+    const dated = (y: number, m: number, d: number) => ({ ...c, cash: { rate: 0.06, asked: true, since: Date.UTC(y, m - 1, d) / 86_400_000 } })
+    const value = { pay: 0.5, inside: 0.8 }
+    it('knows when it was asked for, and when a payslip shows it', () => {
+      expect(basisOf(pay, c)).toMatchObject({ own: 1_000, employer: 500, salary: 5_000, cash: 300, onCash: null, taxable: latest(pay).taxable })
+      expect(basisOf(pay, dated(2026, 12, 28)).onCash).toBe('asked')
+      // A choice made last tax year has ended, because April puts people back into the pension.
+      expect(basisOf(pay, dated(2026, 4, 5)).onCash).toBeNull()
+      expect(basisOf(pay, dated(2026, 4, 6)).onCash).toBe('asked')
+      const january = parsePay([...rows.slice(0, -1), ['', '2026/27', 10, 9 * 28_000 + 29_300, 0, 9_000, 4_500]])!
+      const b = basisOf(january, c)
+      expect(b).toMatchObject({ own: 1_000, employer: 500, salary: 5_000, cash: 300, onCash: 'shown' })
+      // One month so far had £1,000 not paid in and £300 of cash, so both come off to compare like with like.
+      expect(b.taxable).toBeCloseTo(9 * 28_000 + 28_000 + 2 * 30_000)
+      expect(allowanceYear(january, 'this', b.own, b.taxable, 0, b.employer, { stay: 0, cash: b.cash })).toMatchObject({ months: 1, total: 1_300 + 9 * 1_500, cash: 300 })
+      // The next tax year opens with cash months in the year before, and no pension on the newest payslip.
+      const april = parsePay([...rows.slice(0, -1), ...[10, 11, 12].map((m) => ['', '2026/27', m, 28_000 * m + 1_300 * (m - 9), 0, 9_000, 4_500]), ['', '2027/28', 1, 29_300, 0, 0, 0]])!
+      expect(basisOf(april, c).onCash).toBe('shown')
+      expect(basisOf(april, c).taxable).toBeCloseTo(12 * 28_000)
+      expect(allowanceYear(april, 'this', 1_000, 336_000, 0, 500, { stay: 0, cash: 300 }).total).toBe(0)
+      const back = parsePay([...rows.slice(0, -1), ...[10, 11, 12].map((m) => ['', '2026/27', m, 28_000 * m + 1_300 * (m - 9), 0, 9_000, 4_500]), ['', '2027/28', 1, 28_000, 0, 1_000, 500]])!
+      expect(basisOf(back, dated(2026, 12, 28))).toMatchObject({ onCash: null, own: 1_000 })
+      expect(basisOf(back, dated(2026, 12, 28)).taxable).toBeCloseTo(12 * 28_000)
+    })
+    it('values pension for some months, then cash', () => {
+      const x = fullYear(pay, c, 5_000, 400_000, 0, value, 0.2, 4)
+      // Four months of £1,000 and £500, then eight of £300.
+      expect(x).toMatchObject({ mine: 4_000, company: 2_000, cash: 2_400, over: 0, charge: 0 })
+      expect(x.worth).toBeCloseTo(6_000 * 0.8 - 4_000 * 0.5 + 2_400 * 0.5)
+      expect(fullYear(pay, c, 5_000, 400_000, 0, value, 0.2, 0).worth).toBeCloseTo(12 * 300 * 0.5)
+      expect(compareChoices(pay, c, 5_000, 400_000, 0, value)[0].worth).toBeCloseTo(1_800)
+    })
+    it('finds the best mix, and the best without a charge', () => {
+      const { best, free } = bestMix(pay, c, 5_000, 400_000, 0, value)
+      expect(free.over).toBe(0)
+      expect(best.worth).toBeGreaterThanOrEqual(free.worth)
+      for (const own of [0.05, 0.12, 0.2]) for (let m = 0; m <= 12; m++) expect(fullYear(pay, c, 5_000, 400_000, 0, value, own, m).worth).toBeLessThanOrEqual(best.worth + 1)
+    })
+    it('reads it from the sheet, and Retirement stops counting payments', () => {
+      const raw = demoSheet(DAY), put = (said: string) => parseSheet({ ...raw, Assumptions: raw.Assumptions.map((r) => (r[0] === 'Cash instead of pension' ? [...r.slice(0, 5), said] : r)) })
+      expect(put('No').choices.Alex.cash).toEqual({ rate: 0.05, asked: false, since: null })
+      expect(put('Switched 28/12/2026').choices.Alex.cash).toEqual({ rate: 0.05, asked: true, since: Date.UTC(2026, 11, 28) / 86_400_000 })
+      expect(put('Yes').choices.Alex).toMatchObject({ chosen: 0.08, cash: { asked: true, since: null } })
+      const facts = startingPlans().facts
+      expect(paidInOf(put('No'), facts, 'Alex')).toBeGreaterThan(0)
+      expect(paidInOf(put('Yes'), facts, 'Alex')).toBe(0)
+      expect(paidInOf(put('Yes'), { ...facts, paidIn: { Alex: 9_000 } }, 'Alex')).toBe(9_000)
+    })
   })
   it('reads the matching steps from the sheet', () => {
     const s = parseSheet(demoSheet(DAY))
