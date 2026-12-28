@@ -63,6 +63,7 @@ export function Risk({ items, sheet, day }: { items: Valued[]; sheet: Sheet; day
         <section class="card stack w4"><div><p class="mid">{test.loss ? `-${money(test.loss, show)}` : 'No fall'}</p><p class="mu">{pct(total ? test.loss / total : 0)} of the total, leaving {money(total - test.loss, show)}</p></div>
           {losses.map((r) => <div><div class="split"><span>{r.name}</span><strong>-{money(r.loss, show)}</strong></div><div class="bar" style={{ width: `${(r.loss / losses[0].loss) * 100}%` }} /></div>)}
           {test.untested.length > 0 && <p class="note warn pad">{money(test.untestedValue, show)} ({pct(test.untestedValue / total)}) is left out, because the app does not know what is inside {test.untested.map((h) => h.account).join(', ')}. The real fall could be larger. Fill in the table below to include it.</p>}
+          {f.dollar > 0 && test.noDollars.length > 0 && <p class="mu sm">No fall in the US dollar is counted for {test.noDollars.map((h) => h.account).join(', ')}, because how much is in dollars is not known.</p>}
         </section>
       </div>
 

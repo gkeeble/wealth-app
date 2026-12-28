@@ -43,10 +43,9 @@ export const insideOf = (h: Valued, sheet: Pick<Sheet, 'inside'>) => sheet.insid
 /** A figure typed in the app comes before the sheet's. */
 export function mixOf(h: Valued, choices: Pick<RiskChoices, 'mix'>, sheet: Pick<Sheet, 'shareCost' | 'inside'>): Mix {
   if (isCash(h)) return { shares: 0, bonds: 0, dollars: 0 }
-  const set = choices.mix[h.key] ?? {}
+  const set = choices.mix[h.key] ?? {}, from = insideOf(h, sheet)
   // The share pool tab prices the company shares in dollars.
-  if (isCompany(h)) return { shares: 1, bonds: 0, dollars: set.dollars ?? (sheet.shareCost != null ? 1 : undefined) }
-  const from = insideOf(h, sheet)
+  if (isCompany(h)) return { shares: 1, bonds: 0, dollars: set.dollars ?? from?.dollars ?? (sheet.shareCost != null ? 1 : undefined) }
   return { shares: set.shares ?? from?.shares, bonds: set.bonds ?? (set.shares == null ? from?.bonds : undefined), dollars: set.dollars ?? from?.dollars }
 }
 export const needsMix = (h: Valued) => !isCash(h) && !isCompany(h) && h.value > 0
@@ -72,12 +71,13 @@ export interface Falls { market: number; bond: number; company: number; dollar: 
 export function stress(items: Valued[], choices: RiskChoices | Omit<RiskChoices, 'at'>, sheet: Sheet, f: Falls) {
   const rows = items.filter((h) => h.value > 0).map((h) => {
     const m = mixOf(h, choices, sheet)
-    const known = m.shares != null && m.dollars != null
+    // Without a dollar figure the fall in its shares still counts, and the screen says the dollar part is missing.
+    const known = m.shares != null, noDollars = known && m.dollars == null
     const fall = isCompany(h) ? f.company : (m.shares ?? 0) * f.market + (bondsIn(m) ?? 0) * f.bond
-    return { h, known, loss: known ? h.value * (1 - (1 - fall) * (1 - (m.dollars ?? 0) * f.dollar)) : 0 }
+    return { h, known, noDollars, loss: known ? h.value * (1 - (1 - fall) * (1 - (m.dollars ?? 0) * f.dollar)) : 0 }
   })
   const untested = rows.filter((r) => !r.known).map((r) => r.h)
-  return { rows, loss: sum(rows, (r) => r.loss), untested, untestedValue: totalOf(untested) }
+  return { rows, loss: sum(rows, (r) => r.loss), noDollars: rows.filter((r) => r.noDollars).map((r) => r.h), untested, untestedValue: totalOf(untested) }
 }
 
 export function measures(items: Valued[], choices: Omit<RiskChoices, 'at'>, sheet: Sheet, day: Day) {

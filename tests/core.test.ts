@@ -179,6 +179,12 @@ describe('risk', () => {
     const c = startingChoices()
     const fund = items().find((h) => h.assetClass === 'Funds')!
     expect(stress([fund], c, s, { market: 0.2, bond: 0, company: 0, dollar: 0 })).toMatchObject({ loss: 0, untestedValue: 150_000 })
+    // A fund whose dollar share is not known still falls with share markets.
+    c.mix[fund.key] = { shares: 0.5, bonds: 0 }
+    const part = stress([fund], c, s, { market: 0.2, bond: 0.1, company: 0, dollar: 0.1 })
+    expect(part.loss).toBeCloseTo(150_000 * 0.5 * 0.2)
+    expect(part.untested).toEqual([])
+    expect(part.noDollars).toEqual([fund])
     c.mix[fund.key] = { shares: 0.5, dollars: 0.4 }
     expect(stress([fund], c, s, { market: 0.2, bond: 0, company: 0, dollar: 0.1 }).loss).toBeCloseTo(150_000 * (1 - 0.9 * 0.96))
     const bonds = { market: 0, bond: 0.1, company: 0, dollar: 0 }
@@ -186,6 +192,11 @@ describe('risk', () => {
     c.mix[fund.key].bonds = 0.2
     expect(stress([fund], c, s, bonds).loss).toBeCloseTo(150_000 * 0.2 * 0.1)
     const shares = items().find((h) => h.type === 'Shares')!
+    // An error in the share pool's cost must not drop the shares when the sheet says what they are in.
+    const broken = { ...s, shareCost: null }, told = { ...broken, inside: [{ account: shares.account, holder: shares.holder, shares: 1, bonds: 0, dollars: 1, source: '' }] }
+    const drop = { market: 0, bond: 0, company: 0.3, dollar: 0.1 }
+    expect(stress([shares], c, broken, drop).noDollars).toEqual([shares])
+    expect(stress([shares], c, told, drop).loss).toBeCloseTo(69_650 * (1 - 0.7 * 0.9))
     expect(stress([shares], c, s, { market: 0.5, bond: 0.5, company: 0.3, dollar: 0.1 }).loss).toBeCloseTo(69_650 * (1 - 0.7 * 0.9))
   })
 })
