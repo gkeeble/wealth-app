@@ -1,4 +1,5 @@
 import { fromSheetDay, type Day } from './format'
+import { parseBoxes, type Boxes } from './boxes'
 import { parsePay, type Choices, type Pay } from './pay'
 import { parseTaxReturn, type TaxReturns } from './taxreturn'
 
@@ -15,6 +16,7 @@ export const TABS: Record<string, { find: (title: string) => boolean; cells: str
   VCT: { find: (t) => t === 'VCT', cells: 'A1:C80' },
   Dividends: { find: (t) => t === 'Dividends', cells: 'A1:P1000' },
   'Tax Return': { find: (t) => t === 'Tax Return', cells: 'A1:I200' },
+  'Return Boxes': { find: (t) => t === 'Return Boxes', cells: 'A1:I200' },
   Pay: { find: (t) => t === 'Pay', cells: 'A1:M400' },
   'Change Log': { find: (t) => t === 'Change Log', cells: 'A1:I3000' },
   'Share pool': { find: (t) => / CGT$/.test(t), cells: 'A1:C40' },
@@ -80,6 +82,8 @@ export interface Sheet {
   home: number | null
   inside: Inside[]
   taxReturns: TaxReturns | null
+  /** The return set out by form and box, or null when the sheet has no Return Boxes tab. */
+  boxes: Boxes | null
   /** Payslip totals and pension contributions, or null when the sheet has no Pay tab. */
   pay: Pay | null
   /** Workplace pension percentages and what the company adds, by holder. */
@@ -295,7 +299,7 @@ export function parseSheet(raw: RawSheet): Sheet {
   }
   return {
     holdings, history, keyDates, dividends, payers, gifts, notGifts, pensions, home, inside, vct, log,
-    taxReturns: parseTaxReturn(raw['Tax Return']),
+    taxReturns: parseTaxReturn(raw['Tax Return']), boxes: parseBoxes(raw['Return Boxes']),
     pay: parsePay(raw.Pay), choices,
     shareCost: num(beside(raw['Share pool'], 'Cost of the pool')),
     sheetTotal: total ? num(dash[total.r + 1]?.[total.c]) : null,

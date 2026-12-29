@@ -193,3 +193,7 @@ body:has(.corner){overflow-anchor:none}
 .glimpse{display:flex;align-items:flex-end;gap:2px;height:34px;margin-top:6px}.glimpse i{flex:1;min-width:1px;background:var(--s1);border-radius:2px 2px 0 0}
 #take-pension,#money-order{scroll-margin-top:16px}
 .options button,.options input{scroll-margin:96px 0 84px}
+.entry{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;align-items:center}.entry .num{min-width:34px;height:28px;padding:0 6px;display:grid;place-items:center;border:1.5px solid var(--ln);border-radius:6px;background:var(--sf);color:var(--ink);font-size:13.5px;font-variant-numeric:tabular-nums;white-space:nowrap}.entry .end{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.boxed{padding:10px 12px 14px;gap:10px;background:var(--soft)}.boxed p{margin:0}
+@media(max-width:760px){.entry{grid-template-columns:auto 1fr}.entry .end{grid-column:2;justify-content:flex-start}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

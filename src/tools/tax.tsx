@@ -3,6 +3,8 @@ import { daysAway, money, moneyShort, quiet, showDay, today } from '../core/form
 import { interestForm, paperForm } from '../core/edit'
 import { actions, useStore } from '../core/store'
 import { compare, currentReturn, deadline, interestToEnter, isCount, isGap, isInterestTotal, isOpen, lastChange, lineGap, PAGES, papersOf, yearEnd, yearStart, type Entry, type Paper, type TaxLine, type TaxReturns } from '../core/taxreturn'
+import { boxesOf, progress } from '../core/boxes'
+import { BoxList } from './boxes'
 import { Columns } from './charts'
 import { Edit } from './edit'
 import { Pills } from './parts'
@@ -18,6 +20,7 @@ function Return({ data, name, year, setYear, day, show }: { data: TaxReturns; na
   const person = data.people.find((p) => p.name === name)!
   const [line, setLine] = useState('')
   const { raw } = useStore().vault
+  const boxes = boxesOf(useStore().sheet!.boxes, name, year), done = progress(boxes)
   const [only, setOnly] = useState(false)
   const [open, setOpen] = useState('')
   const at = person.years.indexOf(year)
@@ -51,11 +54,12 @@ function Return({ data, name, year, setYear, day, show }: { data: TaxReturns; na
           {due >= day && <div class="span" role="img" aria-label={`${Math.round(share * 100)}% of the time has gone`}><i style={{ width: `${share * 100}%` }} /></div>}</section>
         <section class="card stack w3"><Title help="t-needed">What is still needed</Title>
           {needed.length > 0 && <><div class="split"><span>{name}’s papers collected</span><strong>{got} of {needed.length}</strong></div><div class="chips" aria-hidden="true">{needed.map((p) => <i class={p.have ? 'done' : ''} />)}</div></>}
-          <div class="split"><span>Lines not complete</span><strong>{gaps.length} of {person.lines.length}</strong></div><div class="chips" aria-hidden="true">{person.lines.map((l) => <i class={missing(l) ? '' : 'done'} />)}</div>
+          {done.of > 0 ? <><div class="split"><span>Boxes ready to enter</span><strong>{done.ready} of {done.of}</strong></div><div class="span" aria-hidden="true"><i style={{ width: `${(done.ready / done.of) * 100}%` }} /></div></> : <><div class="split"><span>Lines not complete</span><strong>{gaps.length} of {person.lines.length}</strong></div><div class="chips" aria-hidden="true">{person.lines.map((l) => <i class={missing(l) ? '' : 'done'} />)}</div></>}
           {typeof person.missing[at] === 'number' && <p class="mu sm">The sheet counts {person.missing[at]} missing items, because it also counts each blank interest and dividend cell.</p>}</section>
       </div>
+      {boxes.length > 0 && <BoxList key={name + year} list={boxes} name={name} year={year} show={show} needed={person.lines.find((l) => /^return needed/i.test(l.label))?.values[at] ?? null} />}
       <div class="grid">
-        <section class="card w3 stack"><div class="head"><Title help="t-figures">Figures for {year}</Title>{gaps.length > 0 && <button class={only ? 'on' : ''} aria-pressed={only} onClick={() => setOnly(!only)}>Only what is missing</button>}</div>
+        <section class="card w3 stack"><div class="head"><Title help="t-figures">{boxes.length > 0 ? `Figures behind the ${year} return` : `Figures for ${year}`}</Title>{gaps.length > 0 && <button class={only ? 'on' : ''} aria-pressed={only} onClick={() => setOnly(!only)}>Only what is missing</button>}</div>
           <div>{PAGES.map((page) => { const rows = shown.filter((l) => l.page === page); return rows.length > 0 && <div class="part"><h3>{page}</h3>{rows.map((l) => (<div key={l.label}>
             <button class={l === chosen ? 'pick on' : 'pick'} aria-pressed={l === chosen} onClick={() => setLine(l.label === line ? '' : l.label)}><span class="split"><span>{l.label}</span>{partial(l) ? <span class="tag">Not complete</span> : lineGap(l, at) ? <span class="tag">{words(l.values[at], l.label, show)}</span> : l.values[at] == null ? <span class="mu">None</span> : <strong>{words(l.values[at], l.label, show)}</strong>}</span></button>{l.label === line && <div class="inplace stack">{detail}</div>}</div>))}</div> })}</div></section>
         <section class="card w3 stack side"><h2>{chosen.label}</h2>{detail}</section>

@@ -13,6 +13,7 @@ import { parseSheet, SheetProblem } from '../src/core/sheet'
 import { newKey, openVault, saveVault, WrongPassphrase } from '../src/core/vault'
 import { entries, monthDays, toIcs } from '../src/core/calendar'
 import { maturingByMonth, dividendsByMonth, ifNotRenewed, passiveIncome, yearlyTotal } from '../src/core/income'
+import { boxesOf, FORMS, parseBoxes, progress, whole } from '../src/core/boxes'
 import { compare, currentReturn, deadline, interestToEnter, isOpen, lineGap, papersOf, parseTaxReturn } from '../src/core/taxreturn'
 import { homeOf, paidInOf, runPlan, startingFacts, startingPlans } from '../src/core/plan'
 import { inHundred, PAST, pathOf, PATHS, summarise, swingOf } from '../src/core/market'
@@ -306,6 +307,24 @@ describe('tax return', () => {
     expect(t.extra.total).toEqual([0, 351])
     expect(isOpen(t.extra.rows[1].note)).toBe(true)
     expect(parseTaxReturn(undefined)).toBeNull()
+  })
+  it('sets the return out by box', () => {
+    const all = sheet().boxes!, alex = boxesOf(all, 'Alex', '2025/26'), box = (f: string, n: string) => alex.find((b) => b.form === f && b.box === n)!
+    // Income goes down and tax paid goes up, to whole pounds.
+    expect([box('SA100', '2'), box('SA102', '1'), box('SA102', '2')].map((b) => [b.enter, b.state])).toEqual([[730, 'ready'], [96_500, 'ready'], [26_101, 'ready']])
+    expect([whole(45.1 + 0.9, 'down'), whole(0.1 + 0.2 + 0.7, 'up'), whole(7, 'up'), whole(0, 'up')]).toEqual([46, 1, 7, 0])
+    // Rows for the same box are parts of it, and one missing part leaves the box unfinished.
+    expect(box('SA108', '23')).toMatchObject({ enter: 13, state: 'ready' })
+    expect(box('SA108', '26')).toMatchObject({ exact: 310.4, enter: 310, state: 'part' })
+    expect(box('SA100', 'Q1')).toMatchObject({ enter: null, words: 'Yes', state: 'ready' })
+    expect(box('SA101', '10').state).toBe('check')
+    expect(progress(alex)).toEqual({ ready: 6, of: 9 })
+    expect(boxesOf(all, 'Alex', '2024/25')).toEqual([])
+    expect(new Set(all.list.map((b) => b.form in FORMS))).toEqual(new Set([true]))
+    // A status the app does not know, or a ready box with no figure, is never shown as ready.
+    const odd = (status: string, amount: unknown) => parseBoxes([['For 2025/26'], ['Who', 'Form', 'Box', 'Amount', 'Status'], ['Sam', 'SA100', '2', amount as number, status]])!.list[0].state
+    expect([odd('Fine', 5), odd('Ready', ''), odd('Ready', 0)]).toEqual(['check', 'part', 'ready'])
+    expect(parseBoxes(undefined)).toBeNull()
   })
   it('knows which lines are waiting', () => {
     const sam = t.people[1].lines
