@@ -13,7 +13,7 @@ import { parseSheet, SheetProblem } from '../src/core/sheet'
 import { newKey, openVault, saveVault, WrongPassphrase } from '../src/core/vault'
 import { entries, monthDays, toIcs } from '../src/core/calendar'
 import { maturingByMonth, dividendsByMonth, ifNotRenewed, passiveIncome, yearlyTotal } from '../src/core/income'
-import { boxesOf, FORMS, parseBoxes, progress, whole } from '../src/core/boxes'
+import { aboutOf, addsUp, boxesOf, FORMS, parseBoxes, progress, whole } from '../src/core/boxes'
 import { compare, currentReturn, deadline, interestToEnter, isOpen, lineGap, papersOf, parseTaxReturn } from '../src/core/taxreturn'
 import { homeOf, paidInOf, runPlan, startingFacts, startingPlans } from '../src/core/plan'
 import { inHundred, PAST, pathOf, PATHS, summarise, swingOf } from '../src/core/market'
@@ -318,7 +318,14 @@ describe('tax return', () => {
     expect(box('SA108', '26')).toMatchObject({ exact: 310.4, enter: 310, state: 'part' })
     expect(box('SA100', 'Q1')).toMatchObject({ enter: null, words: 'Yes', state: 'ready' })
     expect(box('SA101', '10').state).toBe('check')
-    expect(progress(alex)).toEqual({ ready: 6, of: 9 })
+    expect(progress(alex)).toEqual({ ready: 7, of: 10 })
+    // A section can say what it relates to. Those rows are never boxes to fill in.
+    const [ireland] = aboutOf(all, 'Alex', '2025/26')
+    expect(ireland).toMatchObject({ form: 'SA106', reference: 'Platform D Irish ETFs', relates: 'Payments from two funds based in Ireland' })
+    expect(ireland.items.map((i) => i.amount)).toEqual([210.25, 199.75])
+    expect(alex.filter((b) => b.form === 'SA106').map((b) => b.box)).toEqual(['B'])
+    expect([addsUp(ireland, alex), addsUp({ ...ireland, items: ireland.items.slice(1) }, alex), addsUp({ ...ireland, items: [] }, alex)]).toEqual([true, false, null])
+    expect(aboutOf(all, 'Sam', '2025/26')).toEqual([])
     expect(boxesOf(all, 'Alex', '2024/25')).toEqual([])
     expect(new Set(all.list.map((b) => b.form in FORMS))).toEqual(new Set([true]))
     // A status the app does not know, or a ready box with no figure, is never shown as ready.

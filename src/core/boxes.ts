@@ -19,7 +19,9 @@ const WORST: State[] = ['check', 'part', 'you', 'ready', 'blank']
 
 export interface Part { amount: Entry; state: State; source: string }
 export interface Box { who: string; form: string; section: string; box: string; asks: string; round: 'down' | 'up' | 'count'; parts: Part[]; state: State; exact: number | null; enter: number | null; words: string }
-export interface Boxes { year: string; list: Box[] }
+/** What a section relates to: a short reference to type into the return, and the funds, shares or payments behind it. */
+export interface About { who: string; form: string; section: string; reference: string; relates: string; items: { name: string; amount: number | null; when: string }[] }
+export interface Boxes { year: string; list: Box[]; about: About[] }
 
 const text = (c: Cell) => (c == null ? '' : String(c).trim())
 /** Whole pounds only: HMRC says to round income down, and expenses and tax paid up. The small amount stops 45.10 + 0.90 landing on the wrong side. */
@@ -31,11 +33,20 @@ export function parseBoxes(rows: Cell[][] | undefined): Boxes | null {
   const year = rows?.slice(0, Math.max(at, 0)).flat().map((c) => text(c).match(/\d{4}\/\d{2}/)?.[0]).find(Boolean)
   if (!rows || at < 0 || !year) return null
   const head = rows[at].map(text), col = (r: Cell[], n: string) => r[head.indexOf(n)]
-  const found = new Map<string, Box>()
+  const found = new Map<string, Box>(), about = new Map<string, About>()
   for (const r of rows.slice(at + 1)) {
     const [who, form, section, box] = ['Who', 'Form', 'Section', 'Box'].map((n) => text(col(r, n)))
     if (!who || !form || !box) continue
     const raw = col(r, 'Amount'), amount: Entry = typeof raw === 'number' ? raw : text(raw) || null
+    // Two kinds of row describe a section instead of a box: its reference, and each thing included in it.
+    if (/^(your reference|includes)$/i.test(box)) {
+      const key = [who, form, section].join('|'), a = about.get(key) ?? { who, form, section, reference: '', relates: '', items: [] }
+      const more = text(col(r, 'Where the figure comes from'))
+      if (/^includes$/i.test(box)) a.items.push({ name: text(col(r, 'What the box asks for')), amount: typeof raw === 'number' ? raw : null, when: more })
+      else { a.reference = text(raw); a.relates = more }
+      about.set(key, a)
+      continue
+    }
     const label = text(col(r, 'Status')).toLowerCase()
     const state = (Object.keys(STATES) as State[]).find((s) => STATES[s].toLowerCase() === label) ?? 'check'
     const key = [who, form, section, box].join('|'), round = text(col(r, 'Round')).toLowerCase()
@@ -53,10 +64,17 @@ export function parseBoxes(rows: Cell[][] | undefined): Boxes | null {
     b.enter = b.exact == null ? null : whole(b.exact, b.round)
     b.words = b.exact == null ? b.parts.map((p) => p.amount).find((a) => typeof a === 'string') as string ?? '' : ''
   }
-  return { year, list: [...found.values()] }
+  return { year, list: [...found.values()], about: [...about.values()] }
 }
 
 export const boxesOf = (b: Boxes | null, who: string, year: string) => (b && b.year === year ? b.list.filter((x) => x.who === who) : [])
+export const aboutOf = (b: Boxes | null, who: string, year: string) => (b && b.year === year ? b.about.filter((x) => x.who === who) : [])
+/** Whether the things listed add up to the section's income box, or null when that cannot be told. */
+export function addsUp(a: About, list: Box[]) {
+  const income = list.find((b) => b.form === a.form && b.section === a.section && b.box === 'B')?.exact
+  if (income == null || !a.items.length || a.items.some((i) => i.amount == null)) return null
+  return Math.abs(a.items.reduce((t, i) => t + i.amount!, 0) - income) < 0.01
+}
 /** Boxes with something to enter, and how many of those are settled. */
 export function progress(list: Box[]) {
   const used = list.filter((b) => b.state !== 'blank')
