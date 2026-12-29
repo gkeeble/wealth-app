@@ -6,7 +6,8 @@ import { Lines } from './layers'
 import { useMarkets } from './market'
 import { Typed } from './parts'
 import type { PlanView } from './planning'
-import { ORDERS, yearName } from './retirement'
+import { ORDERS } from './options'
+import { yearName } from './retirement'
 import { Title } from './help'
 
 const COLORS = ['var(--s1)', 'var(--s2)', 'var(--s3)']

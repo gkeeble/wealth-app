@@ -32,9 +32,9 @@ export interface PlanView {
 }
 
 /** The help button is beside the label, not inside it, so tapping one never moves the other. */
-export function Slide({ help, label, value, min, max, step, say, set }: { help: HelpId; label: string; value: number; min: number; max: number; step: number; say: string; set: (v: number, keep: boolean) => void }) {
+export function Slide({ help, label, value, min, max, step, say, set, back }: { help: HelpId; label: string; value: number; min: number; max: number; step: number; say: string; set: (v: number, keep: boolean) => void; back?: () => void }) {
   const id = useId()
-  return <div class="slide"><div class="split"><span class="titled"><label for={id}>{label}</label><Ask id={help} /></span><strong>{say}</strong></div>
+  return <div class="slide"><div class="split"><span class="titled"><label for={id}>{label}</label><Ask id={help} /></span><span class="value">{back && <button class="undo" aria-label={`Put back ${label}`} onClick={back}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h10a5 5 0 0 1 0 10H9M4 9l4-4M4 9l4 4" /></svg></button>}<strong>{say}</strong></span></div>
     <input id={id} type="range" min={min} max={max} step={step} value={value} aria-valuetext={say} onInput={(e) => set(e.currentTarget.valueAsNumber, false)} onChange={(e) => set(e.currentTarget.valueAsNumber, true)} /></div>
 }
 

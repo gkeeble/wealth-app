@@ -50,11 +50,12 @@ export interface Facts {
 export interface Plans { facts: Facts; list: Plan[]; pick: number }
 
 export const startingFacts = (): Facts => ({ born: {}, pay: {}, paidIn: {}, statePension: {}, startAge: {}, home: null, debts: 0, toChildren: true, heirRate: 0.4 })
-const basePlan: Plan = { name: 'First plan', retire: 60, spend: 60_000, alone: 0.7, lives: {}, growth: 0.03, cash: 0.01, inflation: 0.02, order: 'savings', gift: 0, giftAge: 65, isa: false, crash: 0 }
+/** The figures the app starts with. The options show what a plan has changed from these. */
+export const BASE_PLAN: Plan = { name: 'First plan', retire: 60, spend: 60_000, alone: 0.7, lives: {}, growth: 0.03, cash: 0.01, inflation: 0.02, order: 'savings', gift: 0, giftAge: 65, isa: false, crash: 0 }
 export const DEFAULT_LIFE = 90
 export const startingPlans = (): Plans => ({
   facts: startingFacts(), pick: 0,
-  list: [basePlan, { ...basePlan, name: 'Spend more', spend: 80_000 }, { ...basePlan, name: 'Work longer', retire: 65 }],
+  list: [BASE_PLAN, { ...BASE_PLAN, name: 'Spend more', spend: 80_000 }, { ...BASE_PLAN, name: 'Work longer', retire: 65 }],
 })
 
 type Kind = 'cash' | 'isaCash' | 'funds' | 'isa' | 'vct' | 'pension'

@@ -958,7 +958,7 @@ it('has help that can be found, and that every screen uses', () => {
   const source = Object.values(import.meta.glob('../src/tools/*.tsx', { query: '?raw', import: 'default', eager: true })).join('\n')
   for (const id of Object.keys(HELP) as HelpId[]) {
     expect(placeOf(topicOf(id))).toBeTruthy()
-    expect(source.includes(`help="${id}"`) || source.includes(`Ask id="${id}"`) || source.includes(`{ id: '${id}', title`), id).toBe(true)
+    expect(source.includes(`help="${id}"`) || source.includes(`Ask id="${id}"`) || source.includes(`, '${id}', `) || source.includes(`{ id: '${id}', title`), id).toBe(true)
   }
   const used = Object.keys(HELP).flatMap((id) => topicOf(id as HelpId).words ?? [])
   expect(used.every((w) => w in WORDS)).toBe(true)
