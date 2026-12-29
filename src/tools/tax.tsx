@@ -1,8 +1,9 @@
 import { useState } from 'preact/hooks'
-import { daysAway, money, moneyShort, quiet, showDay, today } from '../core/format'
-import { interestForm, paperForm } from '../core/edit'
+import { daysAway, money, moneyExact, moneyShort, quiet, showDay, today } from '../core/format'
+import { billForm, interestForm, paperForm } from '../core/edit'
 import { actions, useStore } from '../core/store'
 import { compare, currentReturn, deadline, interestToEnter, isCount, isGap, isInterestTotal, isOpen, lastChange, lineGap, PAGES, papersOf, yearEnd, yearStart, type Entry, type Paper, type TaxLine, type TaxReturns } from '../core/taxreturn'
+import { doneKey, entries, isTicked, sentKey } from '../core/calendar'
 import { aboutOf, boxesOf, progress } from '../core/boxes'
 import { BoxList } from './boxes'
 import { Columns } from './charts'
@@ -15,6 +16,21 @@ const count = new Intl.NumberFormat('en-GB')
 const words = (e: Entry, label: string, show: boolean) =>
   typeof e === 'number' ? (isCount(label) ? (show ? count.format(e) : 'XXX') : money(e, show)) : e == null ? 'Not entered' : quiet(e, show)
 const inSheet = () => { const link = actions.sheetLink(); return link ? <a href={link} target="_blank" rel="noreferrer">Open the sheet</a> : null }
+
+/** Shown in place of the countdown once the return is sent: what is left is the bill, and any figure that was not settled. */
+function Sent({ name, year, at, day, open, show }: { name: string; year: string; at: number; day: number; open: number; show: boolean }) {
+  const { sheet, vault: { app, raw } } = useStore()
+  const due = deadline(year), last = lastChange(year), bill = entries(sheet!, [], [], due, due, [], app.done).find((e) => e.pays === name)
+  const paid = !!bill && isTicked(app.done, doneKey(bill))
+  return (
+    <><div><p class="big">Sent</p><p class="mu">on {showDay(today(new Date(at)))}{last >= day && <>. You can <a href="https://www.gov.uk/self-assessment-tax-returns/corrections" target="_blank" rel="noreferrer">correct it</a> until {showDay(last)}</>}</p></div>
+      {bill && <div class="line"><div class="split"><span>Tax to pay by {showDay(due)}</span><strong>{bill.value != null ? moneyExact(bill.value, show) : paid ? 'Paid' : daysAway(due, day)}</strong></div>
+        {bill.value != null && !paid && <p class="mu sm">{daysAway(due, day)}</p>}
+        <div class="head"><label class="inline tick"><input type="checkbox" checked={paid} onChange={(ev) => actions.setDone(doneKey(bill), ev.currentTarget.checked)} />Paid</label>{!paid && <a href="https://www.gov.uk/pay-self-assessment-tax-bill" target="_blank" rel="noreferrer">How to pay</a>}</div>
+        {raw && !paid && billForm(raw, bill.title) && <Edit plain label={bill.value == null ? 'Add the amount' : 'Change the amount'} make={() => billForm(raw, bill.title)} />}</div>}
+      {open > 0 && last >= day && <p class="note">{open === 1 ? 'One box is' : `${open} boxes are`} still not settled below. If a figure turns out different from what you sent, correct the return.</p>}</>
+  )
+}
 
 function Return({ data, name, year, setYear, day, show }: { data: TaxReturns; name: string; year: string; setYear: (y: string) => void; day: number; show: boolean }) {
   const person = data.people.find((p) => p.name === name)!
@@ -36,6 +52,7 @@ function Return({ data, name, year, setYear, day, show }: { data: TaxReturns; na
   const cell = data.interest.years.indexOf(year)
   const interest = data.interest.rows.filter((r) => r.holder === name)
   const finished = yearEnd(year) < day
+  const key = sentKey(year, name), sent = isTicked(app.done, key)
   const share = Math.min(1, Math.max(0, (day - (finished ? yearEnd(year) : yearStart(year))) / ((finished ? due : yearEnd(year)) - (finished ? yearEnd(year) : yearStart(year)))))
   const detail = (
     <>
@@ -48,10 +65,11 @@ function Return({ data, name, year, setYear, day, show }: { data: TaxReturns; na
   return (
     <>
       <div class="grid">
-        <section class="card stack w3"><Title help="t-due">{due >= day ? (finished ? `Send the ${year} return` : `${year} is still running`) : `The ${year} deadline has passed`}</Title>
-          <div><p class="big">{due >= day ? daysAway(finished ? due : yearEnd(year), day) : showDay(due)}</p>
+        <section class="card stack w3"><Title help="t-due">{sent ? `${name}’s ${year} return` : due >= day ? (finished ? `Send the ${year} return` : `${year} is still running`) : `The ${year} deadline has passed`}</Title>
+          {sent ? <Sent name={name} year={year} at={app.done![key].at} day={day} open={boxes.filter((b) => b.state === 'part' || b.state === 'check').length} show={show} /> : <><div><p class="big">{due >= day ? daysAway(finished ? due : yearEnd(year), day) : showDay(due)}</p>
             <p class="mu">{due < day ? (lastChange(year) >= day ? `If you sent it, you can change it until ${showDay(lastChange(year))}` : 'The usual time to change it has ended') : finished ? `until ${showDay(due)}, to send it online and pay` : `until the tax year ends on ${showDay(yearEnd(year))}. The return is due by ${showDay(due)}`}</p></div>
-          {due >= day && <div class="span" role="img" aria-label={`${Math.round(share * 100)}% of the time has gone`}><i style={{ width: `${share * 100}%` }} /></div>}</section>
+          {due >= day && <div class="span" role="img" aria-label={`${Math.round(share * 100)}% of the time has gone`}><i style={{ width: `${share * 100}%` }} /></div>}</>}
+          {finished && <label class="inline tick"><input type="checkbox" checked={sent} onChange={(ev) => actions.setDone(key, ev.currentTarget.checked)} />{name}’s return is sent to HMRC</label>}</section>
         <section class="card stack w3"><Title help="t-needed">What is still needed</Title>
           {needed.length > 0 && <><div class="split"><span>{name}’s papers collected</span><strong>{got} of {needed.length}</strong></div><div class="chips" aria-hidden="true">{needed.map((p) => <i class={p.have ? 'done' : ''} />)}</div></>}
           {done.of > 0 ? <><div class="split"><span>Boxes ready to enter</span><strong>{done.ready} of {done.of}</strong></div><div class="span" aria-hidden="true"><i style={{ width: `${(done.ready / done.of) * 100}%` }} /></div></> : <><div class="split"><span>Lines not complete</span><strong>{gaps.length} of {person.lines.length}</strong></div><div class="chips" aria-hidden="true">{person.lines.map((l) => <i class={missing(l) ? '' : 'done'} />)}</div></>}

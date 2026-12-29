@@ -1,8 +1,8 @@
 import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import type { OwnDate, RiskChoices, TaxChoices } from '../core/appdata'
-import { entries } from '../core/calendar'
-import { daysAway, money, moneyChange, moneyShort, pct, quiet, showDay, type Day } from '../core/format'
+import { doneKey, entries, isTicked, sentKey, type Done } from '../core/calendar'
+import { daysAway, money, moneyChange, moneyShort, pct, quiet, showDay, today, type Day } from '../core/format'
 import { dividendsByMonth, ifNotRenewed, maturingByMonth, passiveIncome, yearlyTotal, type MonthOf } from '../core/income'
 import { allowanceYear, basisOf, nextYear } from '../core/pay'
 import { incomesOf, peopleIn, runPlan, type Plans } from '../core/plan'
@@ -18,7 +18,7 @@ import { Columns, Donut, Meter } from './charts'
 import { Bars, Few, Name, Pills } from './parts'
 import { Trend } from './trend'
 
-export interface Data { items: Valued[]; sheet: Sheet; day: Day; show: boolean; owner: string; own: OwnDate[]; all: Valued[]; plans: Plans; monthly: number[]; risk: Omit<RiskChoices, 'at'>; taxed?: TaxChoices }
+export interface Data { items: Valued[]; sheet: Sheet; day: Day; show: boolean; owner: string; own: OwnDate[]; all: Valued[]; plans: Plans; monthly: number[]; risk: Omit<RiskChoices, 'at'>; taxed?: TaxChoices; done?: Done }
 /** An extra stays in the library until it is added. `size` is the usual width in columns out of six, and `wide` the narrowest and widest its content suits. */
 export interface Widget { id: WidgetId; title: string; group: Group; about: string; extra?: true; size: number; wide: readonly [number, number]; body: (d: Data) => ComponentChildren }
 
@@ -80,9 +80,9 @@ export const widgets: Widget[] = [
     <Few rows={maturing(items)} empty="No fixed savings with a maturity date." draw={(h) => (
       <><Name title={h.account} sub={`${h.holder}, ${money(h.value, show)}, ${showDay(h.matures!)}`} />
         <span class={h.matures! - day <= sheet.maturingWithinDays ? 'tag' : 'mu sm'}>{daysAway(h.matures!, day)}</span></>)} />) },
-  { id: 'dates', title: 'Coming up', group: 'Looking ahead', about: 'Tax deadlines, your own dates and other key dates.', size: 3, wide: [2, 4], body: ({ sheet, items, day, own, monthly }) => (
-    <><Few rows={entries(sheet, items, own, day, day + 730, monthly).filter((e) => e.kind !== 'Savings')} empty="Nothing due in the next two years." draw={(e) => (
-      <><Name title={e.title} sub={showDay(e.day)} /><span class="mu sm" style={{ whiteSpace: 'nowrap' }}>{daysAway(e.day, day)}</span></>)} />
+  { id: 'dates', title: 'Coming up', group: 'Looking ahead', about: 'Tax deadlines, your own dates and other key dates.', size: 3, wide: [2, 4], body: ({ sheet, items, day, own, monthly, done }) => (
+    <><Few rows={entries(sheet, items, own, day, day + 730, monthly, done, 31).filter((e) => e.kind !== 'Savings' && !isTicked(done, doneKey(e)))} empty="Nothing due in the next two years." draw={(e) => (
+      <><Name title={e.title} sub={e.holder ? `${e.holder}, ${showDay(e.day)}` : showDay(e.day)} /><span class="mu sm" style={{ whiteSpace: 'nowrap' }}>{daysAway(e.day, day)}</span></>)} />
       <div><button onClick={() => actions.open('calendar')}>Open calendar</button></div></>) },
   { id: 'owners', title: 'By owner', group: 'Wealth', about: 'How the total is split between you.', size: 2, wide: [2, 4], body: ({ items, show }) => <Bars rows={groupBy(items, (h) => h.holder)} show={show} /> },
   { id: 'interest', title: 'Passive income', group: 'Savings and income', about: 'Interest and dividends for a year, by kind.', size: 2, wide: [2, 3], body: ({ items, sheet, day, show, owner }) => {
@@ -107,12 +107,14 @@ export const widgets: Widget[] = [
       <p class="split"><span>Inheritance Tax at the end</span><strong>{money(r.end.estate.tax + r.end.estate.giftTax, show)}</strong></p></> : <p class="mu">Add the month each of you was born to see how long the money lasts.</p>}
       <div><button onClick={() => actions.open('planning')}>{r ? 'Open planning' : 'Set up planning'}</button></div></>)
   } },
-  { id: 'tax', title: 'Tax return', group: 'Tax and risk', about: 'Days left for the return, and papers collected.', size: 3, wide: [2, 4], body: ({ sheet, day, owner }) => {
+  { id: 'tax', title: 'Tax return', group: 'Tax and risk', about: 'Days left for the return, and papers collected.', size: 3, wide: [2, 4], body: ({ sheet, day, owner, done }) => {
     const t = sheet.taxReturns
     if (!t) return <p class="mu">The sheet has no Tax Return tab.</p>
     const year = currentReturn(t.people[0].years, day)
-    const papers = t.people.filter((p) => !owner || p.name === owner).map((p) => ({ name: p.name, ...papersOf(t, p.name, year) })).filter((p) => p.needed.length > 0)
-    return (<><div><p class="mid">{daysAway(deadline(year), day)}</p><p class="mu">to send the {year} return and pay, by {showDay(deadline(year))}</p></div>
+    const people = t.people.filter((p) => !owner || p.name === owner), sent = people.filter((p) => isTicked(done, sentKey(year, p.name)))
+    const papers = people.filter((p) => !sent.includes(p)).map((p) => ({ name: p.name, ...papersOf(t, p.name, year) })).filter((p) => p.needed.length > 0)
+    return (<><div><p class="mid">{daysAway(deadline(year), day)}</p><p class="mu">{people.length > sent.length ? `to send the ${year} return and pay` : `to pay the tax for ${year}`}, by {showDay(deadline(year))}</p></div>
+      {sent.map((p) => <p key={p.name}>{p.name}: return sent {showDay(today(new Date(done![sentKey(year, p.name)].at)))}</p>)}
       {papers.map((p) => <p key={p.name}>{p.name}: {p.have} of {p.needed.length} papers collected</p>)}
       <div><button onClick={() => actions.open('tax')}>Open tax return</button></div></>)
   } },

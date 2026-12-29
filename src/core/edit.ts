@@ -366,6 +366,18 @@ export function interestForm(raw: RawSheet, provider: string, holder: string, ye
     { id: 'interest', label: `Interest in ${year}`, kind: 'money', value: '', col: t.head.cells.indexOf(year), hint: 'The total from the yearly statement, or 0 if there was none.' },
   ], null, 'From the yearly statement')
 }
+/** The amount of a tax bill in the Dashboard's list of key dates. */
+export function billForm(raw: RawSheet, event: string): Form | null {
+  const rows = raw.Dashboard ?? []
+  const at = rows.findIndex((r) => ['Event', 'Amount', 'Date'].every((n) => r.some((c) => text(c) === n)))
+  if (at < 0) return null
+  const cells = rows[at].map(text), name = cells.indexOf('Event')
+  const row = rows.findIndex((r, i) => i > at && text(r[name]) === event)
+  if (row < 0) return null
+  return rowForm(raw, 'Dashboard', event, row, { row: at, cells }, [name, cells.indexOf('Date')], [
+    { id: 'amount', label: 'Amount to pay', kind: 'money', value: '', col: cells.indexOf('Amount'), hint: 'The amount HMRC shows. Change it if you correct the return.' },
+  ], null, 'From HMRC')
+}
 export function paperForm(raw: RawSheet, name: string, who: string): Form | null {
   const t = tax(raw, 'Paper', 'Status')
   const whose = t ? t.head.cells.indexOf('Who') : -1

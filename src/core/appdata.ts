@@ -4,7 +4,7 @@ import type { Plans } from './plan'
 import type { Size } from './size'
 
 /** What the app keeps in its own Drive file. Account data stays in the sheet. */
-export const SCHEMA = 7
+export const SCHEMA = 8
 
 export interface Layout { order: string[]; hidden: string[]; sizes?: Record<string, Size>; at: number }
 export type Device = 'phone' | 'computer'
@@ -21,6 +21,7 @@ export interface RiskChoices {
 /** What the sheet does not say but the Save tax view needs. */
 export interface TaxChoices { match: number | null; drawRate: number; flexible?: boolean; isa: { year: string; paid: Record<string, number> }; at: number }
 export type DateKind = 'Tax' | 'Savings' | 'Investments' | 'Gifts' | 'Other'
+export interface Tick { at: number; on: boolean }
 export interface OwnDate { id: string; title: string; day: number; kind: DateKind }
 export interface AppData {
   schema: number
@@ -33,6 +34,8 @@ export interface AppData {
   learn?: Learning
   /** Which sections of a tax return have been typed into HMRC's site, and the figures at the time. */
   entered?: Record<string, Entered>
+  /** Calendar entries marked complete, and returns marked as sent. */
+  done?: Record<string, Tick>
   /** The read-only copy of the plans that other people can be given. */
   sharing?: { id: string; at: number }
   backup?: { at: number; version: string }
@@ -48,6 +51,7 @@ const steps: Record<number, (d: any) => any> = {
   4: (d) => d, // 5 adds learn, which starts empty
   5: (d) => d, // 6 adds sharing, which starts empty
   6: (d) => d, // 7 adds entered, which starts empty
+  7: (d) => d, // 8 adds done, which starts empty
 }
 
 export class NewerData extends Error {}
@@ -61,6 +65,12 @@ export function migrate(data: any): AppData {
 }
 
 const newer = <T extends { at: number }>(a?: T, b?: T) => (!a ? b : !b ? a : b.at > a.at ? b : a)
+
+function each<T extends { at: number }>(a: Record<string, T> = {}, b: Record<string, T> = {}) {
+  const out = { ...a }
+  for (const [k, v] of Object.entries(b)) out[k] = newer(out[k], v)!
+  return out
+}
 
 /** Two devices may both have changes. The newest version of each part wins. */
 export function merge(a: AppData, b: AppData): AppData {
@@ -76,9 +86,8 @@ export function merge(a: AppData, b: AppData): AppData {
   const sharing = newer(a.sharing, b.sharing)
   if (sharing) out.sharing = sharing
   // Each section by itself, so ticks made on a phone and a computer are both kept.
-  const ticks = { ...a.entered }
-  for (const [k, v] of Object.entries(b.entered ?? {})) ticks[k] = newer(ticks[k], v)!
-  if (a.entered || b.entered) out.entered = ticks
+  if (a.entered || b.entered) out.entered = each(a.entered, b.entered)
+  if (a.done || b.done) out.done = each(a.done, b.done)
   if (tax) out.tax = tax
   if (plans) out.plans = plans
   if (risk) out.risk = risk

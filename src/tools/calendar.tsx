@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import type { DateKind } from '../core/appdata'
-import { entries, monthDays, toIcs, type Entry } from '../core/calendar'
-import { daysAway, money, moneyShort, showDay, today } from '../core/format'
+import { doneKey, entries, isTicked, monthDays, toIcs, type Entry } from '../core/calendar'
+import { daysAway, money, moneyExact, moneyShort, showDay, today } from '../core/format'
 import { inForce } from '../core/learn'
 import { actions, choicesOf, useStore } from '../core/store'
 import { sum, valueHoldings } from '../core/wealth'
@@ -11,6 +11,8 @@ import { Title } from './help'
 
 const KINDS: DateKind[] = ['Savings', 'Tax', 'Investments', 'Gifts', 'Other']
 const MS = 86_400_000
+/** How long a date stays on the list after it passes, unless it is marked complete. */
+export const LOOK_BACK = 31
 const monthName = new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' })
 const longMonth = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const monthOf = (day: number) => new Date(day * MS).toISOString().slice(0, 7)
@@ -20,6 +22,7 @@ export function Calendar() {
   const [kind, setKind] = useState<'' | DateKind>('')
   const [month, setMonth] = useState('')
   const [picked, setPicked] = useState<number | null>(null)
+  const [old, setOld] = useState(false)
   const [adding, setAdding] = useState(false)
   const day = today()
   const sheet = s.sheet!
@@ -27,15 +30,18 @@ export function Calendar() {
   const start = new Date(day * MS)
   const months = Array.from({ length: 12 }, (_, i) => Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + i, 1) / MS)
   const nextYear = Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 12, 1) / MS
-  const all = entries(sheet, valueHoldings(sheet, s.vault.lastGood), own, day, day + 366 * 10, inForce(s.vault.app.learn, 'remind', day).map(Number))
+  const found = entries(sheet, valueHoldings(sheet, s.vault.lastGood), own, day, day + 366 * 10, inForce(s.vault.app.learn, 'remind', day).map(Number), s.vault.app.done, LOOK_BACK)
     .filter((e) => e.day < nextYear || e.source !== 'GOV.UK' && e.source !== 'End of the tax year')
-  const list = all.filter((e) => !kind || e.kind === kind)
+  const ticked = (e: Entry) => isTicked(s.vault.app.done, doneKey(e))
+  const ofKind = found.filter((e) => !kind || e.kind === kind)
+  const complete = ofKind.filter(ticked)
+  const list = ofKind.filter((e) => !ticked(e))
   const shown = picked != null ? list.filter((e) => e.day === picked) : month === 'later' ? list.filter((e) => e.day >= nextYear) : month ? list.filter((e) => monthOf(e.day) === month) : list
   const later = list.filter((e) => e.day >= nextYear).length
 
   const download = () => {
     const link = document.createElement('a')
-    link.href = URL.createObjectURL(new Blob([toIcs(shown, new Date())], { type: 'text/calendar' }))
+    link.href = URL.createObjectURL(new Blob([toIcs(shown.filter((e) => e.day >= day), new Date())], { type: 'text/calendar' }))
     link.download = 'wealth-dates.ics'
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
@@ -59,15 +65,15 @@ export function Calendar() {
   const step = (by: number) => { setMonth(monthOf(months[place + by])); setPicked(null) }
   const kinds = (items: Entry[]) => KINDS.filter((k) => items.some((e) => e.kind === k))
   const row = (e: Entry) => (
-    <div key={e.id} class="line event"><strong class="when">{showDay(e.day)}</strong>
-      <div><strong>{e.title}</strong><p class="mu sm">{[e.holder, e.value != null && money(e.value, s.show), daysAway(e.day, day)].filter(Boolean).join(', ')}</p></div>
+    <div key={doneKey(e)} class={ticked(e) ? 'line event ticked' : 'line event'}><label class="tick"><input type="checkbox" checked={ticked(e)} aria-label={`${e.title}, ${showDay(e.day)}: complete`} onChange={(ev) => actions.setDone(doneKey(e), ev.currentTarget.checked)} /></label><strong class="when">{showDay(e.day)}</strong>
+      <div><strong>{e.title}</strong><p class="mu sm">{[e.holder, e.value != null && (e.pays ? moneyExact : money)(e.value, s.show), ticked(e) ? `completed ${showDay(today(new Date(s.vault.app.done![doneKey(e)].at)))}` : daysAway(e.day, day)].filter(Boolean).join(', ')}</p>{!ticked(e) && e.day < day && <span class="tag">Not marked complete</span>}</div>
       <span class="mu sm"><Mark kind={e.kind} />{e.kind}<br />{e.link ? <a href={e.link} target="_blank" rel="noreferrer">{e.source}</a> : e.source}</span>
       {e.own && <button aria-label={`Remove ${e.title}`} onClick={() => actions.setDates(own.filter((o) => o.id !== e.id))}>Remove</button>}</div>
   )
   return (
     <>
       <div class="head"><Pills label="Type of date" value={kind} pick={setKind} options={[['', 'All'], ...KINDS.map((k) => [k, <><Mark kind={k} />{k}</>] as const)]} />
-        <div class="row"><button onClick={() => setAdding(!adding)}>{adding ? 'Cancel' : 'Add a date'}</button><button disabled={!shown.length} onClick={download}>Save to my calendar</button></div></div>
+        <div class="row"><button onClick={() => setAdding(!adding)}>{adding ? 'Cancel' : 'Add a date'}</button><button disabled={!shown.some((e) => e.day >= day)} onClick={download}>Save to my calendar</button></div></div>
       {adding && <form class="card fields" onSubmit={add}><label>What is due<input name="title" type="text" required maxLength={120} /></label><label>Date<input name="day" type="date" required min={new Date(day * MS).toISOString().slice(0, 10)} /></label>
         <label>Type<select name="kind">{KINDS.map((k) => <option selected={k === 'Other'}>{k}</option>)}</select></label><button class="main">Add</button></form>}
       <section class="card stack"><div class="head"><Title help="c-year">Next 12 months</Title><span class="mu sm">Bars show savings maturing. Marks show each type of date.</span></div>
@@ -84,7 +90,8 @@ export function Calendar() {
               : <span key={d} class={d === day ? 'now' : d < day ? 'mu' : ''}>{n}</span> })}</div></section>
         <section class="card stack w3"><div class="head"><Title help="c-list">{picked != null ? showDay(picked) : month === 'later' ? 'After the next 12 months' : month ? longMonth.format(open * MS) : 'Everything coming up'}</Title>
           {month && <button onClick={() => { setMonth(''); setPicked(null) }}>Show everything</button>}</div>
-          <div class="scroll">{shown.length ? shown.map(row) : <p class="mu">Nothing due. Pick another month or type.</p>}</div></section>
+          <div class="scroll">{shown.length ? shown.map(row) : <p class="mu">Nothing due. Pick another month or type.</p>}</div>
+          {complete.length > 0 && <div class="stack tight"><div><button aria-expanded={old} onClick={() => setOld(!old)}>{old ? 'Hide' : 'Show'} {complete.length} completed</button></div>{old && <div>{complete.map(row)}</div>}</div>}</section>
       </div>
       <p class="mu sm">“Save to my calendar” downloads the dates shown as a file for Google or Apple Calendar, with a reminder a week before. It has account names but no amounts. Dates that change later need saving again.</p>
     </>

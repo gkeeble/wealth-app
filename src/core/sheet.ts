@@ -43,7 +43,8 @@ export interface Holding {
   paidIn: number | null
 }
 export interface HistoryRow { key: string; day: Day; value: number; flow: number }
-export interface KeyDate { event: string; day: Day }
+/** The amount is only there for a bill. */
+export interface KeyDate { event: string; day: Day; amount?: number }
 export interface Dividend { holding: string; day: Day; amount: number; taxYear: string; estimated: boolean; row: number }
 /** A final salary or State Pension: an income for life, so it has no value to add to the total. */
 export interface PensionIncome { name: string; holder: string; yearly: number | null; from: string; note: string }
@@ -174,7 +175,8 @@ export function parseSheet(raw: RawSheet): Sheet {
         const event = text(r[dates.c])
         const d = day(r[dateCol])
         if (!event || d == null) break
-        keyDates.push({ event, day: d })
+        const amount = r.slice(dates.c + 1, dateCol).map(num).find((n) => n != null)
+        keyDates.push(amount ? { event, day: d, amount } : { event, day: d })
       }
     }
   }

@@ -344,6 +344,7 @@ export const actions = {
   },
   /** Ticks a section of the return as entered with HMRC, keeping the figures shown now. Unticking is kept too, so another device follows. */
   setEntered: (key: string, on: boolean, boxes: Box[]) => changeApp({ entered: { ...state.vault.app.entered, [key]: { at: Date.now(), on, was: on ? snapshot(boxes) : {} } } }),
+  setDone: (key: string, on: boolean) => changeApp({ done: { ...state.vault.app.done, [key]: { at: Date.now(), on } } }),
   setDates: (items: OwnDate[]) => changeShared({ dates: { items, at: Date.now() } }),
 
   endTrial: () => set({ trial: {} }),

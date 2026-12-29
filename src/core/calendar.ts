@@ -1,10 +1,16 @@
-import type { DateKind, OwnDate } from './appdata'
+import type { DateKind, OwnDate, Tick } from './appdata'
 import type { Day } from './format'
 import type { Sheet } from './sheet'
 import { RULES } from './tax'
+import { deadline } from './taxreturn'
 import type { Valued } from './wealth'
 
-export interface Entry { id: string; day: Day; title: string; kind: DateKind; holder?: string; source: string; link?: string; value?: number; own?: boolean }
+export interface Entry { id: string; day: Day; title: string; kind: DateKind; holder?: string; source: string; link?: string; value?: number; own?: boolean; /** Whose tax bill this is. */ pays?: string }
+export type Done = Record<string, Tick>
+/** The date is part of the key, so an account renewed to a new date is waiting again. */
+export const doneKey = (e: Pick<Entry, 'id' | 'day'>) => `${e.id}@${e.day}`
+export const sentKey = (year: string, name: string) => `sent|${year}|${name}`
+export const isTicked = (done: Done | undefined, key: string) => !!done?.[key]?.on
 
 const at = (y: number, m: number, d: number): Day => Date.UTC(y, m - 1, d) / 86_400_000
 const yy = (y: number) => `${y}/${String((y + 1) % 100).padStart(2, '0')}`
@@ -22,6 +28,24 @@ const gapDates = (sheet: Sheet, from: Day): Entry[] => {
   return sheet.pensions.filter((p) => /^state pension$/i.test(p.name) && p.yearly != null && p.yearly < RULES.statePensionWeek[0] * 52).map((p) => ({
     id: `gaps-${year}-${p.holder}`, day: at(year, 4, 5), title: `Last day to fill a ${yy(year - 7)} gap in National Insurance, if there is one`, kind: 'Tax', holder: p.holder, source: 'GOV.UK', link: GAPS }))
 }
+
+/** Once someone's return is sent, only their payment is left. The others still have the return to send. */
+function afterSending(sheet: Sheet, list: Entry[], done: Done | undefined): Entry[] {
+  const people = sheet.taxReturns?.people ?? [], years = people[0]?.years ?? []
+  for (const year of years) {
+    const sent = people.filter((p) => isTicked(done, sentKey(year, p.name))), left = people.filter((p) => !sent.includes(p)), due = deadline(year)
+    if (!sent.length) continue
+    const names = (e: Entry) => people.find((p) => e.title.includes(p.name))
+    list = list.flatMap((e) => {
+      if (e.kind !== 'Tax' || e.pays || !/\breturn\b/i.test(e.title) || (e.day !== due && e.id !== `tax-${due - 32}`)) return [e]
+      const who = names(e)
+      return who ? (sent.includes(who) ? [] : [e]) : left.map((p) => ({ ...e, id: `${e.id}-${p.name}`, holder: p.name }))
+    })
+    for (const p of sent) if (!list.some((e) => e.pays === p.name && e.day === due)) list.push({ id: `pay-${year}-${p.name}`, day: due, title: `Pay the tax for ${year}`, kind: 'Tax', holder: p.name, source: 'GOV.UK', link: PAY, pays: p.name })
+  }
+  return list
+}
+const PAY = 'https://www.gov.uk/pay-self-assessment-tax-bill'
 
 /** Dates that come round every tax year. */
 function taxDates(from: Day, to: Day): Entry[] {
@@ -48,14 +72,15 @@ function nextMonthly(date: number, from: Day, count: number): Day[] {
   return Array.from({ length: count }, (_, i) => Date.UTC(d.getUTCFullYear(), first + i, date) / 86_400_000)
 }
 
-export function entries(sheet: Sheet, items: Valued[], own: OwnDate[], from: Day, to: Day, monthly: number[] = []): Entry[] {
-  const inRange = (d: Day | null | undefined): d is Day => d != null && d >= from && d <= to
-  const sheetDates: Entry[] = sheet.keyDates.filter((k) => inRange(k.day)).map((k) => ({ id: `key-${k.day}-${k.event}`, day: k.day, title: k.event, kind: kindOf(k.event), source: 'Dashboard tab' }))
-  const taken = new Set(sheetDates.filter((e) => e.kind === 'Tax').map((e) => e.day))
+export function entries(sheet: Sheet, items: Valued[], own: OwnDate[], from: Day, to: Day, monthly: number[] = [], done?: Done, back = 0): Entry[] {
+  const early = from - back
+  const inRange = (d: Day | null | undefined): d is Day => d != null && d >= early && d <= to
+  const sheetDates: Entry[] = sheet.keyDates.filter((k) => inRange(k.day)).map((k) => ({ id: `key-${k.day}-${k.event}`, day: k.day, title: k.event, kind: kindOf(k.event), source: 'Dashboard tab', ...(k.amount && { value: k.amount }), ...(/^pay\b/i.test(k.event) && { pays: sheet.taxReturns?.people.find((p) => k.event.includes(p.name))?.name }) }))
+  const taken = new Set(sheetDates.filter((e) => e.kind === 'Tax' && !e.pays).map((e) => e.day))
   const list: Entry[] = [
     ...sheetDates,
     // The sheet's own wording wins when it already covers the same tax date.
-    ...taxDates(from, to).filter((e) => !taken.has(e.day)),
+    ...taxDates(early, to).filter((e) => !taken.has(e.day)),
     ...[...schemeDates(sheet), ...gapDates(sheet, from)].filter((e) => inRange(e.day)),
     ...items.filter((h) => h.value > 0 && inRange(h.matures)).map((h): Entry => ({ id: `mat-${h.key}`, day: h.matures!, title: `${h.account} matures`, kind: 'Savings', holder: h.holder, value: h.value, source: 'Our Portfolio tab' })),
     ...own.filter((o) => inRange(o.day)).map((o): Entry => ({ id: o.id, day: o.day, title: o.title, kind: o.kind, source: 'Added by you', own: true })),
@@ -63,7 +88,7 @@ export function entries(sheet: Sheet, items: Valued[], own: OwnDate[], from: Day
   // Only the next three, so a monthly reminder does not crowd out everything else.
   for (const d of monthly) for (const day of nextMonthly(d, from, 3)) if (inRange(day)) list.push({ id: `update-${day}`, day, title: 'Update your values', kind: 'Other', source: 'Learned from use' })
   if (inRange(sheet.vct?.holdUntil) && !sheetDates.some((e) => e.day === sheet.vct!.holdUntil)) list.push({ id: 'vct', day: sheet.vct!.holdUntil!, title: 'VCT holding period ends', kind: 'Investments', source: 'VCT tab' })
-  return list.sort((a, b) => a.day - b.day || a.title.localeCompare(b.title))
+  return afterSending(sheet, list, done).filter((e) => inRange(e.day)).sort((a, b) => a.day - b.day || a.title.localeCompare(b.title))
 }
 
 /** The days to draw for one month, in weeks that start on Monday. Null is an empty square. */

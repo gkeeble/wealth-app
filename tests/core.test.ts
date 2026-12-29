@@ -11,7 +11,7 @@ import { HIDDEN, fromSheetDay, money, moneyBox, moneyChange, moneyShort, readMon
 import { assertAllowed } from '../src/core/google'
 import { parseSheet, SheetProblem } from '../src/core/sheet'
 import { newKey, openVault, saveVault, WrongPassphrase } from '../src/core/vault'
-import { entries, monthDays, toIcs } from '../src/core/calendar'
+import { doneKey, entries, isTicked, monthDays, sentKey, toIcs } from '../src/core/calendar'
 import { maturingByMonth, dividendsByMonth, ifNotRenewed, passiveIncome, yearlyTotal } from '../src/core/income'
 import { aboutOf, addsUp, boxesOf, FORMS, isDone, parseBoxes, progress, sectionsOf, snapshot, whole } from '../src/core/boxes'
 import { compare, currentReturn, deadline, interestToEnter, isOpen, lineGap, papersOf, parseTaxReturn } from '../src/core/taxreturn'
@@ -19,7 +19,7 @@ import { homeOf, paidInOf, runPlan, startingFacts, startingPlans } from '../src/
 import { inHundred, PAST, pathOf, PATHS, summarise, swingOf } from '../src/core/market'
 import { actualGrowth, inForce, mergeLearning, monthlyDay, savedSheet, sawView, startedWith, startLearning, suggestions, type Learning } from '../src/core/learn'
 import { basisOf, bestMix, fullYear, companyPays, compareChoices, fullMatch, salaryFrom, allowanceFor, allowanceYear, chargeOn, lastPound, latest, mostWithoutCharge, parsePay, worthOf } from '../src/core/pay'
-import { a1, accountForm, canClose, clean, closeForm, confirmForm, differences, dividendForm, FormProblem, formulaCells, FORMULAS, giftForm, holdingForm, homeForm, interestForm, landed, logRows, onlyEdits, paperForm, pensionForm, requests, undo, type Change, type Look } from '../src/core/edit'
+import { a1, accountForm, canClose, billForm, clean, closeForm, confirmForm, differences, dividendForm, FormProblem, formulaCells, FORMULAS, giftForm, holdingForm, homeForm, interestForm, landed, logRows, onlyEdits, paperForm, pensionForm, requests, undo, type Change, type Look } from '../src/core/edit'
 import { movable, waysToSave } from '../src/core/ways'
 import { bandsFor, bandsNow, estateTax, homeBandPassed, personalTax } from '../src/core/tax'
 import { bankOf, measures, mixOf, reachOf, startingChoices, stress } from '../src/core/risk'
@@ -223,6 +223,24 @@ describe('calendar', () => {
       '31 Jul 2027: Second payment on account, if you make them',
       '5 Oct 2027: Tell HMRC if you need to send a 2026/27 return for the first time',
     ])
+  })
+  it('leaves only the payment for someone whose return is sent', () => {
+    const jan = Date.UTC(2027, 0, 31) / 86_400_000, s = { ...sheet(), keyDates: [{ event: 'Tax return due', day: jan }], vct: null }
+    const tax = (done: object, over = {}) => entries({ ...s, ...over }, [], [], from, from + 40, [], done as any).filter((e) => e.kind === 'Tax').map((e) => [e.title.slice(0, 26), e.holder, e.pays, e.value])
+    const sent = { [sentKey('2025/26', 'Alex')]: { at: 1, on: true } }
+    expect(tax({})).toEqual([['Send your 2025/26 return b', undefined, undefined, undefined], ['Tax return due', undefined, undefined, undefined]])
+    expect(tax(sent)).toEqual([['Send your 2025/26 return b', 'Sam', undefined, undefined], ['Pay the tax for 2025/26', 'Alex', 'Alex', undefined], ['Tax return due', 'Sam', undefined, undefined]])
+    expect(tax({ [sentKey('2025/26', 'Alex')]: { at: 1, on: false } })).toEqual(tax({}))
+    // The sheet's own payment row, with its amount, takes the place of the app's.
+    const keyDates = [{ event: "Sam's tax return", day: jan }, { event: "Pay Alex's 2025/26 tax", day: jan, amount: 120 }]
+    expect(tax(sent, { keyDates }).slice(1)).toEqual([["Pay Alex's 2025/26 tax", undefined, 'Alex', 120], ["Sam's tax return", undefined, undefined, undefined]])
+    expect(tax({}, { keyDates: keyDates.slice(1) }).some((e) => String(e[0]).startsWith('Send your 2025/26 tax return'.slice(0, 26)))).toBe(true)
+  })
+  it('keeps a passed date for a while, and asks again when an account is renewed', () => {
+    const own = [{ id: 'x', title: 'Call the bank', day: from - 5, kind: 'Other' as const }], get = (back: number) => entries({ ...sheet(), keyDates: [], vct: null }, [], own, from, from + 9, [], {}, back)
+    expect([get(0).some((e) => e.id === 'x'), get(31).some((e) => e.id === 'x')]).toEqual([false, true])
+    const done = { [doneKey({ id: 'mat-a', day: from })]: { at: 1, on: true } }
+    expect([isTicked(done, doneKey({ id: 'mat-a', day: from })), isTicked(done, doneKey({ id: 'mat-a', day: from + 365 }))]).toEqual([true, false])
   })
   it('writes a calendar file without amounts', () => {
     const s = sheet()
@@ -832,6 +850,9 @@ describe('changing the sheet', () => {
     const other = apply(box, paperForm(box.raw, 'Interest statements', 'Alex')!.review({ status: 'To get' })).taxReturns!.papers.list
     expect(other.filter((p) => p.name === 'Interest statements').map((p) => p.have)).toEqual([false, other.find((p) => p.name === 'Interest statements' && p.who === 'Sam')!.have])
     expect(paperForm(box.raw, 'P60', 'Sam')).toBeNull()
+    expect(billForm(box.raw, 'Tax return due')).toBeNull()
+    box.raw.Dashboard.find((r) => r.includes('Event'))![8] = 'Amount'
+    expect(apply(box, billForm(box.raw, 'Tax return due')!.review({ amount: 1_234.56 })).keyDates[0]).toMatchObject({ event: 'Tax return due', amount: 1_234.56 })
   })
   it('refuses private numbers, future gifts and slips of the decimal point', () => {
     const f = { id: 'x', label: 'Notes', kind: 'text' as const, value: '' }

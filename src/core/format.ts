@@ -8,6 +8,10 @@ export const HIDDEN = '£XXX,XXX'
 
 export const money = (value: number, show: boolean) => (show ? pounds.format(value) : HIDDEN)
 
+const pennies = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' })
+/** To the penny, for a bill to pay. */
+export const moneyExact = (value: number, show: boolean) => (show ? pennies.format(value) : HIDDEN)
+
 /** Tidies what is typed in a money box: £, commas and up to two decimals. Anything that is not a figure is dropped. */
 export function typedMoney(text: string) {
   const [, whole = '', rest] = /^(\d*)(?:(\.\d{0,2}).*)?/.exec(text.replace(/[^\d.]/g, '')) ?? []
