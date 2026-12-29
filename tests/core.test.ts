@@ -1,3 +1,4 @@
+import { startingCare } from '../src/core/care'
 import { gainOf, topUps, withYears } from '../src/core/topup'
 import { exampleRate } from '../src/core/annuity'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -420,6 +421,26 @@ describe('plans', () => {
     const run = (paid: number) => runPlan(items, quiet, { ...facts, pay: { Alex: 90_000 }, paidIn: { Alex: paid } }, { ...flat, retire: 63 }, DAY)!
     expect(run(80_000).clash).not.toBeNull()
     expect(run(5_000).clash).toBeNull()
+  })
+  it('changes spending later in life, and never puts it back up at a death', () => {
+    const items = [...hold(3_000_000, { holder: 'Alex' }), ...hold(10_000, { holder: 'Sam' })]
+    const run = (p: object) => runPlan(items, quiet, { ...facts, pay: {} }, { ...flat, spend: 40_000, lives: { Alex: 85, Sam: 90 }, ...p }, DAY)!
+    const at = (r: ReturnType<typeof run>, age: number) => r.years.find((y) => y.ages.Alex === age)!.wanted
+    const r = run({ later: { age: 80, change: -0.02 } })
+    expect([at(r, 79), at(r, 80), at(r, 84)].map(Math.round)).toEqual([40_000, 39_200, Math.round(40_000 * 0.98 ** 5)])
+    expect(at(r, 87)).toBeCloseTo(40_000 * 0.98 ** 8)
+    expect(run({ later: undefined, care: undefined })).toEqual(run({}))
+  })
+  it('adds care for the last years of the people chosen', () => {
+    const items = [...hold(3_000_000, { holder: 'Alex' }), ...hold(10_000, { holder: 'Sam' })]
+    const run = (care?: object) => runPlan(items, quiet, facts, { ...flat, inflation: 0.02, spend: 40_000, lives: { Alex: 85, Sam: 90 }, ...(care && { care }) } as never, DAY)!
+    const years = (r: ReturnType<typeof run>) => r.years.filter((y) => y.care > 0)
+    const both = run({ who: ['Alex', 'Sam'], years: 2, yearly: 60_000 })
+    expect(years(both).map((y) => [y.ages.Alex <= 86 ? 'Alex' : 'Sam', Math.round(y.care)])).toEqual([['Alex', 60_000], ['Alex', 60_000], ['Sam', 60_000], ['Sam', 60_000]])
+    expect(years(both).at(-1)).toBe(both.years.at(-1))
+    expect(both.spent - run().spent).toBeCloseTo(240_000, 0)
+    expect(years(run({ who: ['Sam'], years: 3, yearly: 50_000 }))).toHaveLength(3)
+    expect(startingCare(['Sam'])).toEqual({ who: ['Sam'], years: 2, yearly: 69_000 })
   })
   it('suggests extra State Pension years only below the full rate', () => {
     const state = (yearly: number) => ({ ...quiet, pensions: [{ name: 'State Pension', holder: 'Sam', yearly, from: '67', note: '' }] })

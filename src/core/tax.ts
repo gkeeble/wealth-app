@@ -18,6 +18,8 @@ export const RULES = {
   isaYearly: 20_000, pensionTaxFree: 0.25, pensionTaxFreeMost: 268_275, recycling: [7_500, 0.3],
   statePensionAge: 67, statePensionWeek: [241.3, 250.7],
   /** Qualifying years for the full State Pension, and the weekly price of filling a gap in 2026/27. */
+  /** Savings above the first limit mean paying for all your own care in England. Below the second they are not counted. */
+  care: [23_250, 14_250],
   niYears: 35, niClass3: 18.4,
   estateRate: 0.4, estateRateCharity: 0.36, nilBand: 325_000, homeBand: 175_000, homeBandFalls: 2_000_000,
   /** Share of the full rate on a gift, by whole years between the gift and the death. */

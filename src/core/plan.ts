@@ -30,6 +30,10 @@ export interface Plan {
   cashFirst?: boolean
   /** Spends part of the pension on an income for life. */
   annuity?: Annuity
+  /** Spending rises or falls by a share each year, from the tax year the person who retires reaches an age. */
+  later?: { age: number; change: number }
+  /** Yearly care costs on top of other spending, for the last years of each person named. */
+  care?: { who: string[]; years: number; yearly: number }
 }
 /** Things the sheet does not hold. Birth is the month only, because the app needs no more. */
 export interface Facts {
@@ -74,6 +78,8 @@ export interface PlanYear {
   from: Record<Source, number>
   tax: number
   wanted: number
+  /** The part of what is wanted that is care. */
+  care: number
   spent: number
   short: number
 }
@@ -227,7 +233,10 @@ export function runPlan(items: Valued[], sheet: Sheet, facts: Facts, plan: Plan,
     }
     for (const p of incomes) if (p.from != null && alive.includes(p.holder)) income[p.holder][p.state ? 'state' : 'other'] += p.yearly * k * part(birthdayAt(born(p.holder), p.from))
     const sure = sumOf(alive, (p) => income[p].state + income[p].other + income[p].free)
-    const wanted = plan.spend * k * retired * (people.length > 1 && alive.length === 1 ? plan.alone : 1)
+    // It counts from one person's age, even after they die, so a death never puts spending back up.
+    const steps = plan.later ? Math.max(0, ageOn(born(worker), next - 1)! - plan.later.age + 1) : 0
+    const care = plan.care ? plan.care.yearly * k * alive.filter((p) => plan.care!.who.includes(p) && birthdayAt(born(p), lifeEnd(p)) < at(y + plan.care!.years, 4, 6)).length : 0
+    const wanted = plan.spend * k * retired * (people.length > 1 && alive.length === 1 ? plan.alone : 1) * (1 + (plan.later?.change ?? 0)) ** steps + care
     const canTake = (p: Pot) => p.kind !== 'pension' || p.tax !== 'quarter' || openTo(p.owner, y)
 
     const take = pots.map(() => 0)
@@ -303,7 +312,7 @@ export function runPlan(items: Valued[], sheet: Sheet, facts: Facts, plan: Plan,
     years.push({
       taxYear: y, retired, alive: [...alive], ages: Object.fromEntries(people.map((p) => [p, ageOn(born(p), next - 1)!])),
       pots: now, total: sumOf(GROUPS as readonly Group[] as Group[], (g) => now[g]), from: Object.fromEntries(SOURCES.map((s) => [s, source[s] / k])) as Record<Source, number>,
-      tax: tax / k, wanted: wanted / k, spent: Math.max(0, wanted - short) / k, short: short / k,
+      tax: tax / k, wanted: wanted / k, care: care / k, spent: Math.max(0, wanted - short) / k, short: short / k,
     })
 
     // Deaths are counted at the end of the tax year in which the chosen age is reached.

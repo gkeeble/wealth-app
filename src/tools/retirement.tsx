@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks'
 import { money, pct, showDay } from '../core/format'
 import { EXAMPLES, exampleRate, riseOf, survivorShare, type Annuity, type AnnuityKind } from '../core/annuity'
+import { CARE, startingCare } from '../core/care'
 import { ageOn, DEFAULT_LIFE, GROUPS, SOURCES, type Order, type Plan, type PlanYear } from '../core/plan'
 import { RULES } from '../core/tax'
 import { Layers } from './layers'
@@ -29,6 +30,27 @@ const WAYS: Record<Way, [string, string]> = {
   bits: ['A bit at a time', 'A quarter of each withdrawal is tax-free, and the rest stays invested.'],
   cash: ['Tax-free cash first', 'All the tax-free cash is taken at retirement and kept in investments outside an ISA.'],
   life: ['Buy an income for life', 'Part of the pension is swapped for an annuity. The rest is taken a bit at a time.'],
+}
+
+const perYear = (n: number) => (n === 0 ? 'No change' : `${pct(Math.abs(n))} ${n < 0 ? 'less' : 'more'} a year`)
+/** Two settings for later life. Each is left out of the plan until its box is ticked. */
+function Later({ v }: { v: PlanView }) {
+  const { plan, show, people, worker, setPlan } = v
+  const { later, care } = plan
+  return (
+    <>
+      <label class="inline"><input type="checkbox" checked={!!later} onChange={(e) => setPlan({ later: e.currentTarget.checked ? { age: 80, change: -0.01 } : undefined })} />Spending changes later in life</label>
+      {later && <div class="stack nested">
+        <Slide help="k-later-age" label={`From when ${worker} is`} value={later.age} min={60} max={95} step={1} say={String(later.age)} set={(n, keep) => setPlan({ later: { ...later, age: n } }, keep)} />
+        <Slide help="k-later" label="Change each year" value={later.change * 100} min={-5} max={3} step={0.5} say={perYear(later.change)} set={(n, keep) => setPlan({ later: { ...later, change: n / 100 } }, keep)} /></div>}
+      <label class="inline"><input type="checkbox" checked={!!care} onChange={(e) => setPlan({ care: e.currentTarget.checked ? startingCare(people) : undefined })} />Include care costs at the end of life</label>
+      {care && <div class="stack nested">
+        {people.length > 1 && <Pills label="Who needs care" value={care.who.length > 1 ? '' : care.who[0]} pick={(w) => setPlan({ care: { ...care, who: w ? [w] : people } })} options={[...people.map((p) => [p, p] as const), ['', 'Both'] as const]} />}
+        <Slide help="k-care-years" label={care.who.length > 1 ? 'Years of care each' : 'Years of care'} value={care.years} min={1} max={10} step={1} say={String(care.years)} set={(n, keep) => setPlan({ care: { ...care, years: n } }, keep)} />
+        <Slide help="k-care" label={care.who.length > 1 ? 'Care costs a year, each' : 'Care costs a year'} value={care.yearly} min={5_000} max={150_000} step={1_000} say={money(care.yearly, show)} set={(n, keep) => setPlan({ care: { ...care, yearly: n } }, keep)} />
+        <p class="mu sm">UK averages for people who pay for themselves: {money(CARE.residential, true)} a week in a care home, or {money(CARE.nursing, true)} with nursing (<a href={CARE.source} target="_blank" rel="noreferrer">carehome.co.uk</a>, {showDay(CARE.checked)}). An average stay was about two years in <a href={CARE.staySource} target="_blank" rel="noreferrer">one study</a>.</p></div>}
+    </>
+  )
 }
 
 function TakePension({ v }: { v: PlanView }) {
@@ -96,6 +118,7 @@ export function Retirement({ v }: { v: PlanView }) {
             <Slide help="k-cash" label="Savings grow, above inflation" value={plan.cash * 100} min={-2} max={4} step={0.5} say={pct(plan.cash)} set={(n, keep) => setPlan({ cash: n / 100 }, keep)} />
             <Slide help="k-inflation" label="Inflation" value={plan.inflation * 100} min={0} max={6} step={0.5} say={pct(plan.inflation)} set={(n, keep) => setPlan({ inflation: n / 100 }, keep)} />
             <label class="inline"><input type="checkbox" checked={plan.isa} onChange={(e) => setPlan({ isa: e.currentTarget.checked })} />Move £20,000 of savings each into ISAs every year</label>
+            <Later v={v} />
           </div></details></section>
         <section class="card stack w4"><div class="head"><Title help="n-years">{chart === 'have' ? 'What you have each year' : 'Where the money comes from'}</Title>
           <Pills label="Chart" value={chart} pick={setChart} options={[['have', 'What you have'], ['income', 'Income']]} /></div>
@@ -104,6 +127,7 @@ export function Retirement({ v }: { v: PlanView }) {
             : <Layers bars line={r.years.map((x) => x.wanted)} layers={SOURCES.map((g) => ({ name: g, color: COLORS[g], values: r.years.map((x) => x.from[g]) }))} marks={marks} at={at} pick={setPicked} show={show} ages="Year to look at" label="Income by source each year of the plan" />}
           <p class="split sum"><span>{chart === 'have' ? 'Total at the end of the year' : 'Tax that year'}</span><strong>{money(chart === 'have' ? y.total : y.tax, show)}</strong></p>
           {y.short > 50 && <p class="note warn">{money(y.short, show)} short of your spending this year.</p>}
+          {y.care > 0 && <p class="mu sm">{money(y.care, show)} of the spending this year is care.</p>}
           {chart === 'income' && y.retired < 1 && <p class="mu sm">{y.retired === 0 ? `${worker} is still working, so only tax on savings is taken.` : `${worker} retires during this year, so this is part of a year.`}</p>}</section>
       </div>
       <Steps v={v} />

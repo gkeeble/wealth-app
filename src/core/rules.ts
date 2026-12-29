@@ -53,6 +53,8 @@ export const RULEBOOK = {
   gapCost: { group: 'Taking a pension', rule: `Filling a gap costs £${RULES.niClass3.toFixed(2)} a week in 2026/27. The two tax years before that are charged at their own rates.`, link: `${G}voluntary-national-insurance-contributions/rates` },
   gapDate: { group: 'Taking a pension', rule: 'Gaps can be filled for the past six tax years. The deadline is 5 April each year.', link: `${G}voluntary-national-insurance-contributions/deadlines` },
   recycling: { group: 'Taking a pension', rule: `Tax-free cash cannot be planned as a way to pay more into a pension. That can be taxed as an unauthorised payment when the cash is over ${pounds(RULES.recycling[0])} and the extra payments are more than ${pct(RULES.recycling[1])} of it.`, link: `${M}pensions-tax-manual/ptm133810` },
+  // Care costs
+  care: { group: 'Care costs', rule: `In England, someone with more than ${pounds(RULES.care[0])} normally pays for all of their own care. The council can start to help below that, and ignores the first ${pounds(RULES.care[1])}.`, link: `${P}social-care-charging-for-local-authorities-2026-to-2027/social-care-charging-for-care-and-support-2026-to-2027-local-authority-circular` },
   // Inheritance Tax
   estate: { group: 'Inheritance Tax', rule: `Tax is ${pct(RULES.estateRate)} above the ${pounds(RULES.nilBand)} tax-free band. It can be ${pct(RULES.estateRateCharity)} when at least a tenth goes to charity, which the app does not count.`, link: `${G}inheritance-tax` },
   home: { group: 'Inheritance Tax', rule: `A home left to children or grandchildren adds up to ${pounds(RULES.homeBand)}. That falls by £1 for every £2 of estate above ${pounds(RULES.homeBandFalls)}. Unused amounts pass to a husband, wife or civil partner.`, link: `${G}guidance/inheritance-tax-residence-nil-rate-band` },
@@ -63,7 +65,7 @@ export const RULEBOOK = {
   spouse: { group: 'Inheritance Tax', rule: `Leaving everything to a husband, wife or civil partner is normally free of the tax. There is a limit of ${pounds(RULES.nilBand)} if only the one who dies is a long-term UK resident.`, link: `${M}inheritance-tax-manual/ihtm47030` },
 } as const satisfies Record<string, Rule>
 export type RuleId = keyof typeof RULEBOOK
-export const GROUPS = ['Income Tax', 'Savings, ISAs and investments', 'Paying into a pension', 'Taking a pension', 'Inheritance Tax'] as const
+export const GROUPS = ['Income Tax', 'Savings, ISAs and investments', 'Paying into a pension', 'Taking a pension', 'Care costs', 'Inheritance Tax'] as const
 export type RuleGroup = (typeof GROUPS)[number]
 export const rulesIn = (g: RuleGroup): Rule[] => Object.values(RULEBOOK).filter((r) => r.group === g)
 
