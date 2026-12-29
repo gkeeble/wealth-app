@@ -13,7 +13,7 @@ import { parseSheet, SheetProblem } from '../src/core/sheet'
 import { newKey, openVault, saveVault, WrongPassphrase } from '../src/core/vault'
 import { entries, monthDays, toIcs } from '../src/core/calendar'
 import { maturingByMonth, dividendsByMonth, ifNotRenewed, passiveIncome, yearlyTotal } from '../src/core/income'
-import { aboutOf, addsUp, boxesOf, FORMS, parseBoxes, progress, whole } from '../src/core/boxes'
+import { aboutOf, addsUp, boxesOf, FORMS, isDone, parseBoxes, progress, sectionsOf, snapshot, whole } from '../src/core/boxes'
 import { compare, currentReturn, deadline, interestToEnter, isOpen, lineGap, papersOf, parseTaxReturn } from '../src/core/taxreturn'
 import { homeOf, paidInOf, runPlan, startingFacts, startingPlans } from '../src/core/plan'
 import { inHundred, PAST, pathOf, PATHS, summarise, swingOf } from '../src/core/market'
@@ -151,6 +151,9 @@ describe('upgrading settings', () => {
     expect(merge(old, { schema: 2, layouts: {}, risk, dates: { items: [], at: 3 } })).toMatchObject({ sheet: { id: 'a' }, risk: { at: 5 }, dates: { at: 3 } })
     const plans = { ...startingPlans(), at: 4 }
     expect(merge(old, { schema: SCHEMA, layouts: {}, plans }).plans).toEqual(plans)
+    // Ticks from two devices are joined one by one, and the later word on each section wins.
+    const tick = (at: number, on = true) => ({ at, on, was: {} }), of = (entered: object) => ({ schema: SCHEMA, layouts: {}, entered }) as any
+    expect(merge(of({ a: tick(1), b: tick(5) }), of({ b: tick(6, false), c: tick(2) })).entered).toEqual({ a: tick(1), b: tick(6, false), c: tick(2) })
   })
 })
 
@@ -332,6 +335,21 @@ describe('tax return', () => {
     const odd = (status: string, amount: unknown) => parseBoxes([['For 2025/26'], ['Who', 'Form', 'Box', 'Amount', 'Status'], ['Sam', 'SA100', '2', amount as number, status]])!.list[0].state
     expect([odd('Fine', 5), odd('Ready', ''), odd('Ready', 0)]).toEqual(['check', 'part', 'ready'])
     expect(parseBoxes(undefined)).toBeNull()
+  })
+  it('tracks what has been entered with HMRC, and what changed after', () => {
+    const list = boxesOf(sheet().boxes!, 'Alex', '2025/26'), first = sectionsOf(list, '2025/26')
+    expect(first.map(isDone)).toEqual(first.map(() => false))
+    const cg = first.find((s) => s.form === 'SA108')!, all = Object.fromEntries(first.map((s) => [s.key, { at: 1, on: true, was: snapshot(s.boxes) }]))
+    expect(sectionsOf(list, '2025/26', all).every(isDone)).toBe(true)
+    expect(sectionsOf(list, '2025/26', all).find((s) => s.key === cg.key)!.early.map((b) => b.box)).toEqual(['26'])
+    const later = list.map((b) => (b.form === 'SA108' && b.box === '26' ? { ...b, enter: 900 } : b))
+    const now = sectionsOf(later, '2025/26', all)
+    expect(now.filter((s) => !isDone(s)).map((s) => [s.key, s.changed.map((c) => [c.b.box, c.was])])).toEqual([[cg.key, [['26', 310]]]])
+    // Unticked, or ticked for another person or year, counts for nothing.
+    expect(sectionsOf(list, '2025/26', { [cg.key]: { at: 2, on: false, was: {} } }).some(isDone)).toBe(false)
+    expect(sectionsOf(list, '2026/27', all).some(isDone)).toBe(false)
+    // A section with nothing to enter has nothing to tick.
+    expect(sectionsOf(list.map((b) => ({ ...b, state: 'blank' as const })), '2025/26')).toEqual([])
   })
   it('knows which lines are waiting', () => {
     const sam = t.people[1].lines

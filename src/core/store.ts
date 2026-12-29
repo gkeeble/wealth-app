@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { emptyAppData, fromShared, merge, migrate, toShare, type AppData, type Device, type Shareable, type Layout, type OwnDate, type RiskChoices, type TaxChoices } from './appdata'
+import { snapshot, type Box } from './boxes'
 import type { Size } from './size'
 import { undo, say, type Change } from './edit'
 import { today } from './format'
@@ -341,6 +342,8 @@ export const actions = {
     else actions.setLearning({ no: { ...l.no, [s.id]: at } })
     if (yes && s.open) actions.open(...s.open)
   },
+  /** Ticks a section of the return as entered with HMRC, keeping the figures shown now. Unticking is kept too, so another device follows. */
+  setEntered: (key: string, on: boolean, boxes: Box[]) => changeApp({ entered: { ...state.vault.app.entered, [key]: { at: Date.now(), on, was: on ? snapshot(boxes) : {} } } }),
   setDates: (items: OwnDate[]) => changeShared({ dates: { items, at: Date.now() } }),
 
   endTrial: () => set({ trial: {} }),

@@ -80,3 +80,33 @@ export function progress(list: Box[]) {
   const used = list.filter((b) => b.state !== 'blank')
   return { ready: used.filter((b) => b.state === 'ready').length, of: used.length }
 }
+
+/** A section ticked as typed into HMRC's site, with what each box held then. */
+export interface Entered { at: number; on: boolean; was: Record<string, number | string> }
+export const enteredKey = (year: string, who: string, form: string, section: string) => [year, who, form, section].join('|')
+const holds = (b: Box) => b.enter ?? (/^not entered$/i.test(b.words) ? '' : b.words)
+export const snapshot = (list: Box[]): Entered['was'] => Object.fromEntries(list.map((b) => [b.box, holds(b)]))
+/** Boxes whose amount to enter is no longer what it was when the section was ticked. A box that has since left the sheet is not one. */
+export const changedSince = (e: Entered, list: Box[]) => list.filter((b) => (e.was[b.box] ?? '') !== holds(b)).map((b) => ({ b, was: e.was[b.box] ?? '' }))
+
+export interface Section { form: string; section: string; key: string; boxes: Box[]; at: number | null; changed: { b: Box; was: number | string }[]; early: Box[] }
+/** Every section with something to enter, and how far each has got. */
+export function sectionsOf(list: Box[], year: string, entered: Record<string, Entered> = {}): Section[] {
+  const found = new Map<string, Section>()
+  for (const b of list) {
+    const key = enteredKey(year, b.who, b.form, b.section)
+    const s = found.get(key) ?? { form: b.form, section: b.section, key, boxes: [], at: null, changed: [], early: [] }
+    s.boxes.push(b)
+    found.set(key, s)
+  }
+  const all = [...found.values()].filter((s) => s.boxes.some((b) => b.state !== 'blank'))
+  for (const s of all) {
+    const e = entered[s.key]
+    if (!e?.on) continue
+    s.at = e.at
+    s.changed = changedSince(e, s.boxes)
+    s.early = s.boxes.filter((b) => b.state === 'part' || b.state === 'check')
+  }
+  return all
+}
+export const isDone = (s: Section) => s.at != null && !s.changed.length

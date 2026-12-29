@@ -19,7 +19,7 @@ const inSheet = () => { const link = actions.sheetLink(); return link ? <a href=
 function Return({ data, name, year, setYear, day, show }: { data: TaxReturns; name: string; year: string; setYear: (y: string) => void; day: number; show: boolean }) {
   const person = data.people.find((p) => p.name === name)!
   const [line, setLine] = useState('')
-  const { sheet, vault: { raw } } = useStore()
+  const { sheet, vault: { raw, app } } = useStore()
   const boxes = boxesOf(sheet!.boxes, name, year), done = progress(boxes)
   const [only, setOnly] = useState(false)
   const [open, setOpen] = useState('')
@@ -57,7 +57,7 @@ function Return({ data, name, year, setYear, day, show }: { data: TaxReturns; na
           {done.of > 0 ? <><div class="split"><span>Boxes ready to enter</span><strong>{done.ready} of {done.of}</strong></div><div class="span" aria-hidden="true"><i style={{ width: `${(done.ready / done.of) * 100}%` }} /></div></> : <><div class="split"><span>Lines not complete</span><strong>{gaps.length} of {person.lines.length}</strong></div><div class="chips" aria-hidden="true">{person.lines.map((l) => <i class={missing(l) ? '' : 'done'} />)}</div></>}
           {typeof person.missing[at] === 'number' && <p class="mu sm">The sheet counts {person.missing[at]} missing items, because it also counts each blank interest and dividend cell.</p>}</section>
       </div>
-      {boxes.length > 0 && <BoxList key={name + year} list={boxes} about={aboutOf(sheet!.boxes, name, year)} name={name} year={year} show={show} needed={person.lines.find((l) => /^return needed/i.test(l.label))?.values[at] ?? null} />}
+      {boxes.length > 0 && <BoxList key={name + year} entered={app.entered} list={boxes} about={aboutOf(sheet!.boxes, name, year)} name={name} year={year} show={show} needed={person.lines.find((l) => /^return needed/i.test(l.label))?.values[at] ?? null} />}
       <div class="grid">
         <section class="card w3 stack"><div class="head"><Title help="t-figures">{boxes.length > 0 ? `Figures behind the ${year} return` : `Figures for ${year}`}</Title>{gaps.length > 0 && <button class={only ? 'on' : ''} aria-pressed={only} onClick={() => setOnly(!only)}>Only what is missing</button>}</div>
           <div>{PAGES.map((page) => { const rows = shown.filter((l) => l.page === page); return rows.length > 0 && <div class="part"><h3>{page}</h3>{rows.map((l) => (<div key={l.label}>

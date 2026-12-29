@@ -1,9 +1,10 @@
+import type { Entered } from './boxes'
 import { mergeLearning, type Learning } from './learn'
 import type { Plans } from './plan'
 import type { Size } from './size'
 
 /** What the app keeps in its own Drive file. Account data stays in the sheet. */
-export const SCHEMA = 6
+export const SCHEMA = 7
 
 export interface Layout { order: string[]; hidden: string[]; sizes?: Record<string, Size>; at: number }
 export type Device = 'phone' | 'computer'
@@ -30,6 +31,8 @@ export interface AppData {
   tax?: TaxChoices
   dates?: { items: OwnDate[]; at: number }
   learn?: Learning
+  /** Which sections of a tax return have been typed into HMRC's site, and the figures at the time. */
+  entered?: Record<string, Entered>
   /** The read-only copy of the plans that other people can be given. */
   sharing?: { id: string; at: number }
   backup?: { at: number; version: string }
@@ -44,6 +47,7 @@ const steps: Record<number, (d: any) => any> = {
   3: (d) => d, // 4 adds tax, which starts empty
   4: (d) => d, // 5 adds learn, which starts empty
   5: (d) => d, // 6 adds sharing, which starts empty
+  6: (d) => d, // 7 adds entered, which starts empty
 }
 
 export class NewerData extends Error {}
@@ -71,6 +75,10 @@ export function merge(a: AppData, b: AppData): AppData {
   if (learn) out.learn = learn
   const sharing = newer(a.sharing, b.sharing)
   if (sharing) out.sharing = sharing
+  // Each section by itself, so ticks made on a phone and a computer are both kept.
+  const ticks = { ...a.entered }
+  for (const [k, v] of Object.entries(b.entered ?? {})) ticks[k] = newer(ticks[k], v)!
+  if (a.entered || b.entered) out.entered = ticks
   if (tax) out.tax = tax
   if (plans) out.plans = plans
   if (risk) out.risk = risk
