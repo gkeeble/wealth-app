@@ -179,3 +179,5 @@ body:has(.corner){overflow-anchor:none}
 .rules{margin:0;padding-left:18px;display:grid;gap:8px}
 .two{display:grid;gap:12px 24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}.quote{display:grid;gap:4px;max-width:340px}
 .help dd{font-weight:400}
+.opened{padding:14px 0 4px}ol{margin:6px 0 0;padding-left:20px;display:grid;gap:8px;font-weight:400}
+.named-step{font-weight:700;min-width:0}

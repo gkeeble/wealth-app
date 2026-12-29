@@ -1,6 +1,7 @@
 import type { DateKind, OwnDate } from './appdata'
 import type { Day } from './format'
 import type { Sheet } from './sheet'
+import { RULES } from './tax'
 import type { Valued } from './wealth'
 
 export interface Entry { id: string; day: Day; title: string; kind: DateKind; holder?: string; source: string; link?: string; value?: number; own?: boolean }
@@ -13,6 +14,14 @@ const SCHEME = 'https://www.gov.uk/hmrc-internal-manuals/pensions-tax-manual/ptm
 /** The last day to ask a pension scheme to pay each finished year's charge. */
 const schemeDates = (sheet: Sheet): Entry[] => (sheet.pay?.past ?? []).filter((p) => p.charge > 0).map((p) => ({
   id: `scheme-${p.year}`, day: at(+p.year.slice(0, 4) + 2, 7, 31), title: `Last day to ask the pension scheme to pay the ${p.year} pension charge`, kind: 'Tax', holder: sheet.pay!.holder, source: 'GOV.UK', link: SCHEME }))
+
+const GAPS = 'https://www.gov.uk/voluntary-national-insurance-contributions/deadlines'
+/** The oldest gap that can still be filled drops off each 5 April. Listed once, and only for a State Pension below the full rate. */
+const gapDates = (sheet: Sheet, from: Day): Entry[] => {
+  const y = new Date(from * 86_400_000).getUTCFullYear(), year = from <= at(y, 4, 5) ? y : y + 1
+  return sheet.pensions.filter((p) => /^state pension$/i.test(p.name) && p.yearly != null && p.yearly < RULES.statePensionWeek[0] * 52).map((p) => ({
+    id: `gaps-${year}-${p.holder}`, day: at(year, 4, 5), title: `Last day to fill a ${yy(year - 7)} gap in National Insurance, if there is one`, kind: 'Tax', holder: p.holder, source: 'GOV.UK', link: GAPS }))
+}
 
 /** Dates that come round every tax year. */
 function taxDates(from: Day, to: Day): Entry[] {
@@ -47,7 +56,7 @@ export function entries(sheet: Sheet, items: Valued[], own: OwnDate[], from: Day
     ...sheetDates,
     // The sheet's own wording wins when it already covers the same tax date.
     ...taxDates(from, to).filter((e) => !taken.has(e.day)),
-    ...schemeDates(sheet).filter((e) => inRange(e.day)),
+    ...[...schemeDates(sheet), ...gapDates(sheet, from)].filter((e) => inRange(e.day)),
     ...items.filter((h) => h.value > 0 && inRange(h.matures)).map((h): Entry => ({ id: `mat-${h.key}`, day: h.matures!, title: `${h.account} matures`, kind: 'Savings', holder: h.holder, value: h.value, source: 'Our Portfolio tab' })),
     ...own.filter((o) => inRange(o.day)).map((o): Entry => ({ id: o.id, day: o.day, title: o.title, kind: o.kind, source: 'Added by you', own: true })),
   ]

@@ -6,6 +6,7 @@ import { RULES } from '../core/tax'
 import { Layers } from './layers'
 import { MarketTest } from './market'
 import { MoneyBox, Pills } from './parts'
+import { Steps } from './steps'
 import { Slide, type PlanView } from './planning'
 import { Ask, Title } from './help'
 
@@ -105,6 +106,7 @@ export function Retirement({ v }: { v: PlanView }) {
           {y.short > 50 && <p class="note warn">{money(y.short, show)} short of your spending this year.</p>}
           {chart === 'income' && y.retired < 1 && <p class="mu sm">{y.retired === 0 ? `${worker} is still working, so only tax on savings is taken.` : `${worker} retires during this year, so this is part of a year.`}</p>}</section>
       </div>
+      <Steps v={v} />
       <MarketTest v={v} marks={marks} />
       {v.items.some((h) => h.type === 'Pension' && h.holder === worker && h.value > 0) && <TakePension v={v} />}
       <section class="card stack"><Title help="n-order">Which money to use first</Title><p class="mu">The same spending, taken in a different order. Tap one to use it in this plan.</p>

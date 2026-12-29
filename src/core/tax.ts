@@ -17,6 +17,8 @@ export const RULES = {
   smallPension: { gross: 3_600, net: 2_880 }, giftYearly: 3_000, giftSmall: 250, giftWedding: [5_000, 2_500],
   isaYearly: 20_000, pensionTaxFree: 0.25, pensionTaxFreeMost: 268_275, recycling: [7_500, 0.3],
   statePensionAge: 67, statePensionWeek: [241.3, 250.7],
+  /** Qualifying years for the full State Pension, and the weekly price of filling a gap in 2026/27. */
+  niYears: 35, niClass3: 18.4,
   estateRate: 0.4, estateRateCharity: 0.36, nilBand: 325_000, homeBand: 175_000, homeBandFalls: 2_000_000,
   /** Share of the full rate on a gift, by whole years between the gift and the death. */
   giftRate: [1, 1, 1, 0.8, 0.6, 0.4, 0.2],

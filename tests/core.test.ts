@@ -1,3 +1,4 @@
+import { gainOf, topUps, withYears } from '../src/core/topup'
 import { exampleRate } from '../src/core/annuity'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { RULEBOOK, rulesDue } from '../src/core/rules'
@@ -209,7 +210,7 @@ describe('calendar', () => {
   const from = Date.UTC(2026, 11, 28) / 86_400_000
   it('lists tax dates with the right tax years, once each', () => {
     const s = { ...sheet(), keyDates: [{ event: 'Tax return due', day: Date.UTC(2027, 0, 31) / 86_400_000 }], vct: null }
-    const tax = entries(s, [], [], from, from + 365).filter((e) => e.kind === 'Tax')
+    const tax = entries(s, [], [], from, from + 365).filter((e) => e.kind === 'Tax' && !e.id.startsWith('gaps'))
     expect(tax.map((e) => `${showDay(e.day)}: ${e.title}`)).toEqual([
       '30 Dec 2026: Send your 2025/26 return by today to pay through your tax code, if you can',
       '31 Jan 2027: Tax return due',
@@ -419,6 +420,24 @@ describe('plans', () => {
     const run = (paid: number) => runPlan(items, quiet, { ...facts, pay: { Alex: 90_000 }, paidIn: { Alex: paid } }, { ...flat, retire: 63 }, DAY)!
     expect(run(80_000).clash).not.toBeNull()
     expect(run(5_000).clash).toBeNull()
+  })
+  it('suggests extra State Pension years only below the full rate', () => {
+    const state = (yearly: number) => ({ ...quiet, pensions: [{ name: 'State Pension', holder: 'Sam', yearly, from: '67', note: '' }] })
+    const own = state((220 * 365.25) / 7)
+    const [t] = topUps(own, facts, DAY)
+    // £21.30 short: three years add £20.68, and a fourth only 62p, which is under a tenth of a year.
+    expect([t.who, t.years, t.most]).toEqual(['Sam', 3, 4])
+    expect(gainOf(t, 3).weekly).toBeCloseTo((3 * 241.3) / 35)
+    expect(gainOf(t, 4).weekly).toBeCloseTo(21.3)
+    expect(gainOf(t, 3).cost).toBeCloseTo(2_870.4)
+    expect(topUps(state(12_590.69), facts, DAY)).toEqual([])
+    expect(topUps(own, { ...facts, born: { ...facts.born, Sam: '1955-01' } }, DAY)).toEqual([])
+    const items = hold(100_000, { holder: 'Sam' }), w = withYears(own, items, facts, t, 3)
+    expect(items[0].value - w.items[0].value).toBeCloseTo(2_870.4)
+    expect(w.sheet.pensions[0].yearly! - own.pensions[0].yearly!).toBeCloseTo(gainOf(t, 3).yearly)
+    const typed = { ...facts, statePension: { Sam: 11_000 } }
+    expect(withYears(quiet, items, typed, topUps(quiet, typed, DAY)[0], 1).facts.statePension.Sam).toBeGreaterThan(11_300)
+    expect(entries(own, [], [], DAY, DAY + 200).filter((e) => e.id.startsWith('gaps')).map((e) => e.title)).toEqual(['Last day to fill a 2020/21 gap in National Insurance, if there is one'])
   })
   it('uses up plain savings exactly when they should run out', () => {
     const r = runPlan(hold(100_000, { holder: 'Alex' }), quiet, facts, { ...flat, spend: 10_000 }, DAY)!
