@@ -178,7 +178,7 @@ export const widgets: Widget[] = [
     const live = sheet.gifts.filter((g) => !g.exempt).map((g) => ({ ...g, end: sevenOn(g.day) })).filter((g) => g.end > day).sort((a, b) => a.end - b.end)
     return (<>{live.length > 0 && <div><p class="mid">{money(sum(live, (g) => g.amount), show)}</p><p class="mu">of gifts in the last seven years, soonest to drop out first</p></div>}
       <Few rows={live} empty="No gifts in the last seven years." draw={(g) => { const done = 1 - (g.end - day) / (g.end - g.day); return <div class="full stack tight"><div class="split"><Name title={`${g.item || 'Gift'}, ${g.to}`} sub={`${money(g.amount, show)}, ${showDay(g.end)}${g.dateUnsure ? ' at the latest' : ''}`} /><span class="mu sm" style={{ whiteSpace: 'nowrap' }}>{daysAway(g.end, day)}</span></div><div class="span" role="img" aria-label={`${pct(done)} of seven years passed`}><i style={{ width: `${done * 100}%` }} /></div></div> }} />
-      <p class="mu sm">Gifts marked as normal expenditure are left out.</p></>)
+      <p class="mu sm">Entries marked as normal expenditure or not a gift are left out.</p></>)
   } },
   { id: 'pensions', title: 'Pensions still to come', group: 'Looking ahead', about: 'Pensions that will pay an income, with the age each starts.', extra: true, size: 3, wide: [2, 4], body: ({ sheet, show, owner, plans }) => (
     <Few rows={incomesOf(sheet, plans.facts).filter((p) => !owner || p.holder === owner)} empty="No pensions that pay an income are on the sheet." draw={(p) => <><Name title={p.name} sub={`${p.holder}, ${p.from == null ? 'start age not known' : `from age ${p.from}`}`} /><strong>{money(p.yearly, show)} a year</strong></>} />) },

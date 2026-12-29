@@ -92,6 +92,8 @@ function Gifts({ v: { sheet, day, show } }: { v: PlanView }) {
           {open === i && <span class="mu sm">Stops counting in {daysAway(end, day).toLowerCase()}. Until then it uses part of the tax-free band. Only gifts above that band are taxed, at {pct(RULES.estateRate * RULES.giftRate[years]).replace('.0', '')} for a gift this old.</span>}</button>) })}</div>
       {exempt.length > 0 && <details><summary>{exempt.length} {exempt.length === 1 ? 'gift' : 'gifts'} marked as regular gifts out of income</summary>{exempt.map((g) => <p class="line split"><span>{g.to}, {g.item}<br /><span class="mu sm">{showDay(g.day)}</span></span><strong>{money(g.amount, show)}</strong></p>)}
         <p class="mu sm">Left out of the tax, as the sheet marks them. HMRC decides after a death, so keep records showing they came from spare income.</p></details>}
+      {sheet.notGifts.length > 0 && <details><summary>{sheet.notGifts.length} {sheet.notGifts.length === 1 ? 'entry' : 'entries'} kept for reference, not counted</summary>{sheet.notGifts.map((g) => <p class="line split"><span>{g.to}, {g.item}<br /><span class="mu sm">{showDay(g.day)}</span></span><strong>{money(g.amount, show)}</strong></p>)}
+        <p class="mu sm">The sheet marks these as not a gift. Money in a <a href="https://www.gov.uk/child-trust-funds" target="_blank" rel="noreferrer">Child Trust Fund</a> belongs to the child. Anything paid into one is a gift in its own right, so list those payments as gifts.</p></details>}
       {raw && <Edit label="Add a gift" make={() => giftForm(raw, day)} />}
       <p class="mu sm">The £3,000 yearly allowance for gifts is not taken off, so the app may count slightly too much. Gifts are set against the last person to die, whoever made them.</p></section>
   )

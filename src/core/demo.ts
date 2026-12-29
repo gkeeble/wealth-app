@@ -73,7 +73,7 @@ export function demoSheet(now = today()): RawSheet {
       ['Possible extra tax if these returns are corrected (estimate)'], ['Item', 'How it is worked out', '2023/24', '2024/25'],
       ['Dividends left out', 'Estimated at £101 or less', 0, 101], ['Pension relief', 'Open question: only if it was claimed twice', 0, 250], ['Total', 'An estimate', 0, 351],
     ],
-    'Gifts: Robin': [['Date', 'Item', 'Amount'], [s(-900), 'House deposit', 40_000], [s(-300), 'Yearly savings', 4_000, '', '', 'Gifts out of normal expenditure'], [2_024, 'Rent help', 3_000], ['', 'TOTAL', 47_000]],
+    'Gifts: Robin': [['Date', 'Item', 'Amount'], [s(-900), 'House deposit', 40_000], [s(-300), 'Yearly savings', 4_000, '', '', 'Gifts out of normal expenditure'], [2_024, 'Rent help', 3_000], [s(-800), 'Child Trust Fund', 12_000, '', '', 'Child’s own money, not a gift'], ['', 'TOTAL', 59_000]],
     Pay: [
       ['Pay from work (Alex)'], [], ['Pension contributions against the yearly allowance'], ['Item', '2024/25', '2025/26', 'Meaning'],
       ['Your pension allowance', 60_000, 60_000], ['Contributions over the allowance', 0, 0], ['Tax charge if nothing is carried forward', 0, 0], [],

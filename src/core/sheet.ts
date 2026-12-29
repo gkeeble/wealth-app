@@ -58,6 +58,8 @@ export interface Vct {
   relief: number | null
   holdUntil: Day | null
 }
+/** A row on a gift tab marked "not a gift", such as a child's own trust fund. It is shown, and never counted. */
+export interface Reference { to: string; item: string; day: Day; amount: number }
 /** Money given to family. Exempt ones are marked as normal expenditure out of income on the sheet. */
 export interface GiftMade { to: string; item: string; day: Day; amount: number; exempt: boolean; dateUnsure: boolean }
 /** What a fund account is made of, from the Assumptions tab. Shares of 1, or undefined when not given. */
@@ -71,6 +73,8 @@ export interface Sheet {
   dividends: Dividend[]
   payers: Payer[]
   gifts: GiftMade[]
+  /** Kept apart from the gifts, so nothing that adds up gifts can include them. */
+  notGifts: Reference[]
   pensions: PensionIncome[]
   /** The home's value from the Assumptions tab, or null. It is never part of total wealth. */
   home: number | null
@@ -262,7 +266,7 @@ export function parseSheet(raw: RawSheet): Sheet {
     for (const [k, c] of Object.entries(choices)) if (c.chosen) c.steps.sort((x, y) => x.own - y.own); else delete choices[k]
   }
 
-  const gifts: GiftMade[] = []
+  const gifts: GiftMade[] = [], notGifts: Reference[] = []
   for (const [tab, rows] of Object.entries(raw)) {
     if (!tab.startsWith(GIFTS) || !['Date', 'Item', 'Amount'].every((n, i) => text(rows[0]?.[i]) === n)) continue
     for (const r of rows.slice(1)) {
@@ -272,6 +276,7 @@ export function parseSheet(raw: RawSheet): Sheet {
       const year = Number(r[0]) >= 1990 && Number(r[0]) <= 2100 ? Number(r[0]) : null
       const when = year ? Date.UTC(year + 1, 3, 5) / 86_400_000 : day(r[0])
       if (when == null) continue
+      if (r.some((c) => /\bnot a gift\b/i.test(text(c)))) { notGifts.push({ to: tab.slice(GIFTS.length), item: text(r[1]), day: when, amount }); continue }
       gifts.push({ to: tab.slice(GIFTS.length), item: text(r[1]), day: when, amount, exempt: r.some((c) => /normal expenditure/i.test(text(c))), dateUnsure: year != null })
     }
   }
@@ -289,7 +294,7 @@ export function parseSheet(raw: RawSheet): Sheet {
     return (row && num(row[1])) ?? otherwise
   }
   return {
-    holdings, history, keyDates, dividends, payers, gifts, pensions, home, inside, vct, log,
+    holdings, history, keyDates, dividends, payers, gifts, notGifts, pensions, home, inside, vct, log,
     taxReturns: parseTaxReturn(raw['Tax Return']),
     pay: parsePay(raw.Pay), choices,
     shareCost: num(beside(raw['Share pool'], 'Cost of the pool')),

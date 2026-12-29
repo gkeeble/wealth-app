@@ -377,6 +377,10 @@ describe('plans', () => {
   const quiet = { ...s, pensions: [], gifts: [], taxReturns: null }
   it('reads gifts, with exempt ones and unsure dates marked', () => {
     expect(s.gifts.map((g) => [g.to, g.amount, g.exempt, g.dateUnsure])).toEqual([['Robin', 40_000, false, false], ['Robin', 3_000, false, true], ['Robin', 4_000, true, false]])
+    // A child's own money is kept apart, but a payment into a trust fund is still a gift.
+    expect(s.notGifts.map((g) => [g.to, g.item, g.amount])).toEqual([['Robin', 'Child Trust Fund', 12_000]])
+    const paid = parseSheet({ ...demoSheet(DAY), 'Gifts: Robin': [['Date', 'Item', 'Amount'], [2_024, 'Paid into Child Trust Fund', 500]] })
+    expect([paid.gifts.length, paid.notGifts.length]).toEqual([1, 0])
   })
   it('needs both birth months', () => expect(runPlan(valueHoldings(s, {}), s, startingFacts(), P.list[0], DAY)).toBeNull())
   it('takes tax-free cash first, up to the lifetime limit', () => {
