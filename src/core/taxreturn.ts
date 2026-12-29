@@ -9,6 +9,12 @@ export interface TaxLine { label: string; where: string; page: Page; values: Ent
 export interface TaxPerson { name: string; years: string[]; lines: TaxLine[]; missing: Entry[] }
 export interface InterestRow { provider: string; holder: string; values: Entry[]; estimate: number | null; note: string }
 export interface Paper { name: string; where: string; who: string; have: boolean; status: string }
+/** One person's papers: their own rows, and any row the sheet still keeps as one for both. The count leaves out what is not needed. */
+export function papersOf(t: TaxReturns, name: string, year: string) {
+  const list = t.papers.year === year ? t.papers.list.filter((p) => p.who === name || p.who === 'Both') : []
+  const needed = list.filter((p) => !/^not needed/i.test(p.status))
+  return { list, needed, have: needed.filter((p) => p.have).length }
+}
 export interface Compared { item: string; note: string; filed: Entry[]; records: Entry[] }
 export interface TaxReturns {
   people: TaxPerson[]

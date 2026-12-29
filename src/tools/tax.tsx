@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks'
 import { daysAway, money, moneyShort, quiet, showDay, today } from '../core/format'
 import { interestForm, paperForm } from '../core/edit'
 import { actions, useStore } from '../core/store'
-import { compare, currentReturn, deadline, interestToEnter, isCount, isGap, isInterestTotal, isOpen, lastChange, lineGap, PAGES, yearEnd, yearStart, type Entry, type TaxLine, type TaxReturns } from '../core/taxreturn'
+import { compare, currentReturn, deadline, interestToEnter, isCount, isGap, isInterestTotal, isOpen, lastChange, lineGap, PAGES, papersOf, yearEnd, yearStart, type Entry, type Paper, type TaxLine, type TaxReturns } from '../core/taxreturn'
 import { Columns } from './charts'
 import { Edit } from './edit'
 import { Pills } from './parts'
@@ -28,8 +28,8 @@ function Return({ data, name, year, setYear, day, show }: { data: TaxReturns; na
   const missing = (l: TaxLine) => lineGap(l, at) || partial(l)
   const gaps = person.lines.filter(missing)
   const shown = only ? gaps : person.lines
-  const papers = data.papers.year === year ? data.papers.list.filter((p) => p.who === name || p.who === 'Both') : []
-  const got = papers.filter((p) => p.have).length
+  const { list: papers, needed, have: got } = papersOf(data, name, year)
+  const rank = (p: Paper) => (needed.includes(p) ? +p.have : 2)
   const cell = data.interest.years.indexOf(year)
   const interest = data.interest.rows.filter((r) => r.holder === name)
   const finished = yearEnd(year) < day
@@ -50,7 +50,7 @@ function Return({ data, name, year, setYear, day, show }: { data: TaxReturns; na
             <p class="mu">{due < day ? (lastChange(year) >= day ? `If you sent it, you can change it until ${showDay(lastChange(year))}` : 'The usual time to change it has ended') : finished ? `until ${showDay(due)}, to send it online and pay` : `until the tax year ends on ${showDay(yearEnd(year))}. The return is due by ${showDay(due)}`}</p></div>
           {due >= day && <div class="span" role="img" aria-label={`${Math.round(share * 100)}% of the time has gone`}><i style={{ width: `${share * 100}%` }} /></div>}</section>
         <section class="card stack w3"><Title help="t-needed">What is still needed</Title>
-          {papers.length > 0 && <><div class="split"><span>Papers collected</span><strong>{got} of {papers.length}</strong></div><div class="chips" aria-hidden="true">{papers.map((p) => <i class={p.have ? 'done' : ''} />)}</div></>}
+          {needed.length > 0 && <><div class="split"><span>{name}’s papers collected</span><strong>{got} of {needed.length}</strong></div><div class="chips" aria-hidden="true">{needed.map((p) => <i class={p.have ? 'done' : ''} />)}</div></>}
           <div class="split"><span>Lines not complete</span><strong>{gaps.length} of {person.lines.length}</strong></div><div class="chips" aria-hidden="true">{person.lines.map((l) => <i class={missing(l) ? '' : 'done'} />)}</div>
           {typeof person.missing[at] === 'number' && <p class="mu sm">The sheet counts {person.missing[at]} missing items, because it also counts each blank interest and dividend cell.</p>}</section>
       </div>
@@ -64,8 +64,8 @@ function Return({ data, name, year, setYear, day, show }: { data: TaxReturns; na
         <p class="mu">Take these from each provider’s yearly statement. The estimate uses today’s balances and rates, so it is a guide, not a figure for the return.</p>
         <table class="holdings"><thead><tr><th scope="col">Provider</th><th scope="col">{year}</th><th scope="col" class="n">Estimate for a year now</th></tr></thead><tbody>{interest.map((r) => <tr><th scope="row">{r.provider}<span class="mu sm">{quiet(r.note, show)}</span>{raw && <Edit plain label={`Enter ${year}`} make={() => interestForm(raw, r.provider, r.holder, year)} />}</th>
           <td data-l={year}>{isGap(r.values[cell]) ? <span class="tag">Not entered</span> : words(r.values[cell], '', show)}</td><td data-l="Estimate now" class="n">{r.estimate == null ? <span class="mu">None</span> : money(r.estimate, show)}</td></tr>)}</tbody></table></section>}
-      {papers.length > 0 && <section class="card stack"><div class="head"><Title help="t-papers">Papers for {year}</Title>{inSheet()}</div>
-        <div>{[...papers].sort((a, b) => +a.have - +b.have).map((p) => <div key={p.name}><button class={open === p.name ? 'pick on' : 'pick'} aria-expanded={open === p.name} onClick={() => setOpen(open === p.name ? '' : p.name)}><span class="split"><span>{p.name}</span><span class={p.have ? 'tag good' : 'tag'}>{p.status || 'To get'}</span></span>{open === p.name && <span class="mu sm">{quiet(p.where, show)}{p.who === 'Both' && '. Needed for each of you.'}</span>}</button>{open === p.name && raw && <Edit label="Change the status" make={() => paperForm(raw, p.name)} />}</div>)}</div></section>}
+      {papers.length > 0 && <section class="card stack"><div class="head"><Title help="t-papers">{name}’s papers for {year}</Title>{inSheet()}</div>
+        <div>{[...papers].sort((a, b) => rank(a) - rank(b)).map((p) => <div key={`${p.name}|${p.who}`}><button class={open === p.name ? 'pick on' : 'pick'} aria-expanded={open === p.name} onClick={() => setOpen(open === p.name ? '' : p.name)}><span class="split"><span>{p.name}</span><span class={p.have ? 'tag good' : needed.includes(p) ? 'tag' : 'tag plain'}>{p.status || 'To get'}</span></span>{open === p.name && <span class="mu sm">{quiet(p.where, show)}{p.who === 'Both' && '. The sheet has one status for both of you, so it shows for each.'}</span>}</button>{open === p.name && raw && <Edit label="Change the status" make={() => paperForm(raw, p.name, p.who)} />}</div>)}</div></section>}
     </>
   )
 }

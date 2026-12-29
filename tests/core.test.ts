@@ -13,7 +13,7 @@ import { parseSheet, SheetProblem } from '../src/core/sheet'
 import { newKey, openVault, saveVault, WrongPassphrase } from '../src/core/vault'
 import { entries, monthDays, toIcs } from '../src/core/calendar'
 import { maturingByMonth, dividendsByMonth, ifNotRenewed, passiveIncome, yearlyTotal } from '../src/core/income'
-import { compare, currentReturn, deadline, interestToEnter, isOpen, lineGap, parseTaxReturn } from '../src/core/taxreturn'
+import { compare, currentReturn, deadline, interestToEnter, isOpen, lineGap, papersOf, parseTaxReturn } from '../src/core/taxreturn'
 import { homeOf, paidInOf, runPlan, startingFacts, startingPlans } from '../src/core/plan'
 import { inHundred, PAST, pathOf, PATHS, summarise, swingOf } from '../src/core/market'
 import { actualGrowth, inForce, mergeLearning, monthlyDay, savedSheet, sawView, startedWith, startLearning, suggestions, type Learning } from '../src/core/learn'
@@ -298,7 +298,10 @@ describe('tax return', () => {
     expect(t.people[0].lines.map((l) => l.page)).toEqual(['Employment pages', 'Employment pages', 'Main return', 'Main return', 'Foreign pages', 'Foreign pages', 'Checks and estimates', 'Capital gains pages', 'Capital gains pages'])
     expect(t.interest.rows).toHaveLength(3)
     expect(t.papers).toMatchObject({ year: '2025/26' })
-    expect(t.papers.list.filter((p) => p.have)).toHaveLength(1)
+    // Each person's papers are their own, a shared row shows for both, and what is not needed is not counted.
+    const of = (n: string) => { const p = papersOf(t, n, '2025/26'); return [p.list.length, p.needed.length, p.have] }
+    expect([of('Alex'), of('Sam')]).toEqual([[4, 4, 2], [3, 2, 0]])
+    expect(papersOf(t, 'Sam', '2024/25').list).toEqual([])
     expect(t.past).toMatchObject({ name: 'Alex', years: ['2023/24', '2024/25'] })
     expect(t.extra.total).toEqual([0, 351])
     expect(isOpen(t.extra.rows[1].note)).toBe(true)
@@ -780,7 +783,11 @@ describe('changing the sheet', () => {
     expect(apply(box, homeForm(box.raw, DAY)!.review({ Value: 420_000 })).home).toBe(420_000)
     expect(apply(box, pensionForm(box.raw, box.s.pensions[0])!.review({ 'Paid from age': '60' })).pensions[0].from).toBe('60')
     expect(apply(box, interestForm(box.raw, 'Bank B', 'Sam', '2025/26')!.review({ interest: 3_600 })).taxReturns!.interest.rows[1].values).toEqual([2_100, 2_800, 3_600, null])
-    expect(apply(box, paperForm(box.raw, 'Fund tax report')!.review({ status: 'Have it' })).taxReturns!.papers.list[2].have).toBe(true)
+    const papers = apply(box, paperForm(box.raw, 'Interest statements', 'Sam')!.review({ status: 'Have it' })).taxReturns!.papers.list
+    expect(papers.filter((p) => p.name === 'Interest statements').map((p) => [p.who, p.have])).toEqual([['Alex', true], ['Sam', true]])
+    const other = apply(box, paperForm(box.raw, 'Interest statements', 'Alex')!.review({ status: 'To get' })).taxReturns!.papers.list
+    expect(other.filter((p) => p.name === 'Interest statements').map((p) => p.have)).toEqual([false, other.find((p) => p.name === 'Interest statements' && p.who === 'Sam')!.have])
+    expect(paperForm(box.raw, 'P60', 'Sam')).toBeNull()
   })
   it('refuses private numbers, future gifts and slips of the decimal point', () => {
     const f = { id: 'x', label: 'Notes', kind: 'text' as const, value: '' }

@@ -11,7 +11,7 @@ import type { Sheet } from '../core/sheet'
 import { actions } from '../core/store'
 import { RULES, sevenOn } from '../core/tax'
 import type { HELP, HelpId } from '../core/help'
-import { currentReturn, deadline, yearEnd } from '../core/taxreturn'
+import { currentReturn, deadline, papersOf, yearEnd } from '../core/taxreturn'
 import { earnings, waysToSave } from '../core/ways'
 import { chartGroups, groupBy, holders, kindOf, maturing, outOfDate, sum, totalOf, trend, withCost, type Valued } from '../core/wealth'
 import { Columns, Donut, Meter } from './charts'
@@ -111,9 +111,9 @@ export const widgets: Widget[] = [
     const t = sheet.taxReturns
     if (!t) return <p class="mu">The sheet has no Tax Return tab.</p>
     const year = currentReturn(t.people[0].years, day)
-    const papers = t.papers.year === year ? t.papers.list.filter((p) => !owner || p.who === owner || p.who === 'Both') : []
+    const papers = t.people.filter((p) => !owner || p.name === owner).map((p) => ({ name: p.name, ...papersOf(t, p.name, year) })).filter((p) => p.needed.length > 0)
     return (<><div><p class="mid">{daysAway(deadline(year), day)}</p><p class="mu">to send the {year} return and pay, by {showDay(deadline(year))}</p></div>
-      {papers.length > 0 && <p>{papers.filter((p) => p.have).length} of {papers.length} papers collected</p>}
+      {papers.map((p) => <p key={p.name}>{p.name}: {p.have} of {p.needed.length} papers collected</p>)}
       <div><button onClick={() => actions.open('tax')}>Open tax return</button></div></>)
   } },
   { id: 'limits', title: 'Risk against your limits', group: 'Tax and risk', about: 'How close you are to the limits you set.', size: 3, wide: [2, 4], body: ({ items, sheet, day, risk }) => {

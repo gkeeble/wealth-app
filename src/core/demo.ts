@@ -67,7 +67,7 @@ export function demoSheet(now = today()): RawSheet {
       ['Bank A', 'Alex', 510, 640, '', '', 720, 'Annual interest statement'], ['Bank B', 'Sam', 2_100, 2_800, '', '', 3_600, 'Annual interest statement'], ['Bank C', 'Sam', 1_800, 2_300, '', '', 2_820, ''],
       ['Leave out interest from ISAs.'], [],
       ['Papers to collect for 2025/26'], ['Paper', 'Where to get it and what it is for', 'Who', 'Status'],
-      ['P60', 'Employer', 'Alex', 'Have it'], ['Interest statements', 'Each bank', 'Both', 'To get'], ['Fund tax report', 'Platform D', 'Both', 'To get'], ['Share sale statement', 'Broker F', 'Alex', 'To get'], [],
+      ['P60', 'Employer', 'Alex', 'Have it'], ['Interest statements', 'Bank A', 'Alex', 'Have it'], ['Interest statements', 'Banks B and C', 'Sam', 'To get'], ['Gift Aid donations', 'Your own records', 'Sam', 'Not needed'], ['Fund tax report', 'Platform D', 'Both', 'To get'], ['Share sale statement', 'Broker F', 'Alex', 'To get'], [],
       ["Alex's filed returns compared with the records here"], ['Item', 'What the comparison shows', '2023/24 filed', '2024/25 filed', '2023/24 records', '2024/25 records'],
       ['Pay', 'Agrees', 88_000, 91_000, 88_000.4, 91_000.2], ['Foreign dividends', 'Missing from the return', 0, 0, 0, 300], ['UK interest', 'No statement yet', 510, 640, 'Not entered', 640], [],
       ['Possible extra tax if these returns are corrected (estimate)'], ['Item', 'How it is worked out', '2023/24', '2024/25'],

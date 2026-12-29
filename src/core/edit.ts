@@ -366,13 +366,14 @@ export function interestForm(raw: RawSheet, provider: string, holder: string, ye
     { id: 'interest', label: `Interest in ${year}`, kind: 'money', value: '', col: t.head.cells.indexOf(year), hint: 'The total from the yearly statement, or 0 if there was none.' },
   ], null, 'From the yearly statement')
 }
-export function paperForm(raw: RawSheet, name: string): Form | null {
+export function paperForm(raw: RawSheet, name: string, who: string): Form | null {
   const t = tax(raw, 'Paper', 'Status')
-  const row = t ? t.rows.findIndex((r, i) => i > t.at && text(r[0]) === name) : -1
+  const whose = t ? t.head.cells.indexOf('Who') : -1
+  const row = t && whose >= 0 ? t.rows.findIndex((r, i) => i > t.at && text(r[0]) === name && text(r[whose]) === who) : -1
   if (!t || row < 0) return null
   const col = t.head.cells.indexOf('Status')
-  return rowForm(raw, 'Tax Return', name, row, t.head, [0], [
-    { id: 'status', label: 'Status', kind: 'choice', value: '', col, options: pairs(['To get', 'Have it', text(t.rows[row][col])]) },
+  return rowForm(raw, 'Tax Return', who === 'Both' ? name : `${name}, ${who}`, row, t.head, [0, whose], [
+    { id: 'status', label: 'Status', kind: 'choice', value: '', col, options: pairs(['To get', 'Have it', 'Not needed', text(t.rows[row][col])]) },
   ], null, 'Tax paper status')
 }
 
