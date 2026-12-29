@@ -1076,5 +1076,8 @@ it('lists every rule with an official page, and says when they are due a check',
 it('puts the last day to ask the scheme to pay a pension charge in the calendar', () => {
   const s = { ...sheet(), pay: { holder: 'Alex', slips: [], past: [{ year: '2025/26', allowance: 10_000, over: 5_000, charge: 2_250 }, { year: '2024/25', allowance: 60_000, over: 0, charge: 0 }] } }
   const found = entries(s, [], [], Date.UTC(2026, 11, 1) / 86_400_000, Date.UTC(2028, 11, 1) / 86_400_000).filter((e) => e.id.startsWith('scheme-'))
-  expect(found.map((e) => new Date(e.day * 86_400_000).toISOString().slice(0, 10))).toEqual(['2027-07-31'])
+  expect(found.map((e) => new Date(e.day * 86_400_000).toISOString().slice(0, 10))).toEqual(['2027-01-31'])
+  // Only a charge over £2,000, on more than the full £60,000, gives the later date.
+  const more = { ...s, pay: { ...s.pay, past: [{ year: '2025/26', allowance: 10_000, over: 55_000, charge: 24_750 }] } }
+  expect(entries(more, [], [], Date.UTC(2026, 11, 1) / 86_400_000, Date.UTC(2028, 11, 1) / 86_400_000).filter((e) => e.id.startsWith('scheme-')).map((e) => new Date(e.day * 86_400_000).toISOString().slice(0, 10))).toEqual(['2027-07-31'])
 })

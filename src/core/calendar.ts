@@ -17,9 +17,12 @@ const yy = (y: number) => `${y}/${String((y + 1) % 100).padStart(2, '0')}`
 const SA = 'https://www.gov.uk/self-assessment-tax-returns/deadlines'
 
 const SCHEME = 'https://www.gov.uk/hmrc-internal-manuals/pensions-tax-manual/ptm056430'
-/** The last day to ask a pension scheme to pay each finished year's charge. */
-const schemeDates = (sheet: Sheet): Entry[] => (sheet.pay?.past ?? []).filter((p) => p.charge > 0).map((p) => ({
-  id: `scheme-${p.year}`, day: at(+p.year.slice(0, 4) + 2, 7, 31), title: `Last day to ask the pension scheme to pay the ${p.year} pension charge`, kind: 'Tax', holder: sheet.pay!.holder, source: 'GOV.UK', link: SCHEME }))
+const VOLUNTARY = 'https://www.gov.uk/hmrc-internal-manuals/pensions-tax-manual/ptm056410'
+/** A scheme only has to pay a charge over £2,000 when more than the full allowance went in. Then it can be asked until 31 July. If it pays by choice, the usual tax deadline stands. */
+const schemeDates = (sheet: Sheet): Entry[] => (sheet.pay?.past ?? []).filter((p) => p.charge > 0).map((p) => {
+  const must = p.charge > RULES.pension.schemePays && p.allowance + p.over > RULES.pension.most
+  return { id: `scheme-${p.year}`, day: must ? at(+p.year.slice(0, 4) + 2, 7, 31) : deadline(p.year), title: must ? `Last day to ask the pension scheme to pay the ${p.year} pension charge` : `Any ${p.year} pension charge is due, even if the pension scheme agrees to pay it`, kind: 'Tax', holder: sheet.pay!.holder, source: 'GOV.UK', link: must ? SCHEME : VOLUNTARY }
+})
 
 const GAPS = 'https://www.gov.uk/voluntary-national-insurance-contributions/deadlines'
 /** The oldest gap that can still be filled drops off each 5 April. Listed once, and only for a State Pension below the full rate. */

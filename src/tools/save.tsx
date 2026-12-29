@@ -136,7 +136,7 @@ function Pension({ pay: slips, sheet, items, show }: { pay: Pay; sheet: Sheet; i
         {pay.past.length > 0 && <section class="card stack w3"><Title help="v-past">Over the allowance in earlier years</Title>
           <Columns items={pay.past.map((p) => ({ id: p.year, name: p.year, value: p.over, label: show ? moneyShort(p.over, true) : '', say: money(p.over, show) }))} picked={picked} pick={setPicked} />
           {past && <div><p class="line split"><span>{past.year} allowance</span><strong>{money(past.allowance, show)}</strong></p><p class="line split"><span>Over by</span><strong>{money(past.over, show)}</strong></p><p class="line split"><span>Charge on the sheet’s estimate</span><strong>{money(past.charge, show)}</strong></p></div>}
-          <p class="mu sm">From the sheet’s Pay tab. A charge goes on the tax return for its year. The scheme may pay it from the pension if asked by 31 July in the year after the tax year ends, but it has to only if more than {money(RULES.pension.most, true)} went in. Past returns shows what was declared.</p></section>}
+          <p class="mu sm">From the sheet’s Pay tab. A charge goes on the tax return for its year. The scheme has to pay it from the pension only if more than {money(RULES.pension.most, true)} went in and you ask by 31 July in the year after the tax year ends. If less went in, it can choose to, and the tax is still due by 31 January. Past returns shows what was declared.</p></section>}
       </div>
     </>
   )
