@@ -18,7 +18,7 @@ export interface RiskChoices {
   at: number
 }
 /** What the sheet does not say but the Save tax view needs. */
-export interface TaxChoices { match: number | null; drawRate: number; isa: { year: string; paid: Record<string, number> }; at: number }
+export interface TaxChoices { match: number | null; drawRate: number; flexible?: boolean; isa: { year: string; paid: Record<string, number> }; at: number }
 export type DateKind = 'Tax' | 'Savings' | 'Investments' | 'Gifts' | 'Other'
 export interface OwnDate { id: string; title: string; day: number; kind: DateKind }
 export interface AppData {

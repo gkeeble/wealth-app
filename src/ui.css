@@ -176,3 +176,6 @@ input[type=search]{min-height:44px;border:1px solid var(--mu);border-radius:10px
 body:has(.corner){overflow-anchor:none}
 .slide{display:grid;gap:6px;font-weight:600}.slide .split{align-items:center}.slide .split>strong{white-space:nowrap}
 .titled+.slide,summary+.stack>.slide:first-child{margin-top:14px}.ask:focus-visible{outline:0}.ask:focus-visible span{outline:3px solid var(--ac);outline-offset:2px}
+.rules{margin:0;padding-left:18px;display:grid;gap:8px}
+.two{display:grid;gap:12px 24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}.quote{display:grid;gap:4px;max-width:340px}
+.help dd{font-weight:400}

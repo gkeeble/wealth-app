@@ -1,4 +1,6 @@
+import { exampleRate } from '../src/core/annuity'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { RULEBOOK, rulesDue } from '../src/core/rules'
 import { findHelp, HELP, placeOf, topicOf, WORDS, type HelpId } from '../src/core/help'
 import { heightNow, nearestWidth, nextWidth } from '../src/core/size'
 import { emptyAppData, fromShared, merge, migrate, NewerData, SCHEMA, toShare } from '../src/core/appdata'
@@ -375,6 +377,49 @@ describe('plans', () => {
     expect(s.gifts.map((g) => [g.to, g.amount, g.exempt, g.dateUnsure])).toEqual([['Robin', 40_000, false, false], ['Robin', 3_000, false, true], ['Robin', 4_000, true, false]])
   })
   it('needs both birth months', () => expect(runPlan(valueHoldings(s, {}), s, startingFacts(), P.list[0], DAY)).toBeNull())
+  it('takes tax-free cash first, up to the lifetime limit', () => {
+    const own = { holder: 'Alex', type: 'Pension', assetClass: 'Pension' }
+    const run = (value: number, p: object = {}) => runPlan(hold(value, own), quiet, facts, { ...flat, spend: 20_000, retire: 60, ...p }, DAY)!
+    expect(run(400_000, { cashFirst: true }).cash).toBeCloseTo(100_000)
+    expect(run(2_000_000, { cashFirst: true }).cash).toBeCloseTo(268_275)
+    expect(run(400_000).cash).toBe(0)
+    expect(run(400_000, { cashFirst: true }).years[0].pots.Investments).toBeGreaterThan(70_000)
+  })
+  it('buys an income for life with part of the pension', () => {
+    const own = { holder: 'Alex', type: 'Pension', assetClass: 'Pension' }
+    const run = (annuity?: object, p: object = {}) => runPlan(hold(400_000, own), quiet, { ...facts, paidIn: { Alex: 0 } }, { ...flat, spend: 5_000, retire: 60, ...p, ...(annuity && { annuity }) } as never, DAY)!
+    const r = run({ share: 0.5, age: 65, kind: 'level', quote: 8_000 })
+    // Half the pot, a quarter of it tax-free, and £8,000 for each £100,000 of the £150,000 left.
+    const pot = run().years.find((y) => y.ages.Alex === 64)!.pots.Pension
+    expect(r.bought!.price).toBeCloseTo(pot / 2, 0)
+    expect(r.bought!.free).toBeCloseTo(pot / 8, 0)
+    expect(r.bought!.yearly).toBeCloseTo(pot * 0.375 * 0.08, 0)
+    const of = (x: typeof r, age: number) => x.years.find((y) => y.ages.Alex === age)!.from.Annuity
+    expect(of(r, 66)).toBeCloseTo(r.bought!.yearly, 0)
+    expect(of(r, 65)).toBeLessThan(of(r, 66))
+    expect(of(r, 64)).toBe(0)
+    expect(of(run({ share: 0.5, age: 65, kind: 'level', quote: 8_000 }, { inflation: 0.02 }), 85)).toBeLessThan(of(r, 85) * 0.75)
+    const rising = run({ share: 0.5, age: 65, kind: 'prices', quote: 5_000 }, { inflation: 0.02 })
+    expect(of(rising, 85)).toBeCloseTo(of(rising, 66), 0)
+  })
+  it('carries on half of a joint income, and none of a single one', () => {
+    const items = [...hold(400_000, { holder: 'Alex', type: 'Pension', assetClass: 'Pension' }), ...hold(50_000, { holder: 'Sam' })]
+    const run = (kind: string) => runPlan(items, quiet, facts, { ...flat, spend: 5_000, lives: { Alex: 80, Sam: 90 }, annuity: { share: 1, age: 65, kind, quote: 6_000 } } as never, DAY)!
+    const last = (r: ReturnType<typeof run>) => r.years.filter((y) => !y.alive.includes('Alex')).at(-1)!.from.Annuity
+    const joint = run('joint')
+    expect(last(joint)).toBeCloseTo(joint.bought!.yearly / 2, 0)
+    expect(last(run('level'))).toBe(0)
+  })
+  it('works out example rates between the published ages', () => {
+    expect([55, 60, 75, 80].map((a) => exampleRate('level', a))).toEqual([7_049, 7_406, 10_208, 10_208])
+    expect(exampleRate('joint', 62.5)).toBeCloseTo(7_344)
+  })
+  it('warns when pension payments and taxable withdrawals share a tax year', () => {
+    const items = hold(400_000, { holder: 'Alex', type: 'Pension', assetClass: 'Pension' })
+    const run = (paid: number) => runPlan(items, quiet, { ...facts, pay: { Alex: 90_000 }, paidIn: { Alex: paid } }, { ...flat, retire: 63 }, DAY)!
+    expect(run(80_000).clash).not.toBeNull()
+    expect(run(5_000).clash).toBeNull()
+  })
   it('uses up plain savings exactly when they should run out', () => {
     const r = runPlan(hold(100_000, { holder: 'Alex' }), quiet, facts, { ...flat, spend: 10_000 }, DAY)!
     expect(r.years.filter((y) => y.short < 1)).toHaveLength(10)
@@ -881,8 +926,8 @@ it('has help that can be found, and that every screen uses', () => {
   expect(findHelp('seven gifts').topics).toEqual(expect.arrayContaining(['gifts', 'h-gifts']))
   expect(findHelp('BACKUPS').topics[0]).toBe('x-copies')
   expect(findHelp('crash').topics[0]).toBe('k-crash')
-  expect(findHelp('  ')).toEqual({ topics: [], words: [] })
-  expect(findHelp('zebra')).toEqual({ topics: [], words: [] })
+  expect(findHelp('  ')).toEqual({ topics: [], words: [], rules: [] })
+  expect(findHelp('zebra')).toEqual({ topics: [], words: [], rules: [] })
 })
 
 it('joins asset class and account type into one name', () => {
@@ -896,4 +941,24 @@ it('keeps a place on Overview for someone who showed only the account types', ()
   expect(joined(only)).toEqual({ order: ['total', 'assets', 'tax'], hidden: [] })
   for (const same of [{ order: ['assets', 'types'], hidden: [] }, { order: ['assets', 'types'], hidden: ['assets', 'types'] }, { order: ['assets'], hidden: ['assets'] }]) expect(joined(same)).toBe(same)
   expect(joined(undefined)).toBeUndefined()
+})
+
+it('keeps the £10,000 limit after pension money is taken flexibly', () => {
+  expect(allowanceFor(150_000, 140_000, true)).toBe(10_000)
+  expect(allowanceFor(900_000, 250_000, true)).toBe(10_000)
+  expect(allowanceFor(150_000, 140_000)).toBe(60_000)
+})
+it('lists every rule with an official page, and says when they are due a check', () => {
+  const all = Object.values(RULEBOOK)
+  expect(all.length).toBeGreaterThan(30)
+  for (const r of all) { expect(r.link, r.rule).toMatch(/^https:\/\/(www\.gov\.uk|www\.fscs\.org\.uk)\//); expect(r.rule, r.rule).not.toMatch(/NaN|undefined|XXX/) }
+  const cited = Object.keys(HELP).flatMap((id) => topicOf(id as HelpId).rules ?? [])
+  expect(Object.keys(RULEBOOK).filter((r) => !cited.includes(r as never))).toEqual([])
+  const d = (y: number, m: number, n: number) => Date.UTC(y, m - 1, n) / 86_400_000
+  expect([rulesDue(d(2027, 4, 5)), rulesDue(d(2027, 4, 6))]).toEqual([false, true])
+})
+it('puts the last day to ask the scheme to pay a pension charge in the calendar', () => {
+  const s = { ...sheet(), pay: { holder: 'Alex', slips: [], past: [{ year: '2025/26', allowance: 10_000, over: 5_000, charge: 2_250 }, { year: '2024/25', allowance: 60_000, over: 0, charge: 0 }] } }
+  const found = entries(s, [], [], Date.UTC(2026, 11, 1) / 86_400_000, Date.UTC(2028, 11, 1) / 86_400_000).filter((e) => e.id.startsWith('scheme-'))
+  expect(found.map((e) => new Date(e.day * 86_400_000).toISOString().slice(0, 10))).toEqual(['2027-07-31'])
 })

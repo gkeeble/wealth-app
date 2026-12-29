@@ -6,7 +6,8 @@ import { RULES } from './tax'
 export interface Slip { year: string; month: number; taxable: number; own: number; employer: number }
 /** The sheet's own allowance test for a finished tax year. */
 export interface PastTest { year: string; allowance: number; over: number; charge: number }
-export interface Pay { holder: string; slips: Slip[]; past: PastTest[] }
+/** "flexible" means taxable money has been taken from a pension, which lowers what can go into one. */
+export interface Pay { holder: string; slips: Slip[]; past: PastTest[]; flexible?: boolean }
 
 /** What the company pays for each percentage of salary the person pays. All are shares of 1. */
 export interface Choices {
@@ -119,10 +120,11 @@ export function basisOf(pay: Pay, c?: Choices): Basis {
   return { own, employer, salary, cash, taxable: n.taxable - before * (own + cash), onCash: stopped ? 'shown' : asked ? 'asked' : null }
 }
 
-/** The yearly allowance after the high-income reduction. */
-export function allowanceFor(adjusted: number, threshold: number) {
+/** The yearly allowance after the high-income reduction, and the lower limit for someone who has taken pension money flexibly. */
+export function allowanceFor(adjusted: number, threshold: number, flexible = false) {
   const { most, least, falls, threshold: limit } = RULES.pension
-  return threshold <= limit ? most : Math.max(least, most - Math.max(0, adjusted - falls) / 2)
+  const allowance = threshold <= limit ? most : Math.max(least, most - Math.max(0, adjusted - falls) / 2)
+  return flexible ? Math.min(allowance, RULES.pension.flexible) : allowance
 }
 
 /** The charge adds what is over the allowance on top of taxable income, and taxes it at the rates it reaches. */
@@ -164,7 +166,7 @@ export function allowanceYear(pay: Pay, which: 'this' | 'next', own: number, tax
   const pay2 = taxable + less + cash
   // Pay given up for pension still counts in both income tests, so a smaller contribution does not win back any allowance.
   const adjusted = pay2 + other + ownYear + employer, threshold = pay2 + other + ownYear
-  const allowance = allowanceFor(adjusted, threshold), total = ownYear + employer
+  const allowance = allowanceFor(adjusted, threshold, pay.flexible), total = ownYear + employer
   const over = Math.max(0, total - allowance)
   return { year: which === 'next' ? nextYear(n.year) : n.year, own: ownYear, employer, total, taxable: pay2, adjusted, threshold, allowance, over, charge: chargeOn(over, pay2 + other), months, cash }
 }

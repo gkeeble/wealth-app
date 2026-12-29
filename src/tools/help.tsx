@@ -1,7 +1,9 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { findHelp, HELP, placeOf, PLACES, topicOf, WORDS, type HelpId, type Word } from '../core/help'
+import { GROUPS } from '../core/rules'
 import { actions } from '../core/store'
+import { Checked, RuleList, Rules } from './rules'
 
 const ASK = 'wealth-help'
 /** Opens help on one section, or on the whole screen when no section is given. */
@@ -45,16 +47,19 @@ export function HelpPanel() {
           {t.worked && <div><h3>How it works</h3><p>{t.worked}</p></div>}
           {t.use && <div><h3>What you can do</h3><p>{t.use}</p></div>}
           {!!t.words?.length && <div><h3>Words used here</h3><Meanings list={t.words} /></div>}
+          {!!t.rules?.length && <div><h3>The official rules</h3><Rules ids={t.rules} /><Checked /></div>}
           <div class="row">{elsewhere && <button class="main" onClick={() => { close(); actions.open(t.at[0], t.at[1], true) }}>Go to {placeOf(t).replace(' widgets', '')}</button>}<button onClick={() => show()}>All help</button></div>
         </> : <>
           <label>Search help<input type="search" value={text} onInput={(e) => setText(e.currentTarget.value)} placeholder="Try taper, gifts or backup" /></label>
           {text.trim() ? <div aria-live="polite" class="stack">
             {found.words.length > 0 && <div><h3>Words</h3><Meanings list={found.words} /></div>}
             {found.topics.length > 0 && <div><h3>Sections</h3>{pick(found.topics, true)}</div>}
-            {!found.words.length && !found.topics.length && <p>Nothing matches. Try one word, such as “dividend”.</p>}
+            {found.rules.length > 0 && <div><h3>Official rules</h3><Rules ids={found.rules} /></div>}
+            {!found.words.length && !found.rules.length && !found.topics.length && <p>Nothing matches. Try one word, such as “dividend”.</p>}
           </div> : <>
             {here.length > 0 && <div><h3>On this screen</h3>{pick(here)}</div>}
             <div><h3>Everywhere else</h3>{PLACES.map(([tool, part, name]) => { const list = (Object.keys(HELP) as HelpId[]).filter((x) => { const { at } = topicOf(x); return at[0] === tool && (at[1] ?? '') === part && !here.includes(x) }); return list.length > 0 && <details key={name}><summary>{name}</summary>{pick(list)}</details> })}
+              <details><summary>Every official rule the app uses</summary><RuleList groups={GROUPS} /><Checked /></details>
               <details><summary>What the words mean</summary><Meanings list={Object.keys(WORDS) as Word[]} /></details></div>
           </>}
         </>}

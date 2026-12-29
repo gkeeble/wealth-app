@@ -53,12 +53,12 @@ export function waysToSave(sheet: Sheet, items: Valued[], people: string[], endO
     const gain = totalOf(held) - sum(held, (h) => h.paidIn!)
     const taxable = earns[p].other + earns[p].interest + earns[p].dividends
     if (gain > 0) out.push({ id: `gains-${p}`, title: `Use ${p}’s yearly tax-free gains`, kind: 'yearly', saves: Math.min(gain, RULES.gainsFree) * (taxable > RULES.allowance + RULES.basicBand ? RULES.gains[1] : RULES.gains[0]),
-      how: `Each person can make £3,000 of gains a tax year with no tax. It cannot be carried forward. This is the later tax avoided if the gain would have been taxed anyway.`, check: 'Buying the same investment again within 30 days cancels the effect, unless it is bought inside an ISA or by a spouse. Gains already made this tax year use the same allowance.' })
+      how: `Each person can make £3,000 of gains a tax year with no tax. It cannot be carried forward. This is the later tax avoided if the gain would have been taxed anyway.`, check: 'Buying the same investment again within 30 days cancels the effect, unless it is bought inside an ISA or by a spouse. Gains already made this tax year use the same allowance. A loss can be set against gains, but has to be claimed within four years of the end of that tax year.' })
     if (earns[p].other === 0 && people.length > 1) out.push({ id: `small-${p}`, title: `Pay £2,880 a year into a pension for ${p}`, kind: 'yearly', saves: RULES.smallPension.gross - RULES.smallPension.net,
       how: `Someone under 75 with no earnings can still get tax relief on this much. The pension provider adds £720, making £3,600.`, check: 'Normally a quarter comes out tax-free and the rest is taxed as income. From April 2028 the earliest age to take it is normally 57.' })
   }
   const estate = totalOf(items.filter((h) => h.type !== 'Pension')) + (sheet.home ?? 0)
   if (estate > RULES.nilBand * people.length + RULES.homeBand * people.length) out.push({ id: 'gifts', title: 'Use the £3,000 yearly gift allowance', kind: 'inheritance', saves: RULES.giftYearly * people.length * RULES.estateRate,
-    how: `Each of you can give £3,000 a tax year that leaves your estate at once, with no seven-year wait. Last year’s can also be used if it was not.`, check: 'This cuts Inheritance Tax later, not your tax this year. Larger gifts are under Planning, Inheritance.' })
+    how: `Each of you can give £3,000 a tax year that leaves your estate at once, with no seven-year wait. Last year’s can also be used if it was not.`, check: 'This cuts Inheritance Tax later, not your tax this year. Separate gifts of up to £250 each to other people, and some wedding gifts, are free too. Larger gifts are under Planning, Inheritance.' })
   return out.filter((w) => w.saves >= 1).sort((a, b) => (a.kind === b.kind ? b.saves - a.saves : a.kind === 'yearly' ? -1 : 1))
 }

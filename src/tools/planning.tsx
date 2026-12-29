@@ -11,6 +11,7 @@ import { MoneyBox, Pills, Typed } from './parts'
 import { Retirement } from './retirement'
 import { Scenarios } from './scenarios'
 import { Ask, Title } from './help'
+import { Checked, RuleList } from './rules'
 
 export interface PlanView {
   plans: Plans
@@ -130,11 +131,12 @@ export function Planning() {
           <li>Tax follows the 2027/28 rules for England. Thresholds stay fixed until April {RULES.frozenUntil}, then the main ones rise with inflation.</li>
           <li>Until {worker} retires, pay covers your spending. Pay, future share awards and National Insurance are not modelled.</li>
           <li>Outside ISAs, 2% of the value of funds and shares is taxed as dividends each year. Gains are taxed when sold, using the “Paid in” cost on your sheet where there is one.</li>
-          <li>A quarter of each pension withdrawal is tax-free, up to {money(RULES.pensionTaxFreeMost, true)} in total. Fixed savings and the VCT are treated as available when needed.</li>
-          <li>State and work pensions keep pace with inflation and stop at that person’s death. No survivor’s pension is counted.</li>
-          <li>Each of you is taken to live to {DEFAULT_LIFE} unless you change it, and to leave everything to the other, as spouses or civil partners.</li>
+          <li>A quarter of each pension withdrawal is tax-free unless you take that cash first, up to {money(RULES.pensionTaxFreeMost, true)} in total. Fixed savings and the VCT are treated as available when needed.</li>
+          <li>An income for life uses example rates for average health, without a guarantee period in the sums. It is taxed as income and ends at death, or goes on at half for a joint one. The firm that pays it is taken to stay in business.</li>
+          <li>State and work pensions keep pace with inflation, though the State Pension can rise faster. They stop at that person’s death. No survivor’s pension is counted.</li>
+          <li>Each of you is taken to live to {DEFAULT_LIFE} unless you change it, and to leave everything to the other, as spouses or civil partners who are both long-term UK residents.</li>
         </ul>
-        <p class="mu sm">Rules checked on {RULES.checked}:</p><ul class="sm">{RULES.sources.map(([t, u]) => <li><a href={u} target="_blank" rel="noreferrer">{t}</a></li>)}</ul></details></section>
+        <Checked /><RuleList groups={['Income Tax', 'Taking a pension', 'Inheritance Tax']} /></details></section>
     </>
   )
 }

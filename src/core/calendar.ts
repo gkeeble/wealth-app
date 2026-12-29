@@ -9,6 +9,11 @@ const at = (y: number, m: number, d: number): Day => Date.UTC(y, m - 1, d) / 86_
 const yy = (y: number) => `${y}/${String((y + 1) % 100).padStart(2, '0')}`
 const SA = 'https://www.gov.uk/self-assessment-tax-returns/deadlines'
 
+const SCHEME = 'https://www.gov.uk/hmrc-internal-manuals/pensions-tax-manual/ptm056430'
+/** The last day to ask a pension scheme to pay each finished year's charge. */
+const schemeDates = (sheet: Sheet): Entry[] => (sheet.pay?.past ?? []).filter((p) => p.charge > 0).map((p) => ({
+  id: `scheme-${p.year}`, day: at(+p.year.slice(0, 4) + 2, 7, 31), title: `Last day to ask the pension scheme to pay the ${p.year} pension charge`, kind: 'Tax', holder: sheet.pay!.holder, source: 'GOV.UK', link: SCHEME }))
+
 /** Dates that come round every tax year. */
 function taxDates(from: Day, to: Day): Entry[] {
   const out: Entry[] = []
@@ -42,6 +47,7 @@ export function entries(sheet: Sheet, items: Valued[], own: OwnDate[], from: Day
     ...sheetDates,
     // The sheet's own wording wins when it already covers the same tax date.
     ...taxDates(from, to).filter((e) => !taken.has(e.day)),
+    ...schemeDates(sheet).filter((e) => inRange(e.day)),
     ...items.filter((h) => h.value > 0 && inRange(h.matures)).map((h): Entry => ({ id: `mat-${h.key}`, day: h.matures!, title: `${h.account} matures`, kind: 'Savings', holder: h.holder, value: h.value, source: 'Our Portfolio tab' })),
     ...own.filter((o) => inRange(o.day)).map((o): Entry => ({ id: o.id, day: o.day, title: o.title, kind: o.kind, source: 'Added by you', own: true })),
   ]

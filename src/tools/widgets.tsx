@@ -182,9 +182,9 @@ export const widgets: Widget[] = [
   } },
   { id: 'pensions', title: 'Pensions still to come', group: 'Looking ahead', about: 'Pensions that will pay an income, with the age each starts.', extra: true, size: 3, wide: [2, 4], body: ({ sheet, show, owner, plans }) => (
     <Few rows={incomesOf(sheet, plans.facts).filter((p) => !owner || p.holder === owner)} empty="No pensions that pay an income are on the sheet." draw={(p) => <><Name title={p.name} sub={`${p.holder}, ${p.from == null ? 'start age not known' : `from age ${p.from}`}`} /><strong>{money(p.yearly, show)} a year</strong></>} />) },
-  { id: 'allowance', title: 'Pension allowance', group: 'Tax and risk', about: 'This year’s pension payments against the allowance, and any charge.', extra: true, size: 3, wide: [2, 4], body: ({ sheet, show }) => {
+  { id: 'allowance', title: 'Pension allowance', group: 'Tax and risk', about: 'This year’s pension payments against the allowance, and any charge.', extra: true, size: 3, wide: [2, 4], body: ({ sheet, show, taxed }) => {
     if (!sheet.pay) return <p class="mu">This reads the sheet’s Pay tab, which it could not find.</p>
-    const { pay } = sheet, b = basisOf(pay, sheet.choices[pay.holder]), e = earnings(sheet, [pay.holder])[pay.holder]
+    const pay = { ...sheet.pay, flexible: taxed?.flexible }, b = basisOf(pay, sheet.choices[pay.holder]), e = earnings(sheet, [pay.holder])[pay.holder]
     const y = allowanceYear(pay, 'this', b.own, b.taxable, e.interest + e.dividends, b.employer, { stay: b.onCash ? 0 : 12, cash: b.cash })
     return (<><div><p class="mid">{y.over > 0 ? `${money(y.over, show)} over` : 'Within the allowance'}</p><p class="mu">{pay.holder}, {y.year}, on an estimate of income{b.onCash ? ', with cash instead of pension from now' : ''}</p></div>
       <Meter now={y.total} limit={y.allowance} over={y.over > 0} />

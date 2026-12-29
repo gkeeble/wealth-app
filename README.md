@@ -7,7 +7,7 @@ A private, installable view of a wealth spreadsheet kept in Google Sheets. This 
 - `src/core/google.ts` is the only code that talks to Google. `assertAllowed` blocks every change except to files the app made and single-cell edits to the chosen sheet, and read-only sharing of one copy of the plans.
 - `src/core/edit.ts` builds every edit: which cells, what they held when read, and what they will hold. `writeChange` in `google.ts` reads those cells again, stops if anything differs, writes them with their Change Log rows in one request, and reads them back. Formulas are never overwritten.
 - `src/core/sheet.ts` reads the tabs by their headings. `src/core/wealth.ts` holds every calculation, so tools cannot disagree.
-- `src/core/tax.ts` holds the tax rules as data, with a source and check date for each. `src/core/plan.ts` runs a plan year by year from today to the second death.
+- `src/core/tax.ts` holds the tax figures as data, with the date they were checked. `src/core/rules.ts` states each rule in words with its GOV.UK link, and help topics cite rules by id. Check both after each Budget and each 6 April. `src/core/annuity.ts` holds example annuity rates with their date and source. `src/core/plan.ts` runs a plan year by year from today to the second death.
 - `src/core/pay.ts` reads the payslips and works out the pension allowance. `basisOf` finds the payments to compare against, including when the payslips or the sheet show cash instead of pension. `src/core/ways.ts` lists other ways to pay less tax.
 - `src/core/market.ts` tests a plan over many market paths, with the figures it relies on and their source.
 - `src/core/learn.ts` holds the rules that turn use into suggestions. It records views and days, never amounts, and nothing changes without a yes.

@@ -1,3 +1,4 @@
+import { exampleRate, riseOf, survivorShare, type Annuity } from './annuity'
 import type { Day } from './format'
 import { basisOf } from './pay'
 import type { Sheet } from './sheet'
@@ -25,6 +26,10 @@ export interface Plan {
   crash: number
   /** Yearly ups and downs for the market test. Left out, it follows what the holdings are made of. */
   swing?: number
+  /** Takes all the tax-free cash at retirement, instead of a quarter of each withdrawal. */
+  cashFirst?: boolean
+  /** Spends part of the pension on an income for life. */
+  annuity?: Annuity
 }
 /** Things the sheet does not hold. Birth is the month only, because the app needs no more. */
 export interface Facts {
@@ -53,7 +58,7 @@ interface Pot { owner: string; kind: Kind; value: number; cost: number; tax?: 'q
 export const GROUPS = ['Pension', 'ISAs', 'Investments', 'VCT', 'Savings'] as const
 export type Group = (typeof GROUPS)[number]
 const groupOf: Record<Kind, Group> = { pension: 'Pension', isa: 'ISAs', isaCash: 'ISAs', funds: 'Investments', vct: 'VCT', cash: 'Savings' }
-export const SOURCES = ['State Pension', 'Other pensions', 'Pension savings', 'ISAs', 'Investments', 'VCT', 'Savings'] as const
+export const SOURCES = ['State Pension', 'Other pensions', 'Annuity', 'Pension savings', 'ISAs', 'Investments', 'VCT', 'Savings'] as const
 export type Source = (typeof SOURCES)[number]
 /** Part of the growth on funds and shares outside an ISA that is paid as dividends and taxed each year. */
 export const DIVIDEND_YIELD = 0.02
@@ -78,6 +83,12 @@ export interface PlanResult {
   shortAt: number | null
   spent: number
   taxPaid: number
+  /** Tax-free cash taken in one go, in today's money. */
+  cash: number
+  /** The income bought, in today's money, or null when none was. */
+  bought: { taxYear: number; age: number; price: number; free: number; yearly: number } | null
+  /** A tax year with both pension payments above the lower limit and taxable money taken out. */
+  clash: number | null
   end: { taxYear: number; who: string; age: number; left: number; home: number; pension: number; given: number; estate: ReturnType<typeof estateTax>; heirsTax: number; family: number; homeBands: number }
 }
 
@@ -162,6 +173,8 @@ export function runPlan(items: Valued[], sheet: Sheet, facts: Facts, plan: Plan,
   const isSaved = (k: Kind) => k === 'cash' || k === 'isaCash'
   const lossLeft = none(people), taxFreeUsed = none(people)
   const years: PlanYear[] = []
+  const openTo = (p: string, y: number) => birthdayAt(born(p), y >= 2028 ? 57 : 55) <= at(y, 4, 6)
+  let cash = 0, cashDone = !plan.cashFirst, bought: PlanResult['bought'] = null, annuity: { year: number; yearly: number; part: number } | null = null, clash: number | null = null
   let alive = [...people], homeBands = 1, crashed = plan.crash === 0, giftMade: { amount: number; day: Day; real: number } | null = null, shortAt: number | null = null
   // Someone already older than the age chosen for them is taken to live one more year.
   const lifeEnd = (p: string) => Math.max(plan.lives[p] ?? DEFAULT_LIFE, ageOn(born(p), at(start, 4, 6))! + 1)
@@ -185,11 +198,37 @@ export function runPlan(items: Valued[], sheet: Sheet, facts: Facts, plan: Plan,
       giftMade = { amount: plan.gift * k - left, day: from, real: plan.gift - left / k }
     }
 
-    const income: Record<string, { state: number; other: number }> = Object.fromEntries(alive.map((p) => [p, { state: 0, other: 0 }]))
+    const mine = pots.filter((p) => p.kind === 'pension' && p.owner === worker && p.tax === 'quarter')
+    const freeOf = (x: number) => Math.min(x * RULES.pensionTaxFree, RULES.pensionTaxFreeMost - taxFreeUsed[worker])
+    // Tax-free cash is kept in investments outside an ISA, so its growth is taxed like any other.
+    const keep = (t: number) => { taxFreeUsed[worker] += t; if (t > 0) pots.push({ owner: worker, kind: 'funds', value: t, cost: t }) }
+    if (alive.includes(worker) && openTo(worker, y)) {
+      if (plan.annuity && !annuity && next > birthdayAt(born(worker), plan.annuity.age)) {
+        const a = plan.annuity, price = sumOf(mine, (p) => p.value) * a.share, age = Math.max(a.age, ageOn(born(worker), from)!), free = freeOf(price)
+        for (const p of mine) p.value *= 1 - a.share
+        keep(free)
+        const yearly = ((price - free) * (a.quote ?? exampleRate(a.kind, age))) / 100_000
+        annuity = { year: y, yearly, part: part(birthdayAt(born(worker), a.age)) }
+        if (price > 0) bought = { taxYear: y, age, price: price / k, free: free / k, yearly: yearly / k }
+      }
+      if (!cashDone && retired > 0) {
+        for (const p of mine) { const t = freeOf(p.value); p.value -= t; p.tax = 'none'; keep(t); cash += t / k }
+        cashDone = true
+      }
+    }
+
+    const income: Record<string, { state: number; other: number; free: number }> = Object.fromEntries(alive.map((p) => [p, { state: 0, other: 0, free: 0 }]))
+    let forLife = 0
+    if (annuity && plan.annuity) {
+      const a = annuity.yearly * (1 + riseOf(plan.annuity.kind, inf)) ** (y - annuity.year) * (y === annuity.year ? annuity.part : 1)
+      // A husband, wife or partner pays no Income Tax on it if the holder died before 75.
+      if (alive.includes(worker)) income[worker].other += forLife = a
+      else income[alive[0]][lifeEnd(worker) < 75 ? 'free' : 'other'] += forLife = a * survivorShare(plan.annuity.kind)
+    }
     for (const p of incomes) if (p.from != null && alive.includes(p.holder)) income[p.holder][p.state ? 'state' : 'other'] += p.yearly * k * part(birthdayAt(born(p.holder), p.from))
-    const sure = sumOf(alive, (p) => income[p].state + income[p].other)
+    const sure = sumOf(alive, (p) => income[p].state + income[p].other + income[p].free)
     const wanted = plan.spend * k * retired * (people.length > 1 && alive.length === 1 ? plan.alone : 1)
-    const canTake = (p: Pot) => p.kind !== 'pension' || p.tax !== 'quarter' || birthdayAt(born(p.owner), y >= 2028 ? 57 : 55) <= from
+    const canTake = (p: Pot) => p.kind !== 'pension' || p.tax !== 'quarter' || openTo(p.owner, y)
 
     const take = pots.map(() => 0)
     const taxOf = (person: string) => {
@@ -240,8 +279,10 @@ export function runPlan(items: Valued[], sheet: Sheet, facts: Facts, plan: Plan,
 
     const source = none(SOURCES)
     source['State Pension'] = sumOf(alive, (p) => income[p].state)
-    source['Other pensions'] = sumOf(alive, (p) => income[p].other)
+    source['Other pensions'] = sumOf(alive, (p) => income[p].other + income[p].free) - forLife
+    source.Annuity = forLife
     pots.forEach((p, n) => { const g = groupOf[p.kind]; source[g === 'Pension' ? 'Pension savings' : g] += take[n] })
+    if (working > 0 && paidIn * working > RULES.pension.flexible && clash == null && pots.some((p, n) => p.kind === 'pension' && p.owner === worker && take[n] > 1)) clash = y
     pots.forEach((p, n) => {
       p.cost *= p.value ? 1 - take[n] / p.value : 0
       p.value -= take[n]
@@ -286,7 +327,7 @@ export function runPlan(items: Valued[], sheet: Sheet, facts: Facts, plan: Plan,
       const real = Object.fromEntries(Object.entries(estate).map(([n, v]) => [n, v / d])) as typeof estate
       const given = giftMade?.real ?? 0
       return {
-        years, shortAt, spent: sumOf(years, (r) => r.spent), taxPaid: sumOf(years, (r) => r.tax),
+        years, shortAt, spent: sumOf(years, (r) => r.spent), taxPaid: sumOf(years, (r) => r.tax), cash, bought, clash,
         end: { taxYear: y, who: p, age: lifeEnd(p), left: left / d, home: home / d, pension: pension / d, given, estate: real, heirsTax: heirsTax / d, family: (left + home - estate.tax - estate.giftTax - heirsTax) / d + given, homeBands: people.length > 1 ? homeBands : 1 },
       }
     }
