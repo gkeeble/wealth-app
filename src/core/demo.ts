@@ -6,9 +6,9 @@ const YEARS = ['2023/24', '2024/25', '2025/26', '2026/27']
 /** Made-up figures for trying the app and for tests. Not anyone's data. */
 export function demoSheet(now = today()): RawSheet {
   const s = (offset: number) => now + 25_569 + offset
-  const head = ['Institute', 'Account', 'Type', 'Holder', 'Amount', 'Maturing', 'Fixed Interest', 'Annual Income', 'Potential Interest', 'Annual Potential', 'Notes', 'Last updated', 'Asset class', 'Paid in', 'Gain']
+  const head = ['Institute', 'Account', 'Type', 'Holder', 'Amount', 'Maturing', 'Fixed Interest', 'Annual Income', 'Potential Interest', 'Annual Potential', 'Notes', 'Last updated', 'Asset class', 'Paid in', 'Gain', 'Interest paid']
   const row = (i: string, a: string, t: string, h: string, amount: number | string, c: string, x: { m?: number; r?: number; u?: number; p?: number } = {}) =>
-    [i, a, t, h, amount, x.m == null ? '' : s(x.m), x.r ?? '', '', '', '', '', x.u == null ? '' : s(x.u), c, x.p ?? '', '']
+    [i, a, t, h, amount, x.m == null ? '' : s(x.m), x.r ?? '', '', '', '', '', x.u == null ? '' : s(x.u), c, x.p ?? '', '', x.m == null ? '' : 'At maturity']
   const holdings = [
     row('Bank A', 'Easy access', 'Savings', 'Alex', 24_000, 'Cash savings', { r: 0.03, u: -4 }),
     row('Bank B', 'One-year fixed', 'Savings', 'Sam', 80_000, 'Cash savings', { m: 12, r: 0.045, u: -40 }),

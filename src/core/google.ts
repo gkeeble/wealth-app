@@ -1,6 +1,6 @@
 import { GIFTS, giftTab, TABS, SheetProblem, text, type Cell, type RawSheet } from './sheet'
 import type { AppData, SharedFile } from './appdata'
-import { differences, FORMULAS, formulaCells, landed, LOG_HEAD, logRows, onlyEdits, requests, rowsOf, type Change, type Difference, type Look } from './edit'
+import { differences, FORMULAS, formulaCells, landed, LOG_HEAD, logRows, onlyEdits, partsOf, requests, rowsOf, type Change, type Difference, type Look } from './edit'
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file'
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets'
@@ -299,18 +299,19 @@ async function lookAt(id: string, title: string, c: Change): Promise<{ look: Loo
 
 /** Checks the cells again, writes them with their Change Log rows in one step, then reads them back. */
 export async function writeChange(id: string, c: Change, by: string, now: Date) {
-  const title = c.tab.startsWith(GIFTS) ? c.tab.slice(GIFTS.length) : c.tab
-  const before = await lookAt(id, title, c)
-  const moved = differences(c, before.look)
+  const parts = partsOf(c).map((part) => ({ part, title: part.tab.startsWith(GIFTS) ? part.tab.slice(GIFTS.length) : part.tab }))
+  const look = () => Promise.all(parts.map(({ part, title }) => lookAt(id, title, part)))
+  const before = await look()
+  const moved = parts.flatMap(({ part }, i) => differences(part, before[i].look))
   if (moved.length) throw new SheetMoved(moved)
   const serial = (now.getTime() - now.getTimezoneOffset() * 60_000) / 86_400_000 + 25_569
-  const body = JSON.stringify({ requests: requests(c, before, before.look, logRows(c, title, by, serial)) })
+  const body = JSON.stringify({ requests: parts.flatMap(({ part, title }, i) => requests(part, before[i], before[i].look, logRows(part, title, by, serial))) })
   const unsure = 'Google did not confirm this change, so it may or may not be in the sheet. Press Refresh and check before you try again.'
   try {
     await call(`${SHEETS}/${encodeURIComponent(id)}:batchUpdate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }, { sheetId: id })
   } catch (e) {
     throw e instanceof GoogleProblem && (e.status === 0 || e.status >= 500) ? new GoogleProblem(unsure, e.status) : e
   }
-  const after = await lookAt(id, title, c).catch(() => { throw new GoogleProblem(unsure) })
-  if (!landed(c, after.look)) throw new GoogleProblem('The sheet does not show the new figures as expected. Open the sheet and check this entry before you go on.')
+  const after = await look().catch(() => { throw new GoogleProblem(unsure) })
+  if (!parts.every(({ part }, i) => landed(part, after[i].look))) throw new GoogleProblem('The sheet does not show the new figures as expected. Open the sheet and check this entry before you go on.')
 }

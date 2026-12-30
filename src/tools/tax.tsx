@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks'
 import { daysAway, money, moneyExact, moneyShort, quiet, showDay, today } from '../core/format'
 import { billForm, interestForm, paperForm } from '../core/edit'
 import { actions, useStore } from '../core/store'
-import { compare, currentReturn, deadline, interestToEnter, isCount, isGap, isInterestTotal, isOpen, lastChange, lineGap, PAGES, papersOf, yearEnd, yearStart, type Entry, type Paper, type TaxLine, type TaxReturns } from '../core/taxreturn'
+import { compare, currentReturn, deadline, interestToEnter, isCount, isGap, isInterestTotal, isOpen, isPart, lastChange, lineGap, PAGES, papersOf, yearEnd, yearStart, type Entry, type Paper, type TaxLine, type TaxReturns } from '../core/taxreturn'
 import { doneKey, entries, isTicked, sentKey } from '../core/calendar'
 import { aboutOf, boxesOf, progress } from '../core/boxes'
 import { BoxList } from './boxes'
@@ -62,7 +62,7 @@ function Return({ data, name, year, setYear, compare: seeFiled, day, show }: { d
     <>
           <Columns items={person.years.map((y, i) => { const short = isInterestTotal(chosen) && interestToEnter(data, name, y).length > 0; const v = short ? null : chosen.values[i]; return { id: y, name: y, value: typeof v === 'number' ? v : null, label: typeof v === 'number' ? (isCount(chosen.label) || Math.abs(v) < 10_000 ? words(v, chosen.label, show) : moneyShort(v, show)).replace('£XXX,XXX', '') : v == null || isGap(v) ? 'None yet' : 'See below', say: short ? 'Not complete' : words(v, chosen.label, show) } })} picked={year} pick={setYear} />
           <p><strong>{year}: {partial(chosen) ? `${words(chosen.values[at], chosen.label, show)} so far` : words(chosen.values[at], chosen.label, show)}</strong></p>
-          {partial(chosen) && <p class="note warn">Not complete: {waiting} {waiting === 1 ? 'provider has' : 'providers have'} no interest entered for {year}, so this total is too low.</p>}
+          {partial(chosen) && <p class="note warn">Not complete: {waiting} {waiting === 1 ? 'provider has' : 'providers have'} no interest, or only part of it, entered for {year}, so this total is too low.</p>}
           <p class="mu">{quiet(chosen.where, show)}</p>
     </>
   )
@@ -92,7 +92,7 @@ function Return({ data, name, year, setYear, compare: seeFiled, day, show }: { d
       {interest.length > 0 && cell >= 0 && <section class="card stack"><div class="head"><Title help="t-interest">Interest received outside ISAs</Title>{inSheet()}</div>
         <p class="mu">Take these from each provider’s yearly statement. The estimate uses today’s balances and rates, so it is a guide, not a figure for the return.</p>
         <table class="holdings"><thead><tr><th scope="col">Provider</th><th scope="col">{year}</th><th scope="col" class="n">Estimate for a year now</th></tr></thead><tbody>{interest.map((r) => <tr><th scope="row">{r.provider}<span class="mu sm">{quiet(r.note, show)}</span>{raw && <Edit plain label={`Enter ${year}`} make={() => interestForm(raw, r.provider, r.holder, year)} />}</th>
-          <td data-l={year}>{isGap(r.values[cell]) ? <span class="tag">Not entered</span> : words(r.values[cell], '', show)}</td><td data-l="Estimate now" class="n">{r.estimate == null ? <span class="mu">None</span> : money(r.estimate, show)}</td></tr>)}</tbody></table></section>}
+          <td data-l={year}>{isGap(r.values[cell]) ? <span class="tag">Not entered</span> : <>{words(r.values[cell], '', show)}{isPart(r.note, year) && <> <span class="tag">Part only</span></>}</>}</td><td data-l="Estimate now" class="n">{r.estimate == null ? <span class="mu">None</span> : money(r.estimate, show)}</td></tr>)}</tbody></table></section>}
       {papers.length > 0 && <section class="card stack"><div class="head"><Title help="t-papers">{name}’s papers for {year}</Title>{inSheet()}</div>
         <div>{[...papers].sort((a, b) => rank(a) - rank(b)).map((p) => <div key={`${p.name}|${p.who}`}><button class={open === p.name ? 'pick on' : 'pick'} aria-expanded={open === p.name} onClick={() => setOpen(open === p.name ? '' : p.name)}><span class="split"><span>{p.name}</span><span class={p.have ? 'tag good' : needed.includes(p) ? 'tag' : 'tag plain'}>{p.status || 'To get'}</span></span>{open === p.name && <span class="mu sm">{quiet(p.where, show)}{p.who === 'Both' && '. The sheet has one status for both of you, so it shows for each.'}</span>}</button>{open === p.name && raw && <Edit label="Change the status" make={() => paperForm(raw, p.name, p.who)} />}</div>)}</div></section>}
     </>

@@ -32,9 +32,14 @@ const YEAR = /^\d{4}\/\d{2}$/
 export const isGap = (e: Entry) => e == null || (typeof e === 'string' && /^(not entered|enter\b|needs )/i.test(e))
 /** Lines the sheet marks as guides are never needed for the return. */
 export const lineGap = (l: TaxLine, at: number) => !/^a guide only/i.test(l.where) && isGap(l.values[at])
-/** Providers with no interest entered for a year. While there are any, the sheet's interest total is too low, and may read as zero. */
+/** The app adds this to a row's note when it enters interest from one account, because the yearly total is not known yet. */
+const partOf = (year: string) => new RegExp(`\\s*Part of ${year} only: .*?\\d{2}/\\d{2}/\\d{4}\\.`, 'g')
+export const partNote = (year: string, amount: string, account: string, on: string) => `Part of ${year} only: ${amount} from ${account} on ${on}.`
+export const isPart = (note: string, year: string) => note.search(partOf(year)) >= 0
+export const withoutPart = (note: string, year: string) => note.replace(partOf(year), '').trim()
+/** Providers with no interest, or only part of it, entered for a year. While there are any, the sheet's interest total is too low, and may read as zero. */
 export const interestToEnter = (t: TaxReturns, name: string, year: string) =>
-  t.interest.rows.filter((r) => r.holder === name && isGap(r.values[t.interest.years.indexOf(year)] ?? null))
+  t.interest.rows.filter((r) => r.holder === name && (isGap(r.values[t.interest.years.indexOf(year)] ?? null) || isPart(r.note, year)))
 export const isInterestTotal = (l: TaxLine) => /^uk interest$/i.test(l.label)
 /** The sheet starts a note this way when a point is not settled. */
 export const isOpen = (note: string) => /open question/i.test(note)
