@@ -16,6 +16,7 @@ A private, installable view of a wealth spreadsheet kept in Google Sheets. This 
 - Someone with view access to the sheet gets a read-only app. `choicesOf` in `store.ts` gives them the owner's plans from the shared copy, and any change they try stays in memory. They get no backups.
 - `src/tools/widgets.tsx` lists the Overview widgets. A new one is one entry there. Mark it `extra` so it waits in the library instead of appearing by itself. Its `wide` is the narrowest and widest it may be made, and lists and charts set their own height limits with `useFit`.
 - `src/core/help.ts` holds all the help text. `<Title help="…">` puts a question mark beside a heading, and the panel in `src/tools/help.tsx` shows it. A new widget will not compile until it has help.
+- `src/tools/fold.tsx` holds `Reach`, the label that says how far a change goes: one plan, every plan, or only that section or screen. Give one to any new section in Planning or Tax that can be changed. What belongs to one plan goes in `src/tools/options.tsx`, which Retirement and Inheritance both show. What every plan shares goes in `src/tools/details.tsx`.
 - `src/tools/registry.ts` lists the tools. A new tool is one file plus one line there.
 - Raise `version` in `package.json` for each release. The first refresh on a new version makes a backup.
 

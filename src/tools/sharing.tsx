@@ -27,7 +27,7 @@ export function Sharing() {
   )
   return (
     <section class="card stack"><Title help="x-share">Sharing your plans</Title>
-      <p>Let someone who can open your sheet also see your plans, risk limits, Save tax choices and added dates. They cannot change them. This includes the birth months, pay and pension amounts you typed in the app.</p>
+      <p>Let someone who can open your sheet also see your plans, risk limits, tax choices and added dates. They cannot change them. This includes the birth months, pay and pension amounts you typed in the app.</p>
       {s.people == null ? <div><button disabled={off} onClick={actions.loadPeople}>See who can open the sheet</button></div>
         : !s.people.length ? <p class="mu">Nobody else has been given the sheet by name. Share it in Google Sheets first, as Viewer.</p>
           : <div>{s.people.map((p) => <div class="line split" key={p.email}><span><strong>{p.name}</strong><br /><span class="mu sm">{p.email}. {p.canEdit ? 'Can change the sheet' : 'Can only view the sheet'}{p.shared ? ', and sees your plans' : ''}</span></span>

@@ -7,6 +7,7 @@ import type { Sheet } from '../core/sheet'
 import { choicesOf, useStore } from '../core/store'
 import { Fan } from './layers'
 import { Slide, type PlanView } from './planning'
+import { Reach } from './fold'
 import { Title } from './help'
 
 /** Finished tests, held with the sheet they came from, so they go when it does. */
@@ -69,7 +70,7 @@ export function MarketTest({ v, marks }: { v: PlanView; marks: string[] }) {
   const bands = seen && seen.bands.length === marks.length ? seen.bands : null
   const at = Math.min(picked ?? marks.length - 1, marks.length - 1)
   return (
-    <section class="card stack"><div class="head"><Title help="n-market">If markets go up and down</Title>{!m && <span class="mu sm" role="status">Testing {Math.round(progress * 100)}%</span>}</div>
+    <section class="card stack"><div class="head"><Title help="n-market">If markets go up and down</Title><span class="row">{!m && <span class="mu sm" role="status">Testing {Math.round(progress * 100)}%</span>}<Reach to="plan" /></span></div>
       <div class="grid" style={{ opacity: m ? 1 : 0.55, transition: 'opacity .2s' }}>
         <div class="stack w2">
           {seen ? <><div><p class="big">{inHundred(seen.lasts)} in 100</p><p class="mu">market paths where the money lasts to the end of this plan, spending {money(plan.spend, show)} a year</p></div>

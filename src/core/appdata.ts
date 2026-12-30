@@ -19,7 +19,7 @@ export interface RiskChoices {
   banks: Record<string, string>
   at: number
 }
-/** What the sheet does not say but the Save tax view needs. */
+/** What the sheet does not say but the Tax views need. */
 export interface TaxChoices { match: number | null; drawRate: number; flexible?: boolean; isa: { year: string; paid: Record<string, number> }; at: number }
 export type DateKind = 'Tax' | 'Savings' | 'Investments' | 'Gifts' | 'Other'
 export interface Tick { at: number; on: boolean }

@@ -4,6 +4,7 @@ import { runPlan } from '../core/plan'
 import { FULL_WEEK, gainOf, topUps, withYears, YEAR_COSTS, type TopUp } from '../core/topup'
 import { RULES } from '../core/tax'
 import { actions } from '../core/store'
+import { Reach } from './fold'
 import { Title } from './help'
 import { Slide, type PlanView } from './planning'
 
@@ -15,9 +16,9 @@ export function Steps({ v }: { v: PlanView }) {
   const list = topUps(v.sheet, v.plans.facts, v.day)
   if (!list.length) return null
   return (
-    <section class="card stack"><Title help="n-steps">Suggested actions</Title><p class="mu">Worked out from your sheet. Tap one to see what it does and what to check first.</p>
+    <section class="card stack"><div class="head"><Title help="n-steps">Suggested actions</Title><Reach to="here" /></div><p class="mu">Worked out from your sheet. Tap one to see what it does and what to check first.</p>
       {list.map((t) => <Extra key={t.who} t={t} v={v} />)}
-      <p class="mu sm">Ways to pay less tax are listed separately. <button class="link" onClick={() => actions.open('tax', 'save')}>Go to Tax, Save tax</button></p></section>
+      <p class="mu sm">Ways to pay less tax are listed separately. <button class="link" onClick={() => actions.open('tax', 'save')}>Go to Tax, Ways to save</button></p></section>
   )
 }
 

@@ -88,18 +88,36 @@ async function walk(browser, name, options) {
       await page.getByLabel(`${who}, month`, { exact: true }).selectOption('05')
       await page.getByLabel(`${who}, year`, { exact: true }).fill(year)
     }
+    const group = (text) => page.locator('main button[aria-expanded]').filter({ hasText: text }).first().click()
     await button('Inheritance').waitFor(); await look('retirement')
+    // The result stays in sight while the options are changed.
+    if (await page.locator('#plan-result').evaluate((e) => e.getBoundingClientRect().top > innerHeight) && !(await page.locator('.glance>div').count())) bad('no result is in sight beside the plan options')
+    await group('Pension and ISAs'); await button('Compare them').first().click(); await button('Compare them').click(); await look('retirement-pension')
+    if (await page.locator('.trio').count() !== 6) bad('the pension comparisons do not show every choice')
+    await page.getByRole('button', { name: /^Buy an income for life/ }).click()
+    await page.getByLabel('Share of the pension used', { exact: true }).waitFor(); await look('retirement-annuity')
+    // One plan, two results: a gift set beside Inheritance is in the options beside Retirement too.
     await button('Inheritance').click()
     if (await button('End of this plan').getAttribute('aria-pressed') !== 'true') bad('Inheritance does not open on the end of the plan')
+    await group('All plan options'); await slide('Give to family', 50000); await look('inheritance-options')
+    await button('From April 2027').click(); await page.getByText('plan options do not change it').waitFor()
+    await button('Retirement').click(); await page.getByText(/£50,000 when Alex is/).waitFor()
+    await button('Inheritance').click()
+    await group('Gifts already made'); await group('Gifts from spare income')
     await page.getByLabel('Other, or everything together').fill('45000')
     await page.getByLabel('Other, or everything together').blur()
     await page.getByText('more could be given this tax year').waitFor()
     const [file] = await Promise.all([page.waitForEvent('download'), button('Save the record').click()])
     if (!readFileSync(await file.path(), 'utf8').includes('Living costs,Total,45000.00')) bad('the saved record is missing its figures')
     await look('inheritance')
-    await button('Compare plans').click(); await look('compare')
+    await page.getByRole('button', { name: /^See (what is missing|how this)/ }).click()
+    await page.getByRole('heading', { name: 'Your home and family' }).waitFor(); await look('details')
+    await button('Compare').click(); await look('compare')
     await tool('Tax'); await look('tax')
-    await button('Save tax').click(); await look('save-tax')
+    await page.locator('.years button').filter({ hasText: '2024/25' }).click()
+    await page.getByRole('heading', { name: '2024/25: filed compared with your records' }).waitFor(); await look('tax-earlier-year')
+    await button('Pension payments').click(); await group('What £100 of pay'); await look('pension-payments')
+    await button('Ways to save').click(); await page.getByRole('heading', { name: /^ISA allowance/ }).waitFor(); await look('ways-to-save')
     await button('Help').click(); await page.getByRole('dialog').waitFor(); await look('help')
     await page.keyboard.press('Escape')
     await button('Settings').first().click(); await look('settings')
@@ -176,6 +194,7 @@ async function twoDevices(browser) {
   }
   const press = (page, name) => page.getByRole('button', { name, exact: true }).first().click()
   const costs = (page) => page.getByLabel('Other, or everything together')
+  const spare = async (page) => { await press(page, 'Inheritance'); await page.getByRole('button', { name: /^Gifts from spare income/ }).click() }
   const refresh = async (page) => { await press(page, 'Overview'); await press(page, 'Refresh'); await page.getByText('Up to date.').waitFor() }
   let pages = []
   try {
@@ -192,14 +211,14 @@ async function twoDevices(browser) {
     await phone.reload()
     await phone.locator('[name=password]').fill('a made-up passphrase')
     await press(phone, 'Unlock')
-    await press(phone, 'Planning'); await press(phone, 'Inheritance'); await phone.getByRole('switch').click()
+    await press(phone, 'Planning'); await spare(phone); await phone.getByRole('switch').first().click()
     await costs(phone).fill('45000'); await costs(phone).blur()
     await phone.getByText('have not reached your other devices').waitFor()
     await phone.waitForTimeout(600)
     await phone.screenshot({ path: `${OUT}/iphone-waiting.png` })
     // Meanwhile the other device changes something else in the same plans, which used to replace the gift figures.
-    await press(mac, 'Planning'); await press(mac, 'Inheritance')
-    await mac.getByRole('switch').click()
+    await press(mac, 'Planning'); await press(mac, 'Details')
+    await mac.getByRole('switch').first().click()
     const before = drive.writes
     await mac.getByLabel('Mortgage and other debts').fill('1234'); await mac.getByLabel('Mortgage and other debts').blur()
     for (let i = 0; i < 50 && drive.writes === before; i++) await mac.waitForTimeout(100)
@@ -207,10 +226,11 @@ async function twoDevices(browser) {
     await phone.getByText('Your changes are saved.').waitFor()
     if (await phone.getByText('have not reached your other devices').count()) problems.push('two devices: still says changes are waiting after sending them')
     await refresh(mac)
-    await press(mac, 'Planning'); await press(mac, 'Inheritance')
+    await press(mac, 'Planning'); await spare(mac)
     const facts = drive.data.plans.facts
     if (facts.debts !== 1234 || !JSON.stringify(facts.spare ?? {}).includes('45000')) problems.push('two devices: the saved file lost a change')
     if (!(await costs(mac).inputValue()).replace(/\D/g, '').startsWith('45000')) problems.push('two devices: living costs did not reach the other device')
+    await press(phone, 'Details')
     if (!(await phone.getByLabel('Mortgage and other debts').inputValue()).replace(/\D/g, '').startsWith('1234')) problems.push('two devices: the debt did not reach the first device')
     // A fixed account matures: extend it, then move another one to a new account.
     const choose = (name) => phone.locator('.edit').getByRole('button', { name, exact: true }).click()

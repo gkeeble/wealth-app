@@ -28,7 +28,7 @@ export const startLearning = (): Learning => ({ on: true, seen: {}, saves: [], s
 const KEEP = 60, RECENT = 30, OFTEN = 5, TOP = 3, ASK_AGAIN = 90 * 86_400_000
 export const VIEWS: Record<string, string> = {
   portfolio: 'Portfolio, Holdings', 'portfolio/income': 'Portfolio, Income', 'portfolio/risk': 'Portfolio, Risk', calendar: 'Calendar', planning: 'Planning, Retirement',
-  'planning/inheritance': 'Planning, Inheritance', 'planning/scenarios': 'Planning, Compare plans', tax: 'Tax, Return', 'tax/save': 'Tax, Save tax', 'tax/past': 'Tax, Past returns',
+  'planning/inheritance': 'Planning, Inheritance', 'planning/scenarios': 'Planning, Compare', 'planning/details': 'Planning, Details', tax: 'Tax, Return', 'tax/pension': 'Tax, Pension payments', 'tax/save': 'Tax, Ways to save', 'tax/past': 'Tax, Return for an earlier year',
 }
 export const TOOLS: Record<string, string> = { portfolio: 'Portfolio', calendar: 'Calendar', planning: 'Planning', tax: 'Tax' }
 
@@ -124,7 +124,7 @@ export function suggestions(l: Learning, f: Facts): Suggestion[] {
     const typed = plans.facts.paidIn[worker]
     if (typed != null && sheet.pay?.holder === worker) {
       const n = latest(sheet.pay), actual = 12 * (n.own + n.employer)
-      if (actual > 0 && Math.abs(typed / actual - 1) > 0.05) out.push({ id: 'review:paidIn', title: 'Check the pension payments in your plan', yes: 'Open Retirement', open: ['planning', ''],
+      if (actual > 0 && Math.abs(typed / actual - 1) > 0.05) out.push({ id: 'review:paidIn', title: 'Check the pension payments in your plans', yes: 'Open Details', open: ['planning', 'details'],
         why: `The amount typed for ${worker}’s pension differs from the latest payslip on the sheet by more than 5%. Clear the box to use the payslip.` })
     }
   }

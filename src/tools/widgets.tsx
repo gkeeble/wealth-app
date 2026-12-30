@@ -134,7 +134,7 @@ export const widgets: Widget[] = [
     return (<><div><p class="mid">{daysAway(yearEnd(year), day)}</p><p class="mu">to use the {year} allowance of {money(RULES.isaYearly, true)} each</p></div>
       {holders(all).filter((p) => !owner || p === owner).map((p) => <div class="stack tight"><div class="split"><span>{p}</span><span class="mu sm">{paid[p] == null ? 'Not entered' : `${money(Math.max(0, RULES.isaYearly - paid[p]), show)} still to use`}</span></div>
         {paid[p] != null && <div class="span" role="img" aria-label={`${pct(Math.min(1, paid[p] / RULES.isaYearly))} used`}><i style={{ width: `${Math.min(1, paid[p] / RULES.isaYearly) * 100}%` }} /></div>}</div>)}
-      <div><button onClick={() => actions.open('tax', 'save')}>Open Save tax</button></div></>)
+      <div><button onClick={() => actions.open('tax', 'save')}>Open Ways to save</button></div></>)
   } },
   { id: 'spread', title: 'Spread chart', group: 'Wealth', about: 'A ring chart to tap, by type or provider.', extra: true, size: 3, wide: [3, 6], body: (d) => <Spread {...d} /> },
   { id: 'largest', title: 'Largest holdings', group: 'Wealth', about: 'Your biggest accounts and their share of the total.', extra: true, size: 3, wide: [2, 4], body: ({ items, show }) => {
@@ -191,9 +191,9 @@ export const widgets: Widget[] = [
     return (<><div><p class="mid">{y.over > 0 ? `${money(y.over, show)} over` : 'Within the allowance'}</p><p class="mu">{pay.holder}, {y.year}, on an estimate of income{b.onCash ? ', with cash instead of pension from now' : ''}</p></div>
       <Meter now={y.total} limit={y.allowance} over={y.over > 0} />
       <div>{([['Going in', y.total], ['Allowance', y.allowance], ['Estimated charge', y.charge]] as const).map(([k, n]) => <p class="line split"><span>{k}</span><strong>{money(n, show)}</strong></p>)}</div>
-      <div><button onClick={() => actions.open('tax', 'save')}>Open Save tax</button></div></>)
+      <div><button onClick={() => actions.open('tax', 'pension')}>Open Pension payments</button></div></>)
   } },
-  { id: 'ways', title: 'Ways to pay less tax', group: 'Tax and risk', about: 'The ideas from Save tax, largest first.', extra: true, size: 3, wide: [2, 6], body: ({ sheet, all, day, show }) => (
+  { id: 'ways', title: 'Ways to pay less tax', group: 'Tax and risk', about: 'The ideas from Ways to save, largest first.', extra: true, size: 3, wide: [2, 6], body: ({ sheet, all, day, show }) => (
     <><Few rows={waysToSave(sheet, all, peopleIn(all), yearEnd(nextYear(taxYear(day))))} empty="Nothing to suggest from the figures on the sheet." draw={(w) => <><Name title={w.title} sub={w.kind === 'inheritance' ? 'Inheritance Tax, later' : 'a year'} /><strong>{money(w.saves, show)}</strong></>} />
       <p class="mu sm">Estimates. Do not add them up.</p><div><button onClick={() => actions.open('tax', 'save')}>See how each works</button></div></>) },
   { id: 'banks', title: 'Savings protection by bank', group: 'Tax and risk', about: 'Each person’s total with each bank, against the protection limit.', extra: true, size: 3, wide: [2, 4], body: ({ items, show, risk }) => (
