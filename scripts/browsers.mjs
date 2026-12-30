@@ -250,6 +250,9 @@ async function twoDevices(browser) {
     }
     await press(phone, 'Inheritance')
     await refresh(mac)
+    // A second refresh soon after the first must still say that it worked.
+    await mac.waitForTimeout(3_600); await press(mac, 'Refresh'); await mac.waitForTimeout(1_200)
+    if (!(await mac.getByText('Up to date.').count())) problems.push('two devices: a second refresh lost its message')
     // Opened again and not signed in: what is typed waits, the app says so, and one press sends it.
     await phone.reload()
     await phone.locator('[name=password]').fill('a made-up passphrase')
@@ -352,7 +355,7 @@ async function twoDevices(browser) {
     console.log('two devices: walked through')
   } catch (e) {
     await Promise.all(pages.map((p, i) => p.screenshot({ path: `${OUT}/two-devices-stopped-${i}.png` }).catch(() => {})))
-    problems.push(`two devices: stopped: ${e.message.split('\n').slice(0, 4).join(' ')}`)
+    problems.push(`two devices: stopped: ${e.message.split('\n').slice(0, 4).join(' ')} ${e.stack.match(/browsers\.mjs:\d+/g)?.join(', ') ?? ''}`)
   }
 }
 

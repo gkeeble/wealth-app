@@ -149,6 +149,8 @@ function noticed(next: (l: Learning) => Learning) {
   if (now !== was) void keep({ app: { ...state.vault.app, learn: now }, unsaved: true })
 }
 let started = false
+/** The timer that takes “Up to date.” away. */
+let clearing: number | undefined
 function firstOpened(tool: string) {
   if (started) return
   started = true
@@ -320,7 +322,9 @@ export const actions = {
     }
     await saveSettings()
     set({ notice: 'Up to date.' })
-    setTimeout(() => { if (state.notice === 'Up to date.') set({ notice: '' }) }, 4000)
+    // Each refresh gets its full time. The timer of an earlier one would take this message away early.
+    clearTimeout(clearing)
+    clearing = window.setTimeout(() => { if (state.notice === 'Up to date.') set({ notice: '' }) }, 4000)
   }),
 
   /** Signs in, then sends the changes made here and brings in those from other devices. */
