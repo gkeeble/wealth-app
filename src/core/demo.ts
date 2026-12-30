@@ -103,7 +103,7 @@ export function demoSheet(now = today()): RawSheet {
     'Share pool': [['Shares in the pool', 500], ['Cost of the pool', 81_000], ['Share price now', 140]],
     Vesting: [['Vesting date', 'Shares vesting', 'Shares kept (estimate)'], [s(40), 50, 21], [s(130), 60, 25], ['Total', 110, 46]],
     Prices: [['Company prices'], ['Price now ($)', 180], ['Highest in the past year ($)', 240], ['Lowest in the past year ($)', 150], ['Trading window closes', s(20)], ['Price a year ago ($)', 200], ['Index change over the year', 0.08],
-      ['Market index', 'Market index M', '', 'Results date', 'Results', 'Status', 'Close before ($)', 'Close after ($)', 'Change'], ['Quarter end', 'Share price ($)'],
+      ['Share symbol', 'DEMO'], ['Market index', 'Market index M', '', 'Results date', 'Results', 'Status', 'Close before ($)', 'Close after ($)', 'Change'], ['Quarter end', 'Share price ($)'],
       ...[120, 132, 125, 150, 141, 160, 172, 150, 158, 181, 176, 200, 190, 210, 185, 205, 221, 196, 204, 170, 188].map((p, i) => [s(-30 - 91 * i), p, '', ...(i < 6 ? [s(55 - 91 * i), `Quarter ${4 - (i % 4)}`, i ? 'Published' : 'Expected', '', '', i ? [0, -0.05, 0.08, -0.02, 0.12, -0.09][i] : ''] : [])])],
     Assumptions: [['Assumptions'], ['Value is out of date after (days)', 30], ['Highlight maturities within (days)', 90], [], ['Pensions that pay an income'],
       ['Pension', 'Holder', 'Yearly amount', 'Paid from age', 'Note'], ['Old employer', 'Alex', 4_000, 65, 'Before tax'], ['State Pension', 'Alex', 12_000, 67, ''], [],

@@ -306,7 +306,7 @@ export function parseSheet(raw: RawSheet): Sheet {
     }
     market = {
       now: num(at('Price now ($)')), high: num(at('Highest in the past year ($)')), low: num(at('Lowest in the past year ($)')), yearAgo: num(at('Price a year ago ($)')),
-      index: text(at('Market index')), indexYear: num(at('Index change over the year')), windowCloses: day(at('Trading window closes')),
+      index: text(at('Market index')), symbol: text(at('Share symbol')).toUpperCase(), indexYear: num(at('Index change over the year')), windowCloses: day(at('Trading window closes')),
       quarters: quarters.sort((x, y) => x.day - y.day), results: results.sort((x, y) => x.day - y.day),
     }
   }
