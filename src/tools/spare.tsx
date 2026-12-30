@@ -2,7 +2,7 @@ import { useMemo, useState } from 'preact/hooks'
 import { money, showDay } from '../core/format'
 import { BOTH, COSTS, giftKey, regularGifts, spareKey, spareOf, spareRecord, spareYears, type Cost, type SpareYear } from '../core/spare'
 import { RULES } from '../core/tax'
-import { Title } from './help'
+import { Fold } from './fold'
 import { Pills } from './parts'
 import { Amount, type PlanView } from './planning'
 
@@ -29,7 +29,7 @@ export function SpareIncome({ v }: { v: PlanView }) {
     setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
   }
   return (
-    <section class="card stack"><Title help="h-spare">Gifts from spare income</Title>
+    <Fold help="h-spare" title="Gifts from spare income" says="How much each of you could give from income, with a record for HMRC" reach="here">
       <p class="mu">Regular gifts out of income can be free of Inheritance Tax at once, with no seven-year wait. HMRC looks at each person and each tax year.</p>
       <div class="row">{people.length > 1 && <Pills label="Whose income" value={who} pick={setWho} options={people.map((p) => [p, p] as const)} />}
         <label class="inline">Tax year<select value={year} onChange={(e) => setYear(e.currentTarget.value)}>{years.map((y) => <option value={y}>{y}</option>)}</select></label></div>
@@ -54,7 +54,7 @@ export function SpareIncome({ v }: { v: PlanView }) {
         <div class="fields">{COSTS.map(([id, name]) => <Amount key={`${key}-${id}`} label={name} value={own?.costs?.[id] ?? null} show={show} set={(n) => cost(id, n)} />)}</div></details>
 
       <div><strong>Regular gifts in {year}</strong>
-        {!all.length && <p class="mu">None are marked on your sheet. Use “Add a gift” below and say it is a regular gift from spare income.</p>}
+        {!all.length && <p class="mu">None are marked on your sheet. Use “Add a gift” under “Gifts already made” and say it is a regular gift from spare income.</p>}
         {all.map((g) => <div class="line split"><span>{g.to}, {g.item}<br /><span class="mu sm">{g.dateUnsure ? `By ${showDay(g.day)}` : showDay(g.day)}, {money(g.amount, show)}</span></span>
           <label class="sm">Given by <select aria-label={`Who gave ${g.item} to ${g.to}`} value={facts.givers?.[giftKey(g)] ?? ''} onChange={(e) => { const givers = { ...facts.givers }, k = giftKey(g); if (e.currentTarget.value) givers[k] = e.currentTarget.value; else delete givers[k]; setFacts({ givers }) }}>
             <option value="">Not set</option>{people.map((p) => <option value={p}>{p}</option>)}{people.length > 1 && <option value={BOTH}>Both, half each</option>}</select></label></div>)}
@@ -65,6 +65,6 @@ export function SpareIncome({ v }: { v: PlanView }) {
         <li>Did it come <Out to="hmrc-internal-manuals/inheritance-tax-manual/ihtm14250">out of income</Out>, not savings? HMRC normally treats income kept for more than two years as savings.</li>
         <li>Was enough income left for <Out to="hmrc-internal-manuals/inheritance-tax-manual/ihtm14255">the usual standard of living</Out>?</li></ol></div>
       <div class="row"><button disabled={!show} onClick={download}>Save the record</button><span class="mu sm">{show ? 'A spreadsheet file with every year, for your family to keep with the will. It holds amounts and is not locked.' : 'Turn on Show values to save it.'}</span></div>
-      <p class="mu sm">HMRC decides after a death, using <Out to="government/publications/inheritance-tax-gifts-and-other-transfers-of-value-iht403">form IHT403</Out>. This page tests the figures only. Check it again when income drops, such as at retirement.</p></section>
+      <p class="mu sm">HMRC decides after a death, using <Out to="government/publications/inheritance-tax-gifts-and-other-transfers-of-value-iht403">form IHT403</Out>. This page tests the figures only. Check it again when income drops, such as at retirement.</p></Fold>
   )
 }

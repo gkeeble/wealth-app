@@ -184,15 +184,15 @@ body:has(.corner){overflow-anchor:none}
 .nested{border-left:3px solid var(--ln);padding-left:14px;margin-left:8px}
 .undo{border:0;background:none;padding:0;width:44px;margin:-11px 0;display:grid;place-items:center;color:var(--ac)}
 .planner{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}.options{display:flex;flex-direction:column;gap:12px;min-width:0}
-@media(min-width:1101px){.planner{grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:start}.planner>.card{position:sticky;top:20px}}
+@media(min-width:1101px){.planner{grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:start}.results{position:sticky;top:20px}}
 .group{padding:0}.group>button{width:100%;border:0;background:none;border-radius:16px;min-height:68px;padding:14px 16px;display:flex;align-items:center;gap:12px;text-align:left;font-weight:400}.group>button:active{transform:none}
 .group .says{flex:1;min-width:0;display:grid;gap:2px}.group .says .row{gap:4px 8px}.group>.stack{padding:8px 16px 18px;gap:16px}.group>[hidden]{display:none}
 .badge{flex:none;width:38px;height:38px;border-radius:10px;background:var(--soft);color:var(--ac);display:grid;place-items:center}.turn{flex:none;color:var(--mu);transition:transform .2s}[aria-expanded=true]>.turn{transform:rotate(180deg)}
 .flip{width:100%;justify-content:space-between;border:0;background:none;padding:0;text-align:left;white-space:normal!important}.flip .track{flex:none}.flip+.nested{margin:10px 0 0}.pickone{display:grid;gap:8px}
-.glance{position:sticky;top:0;height:0;z-index:4;margin-bottom:-12px}.glance>div{background:var(--sf);border:1px solid var(--ln);border-top:0;border-radius:0 0 14px 14px;padding:10px 14px;box-shadow:0 6px 18px rgb(8 14 24/.14);animation:up .18s ease-out}
+.glance{height:0;margin-bottom:-12px}.glance>div{position:fixed;z-index:4;inset:auto 28px 0 248px;max-width:640px;background:var(--sf);border:1px solid var(--ln);border-bottom:0;border-radius:14px 14px 0 0;padding:10px 14px;box-shadow:0 -6px 18px rgb(8 14 24/.14);animation:fade .18s ease-out}@keyframes fade{from{opacity:0}}
+@media(max-width:760px){.glance>div{inset:auto 0 calc(57px + env(safe-area-inset-bottom));border-width:1px 0 0;max-width:none}}
 .glimpse{display:flex;align-items:flex-end;gap:2px;height:34px;margin-top:6px}.glimpse i{flex:1;min-width:1px;background:var(--s1);border-radius:2px 2px 0 0}
-#take-pension,#money-order{scroll-margin-top:16px}
-.options button,.options input{scroll-margin:96px 0 84px}
+.options button,.options input{scroll-margin:16px 0 170px}
 .entry{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;align-items:center}.entry .num{min-width:34px;height:28px;padding:0 6px;display:grid;place-items:center;border:1.5px solid var(--ln);border-radius:6px;background:var(--sf);color:var(--ink);font-size:13.5px;font-variant-numeric:tabular-nums;white-space:nowrap}.entry .end{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
 .boxed{padding:10px 12px 14px;gap:10px;background:var(--soft)}.boxed p{margin:0}
 @media(max-width:760px){.entry{grid-template-columns:auto 1fr}.entry .end{grid-column:2;justify-content:flex-start}}
@@ -209,3 +209,10 @@ body:has(.corner){overflow-anchor:none}
 /* Stays in sight, because it often appears while someone types far down the page. */
 .waiting{position:sticky;top:calc(8px + env(safe-area-inset-top));z-index:3;box-shadow:0 4px 16px #0002}
 .waiting button{white-space:nowrap}
+/* How far a change reaches. */
+.reach.plan{background:var(--soft);color:var(--ac)}.reach.here,.reach.screen{background:var(--bg);color:var(--mu);box-shadow:inset 0 0 0 1px var(--ln)}
+.options>.group{border-top:1px solid var(--ln)}.options>.group>button{padding:10px 0;border-radius:0}.options>.group>.stack{padding:4px 0 16px}
+.wide-row{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;padding:10px 14px}.wide-row .says{display:grid;gap:2px}.wide-row .mu{font-weight:400}
+.bar-row{display:flex;align-items:center;padding-right:8px}.fold .bar-row>button:first-child{flex:1;min-width:0;border:0;background:none;border-radius:16px;min-height:68px;padding:14px 8px 14px 20px;display:flex;align-items:center;gap:12px;text-align:left;font-weight:400}.fold .bar-row>button:active{transform:none}.fold .ask{margin:0}.fold>.stack{padding:4px 20px 20px;gap:12px}.fold .says h2{font-size:16px}
+@media(max-width:760px){main>.head>.row[aria-label=View]{gap:5px;width:100%;flex-wrap:nowrap}main>.head>.row[aria-label=View]>button{padding:0 6px;font-size:14px;flex:1 1 auto;white-space:nowrap}}
+@media(max-width:370px){main>.head>.row[aria-label=View]{gap:4px}main>.head>.row[aria-label=View]>button{padding:0 3px;font-size:13px}}

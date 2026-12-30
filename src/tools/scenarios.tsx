@@ -6,7 +6,7 @@ import { Lines } from './layers'
 import { useMarkets } from './market'
 import { Typed } from './parts'
 import type { PlanView } from './planning'
-import { ORDERS } from './options'
+import { ORDERS } from './pension'
 import { yearName } from './retirement'
 import { Title } from './help'
 
