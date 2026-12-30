@@ -77,7 +77,7 @@ export function latest(pay: Pay) {
   return { year: now.year, month: now.month, own: part('own'), employer: part('employer'), taxable: now.taxable + later, likeLastYear: !!(full && same), march, upTo }
 }
 
-const taxYearOf = (day: Day) => { const d = new Date(day * 86_400_000), y = d.getUTCFullYear(), s = day < Date.UTC(y, 3, 6) / 86_400_000 ? y - 1 : y; return `${s}/${String((s + 1) % 100).padStart(2, '0')}` }
+export const taxYearOf = (day: Day) => { const d = new Date(day * 86_400_000), y = d.getUTCFullYear(), s = day < Date.UTC(y, 3, 6) / 86_400_000 ? y - 1 : y; return `${s}/${String((s + 1) % 100).padStart(2, '0')}` }
 
 /** Months of one tax year, after one month and up to another, whose payslips added nothing to a pension that had been running. */
 function monthsOnCash(pay: Pay, year: string, after: number, upTo: number) {

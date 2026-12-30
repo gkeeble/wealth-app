@@ -18,7 +18,8 @@ import { compare, currentReturn, deadline, interestToEnter, isOpen, lineGap, pap
 import { homeOf, paidInOf, runPlan, startingFacts, startingPlans } from '../src/core/plan'
 import { inHundred, PAST, pathOf, PATHS, summarise, swingOf } from '../src/core/market'
 import { actualGrowth, inForce, mergeLearning, monthlyDay, savedSheet, sawView, startedWith, startLearning, suggestions, type Learning } from '../src/core/learn'
-import { basisOf, bestMix, fullYear, companyPays, compareChoices, fullMatch, salaryFrom, allowanceFor, allowanceYear, chargeOn, lastPound, latest, mostWithoutCharge, parsePay, worthOf } from '../src/core/pay'
+import { giftKey, netIncome, regularGifts, spareKey, spareOf, spareRecord, spareYears } from '../src/core/spare'
+import { basisOf, bestMix, fullYear, companyPays, compareChoices, fullMatch, salaryFrom, taxYearOf, allowanceFor, allowanceYear, chargeOn, lastPound, latest, mostWithoutCharge, parsePay, worthOf } from '../src/core/pay'
 import { a1, accountForm, canClose, billForm, clean, closeForm, confirmForm, differences, dividendForm, FormProblem, formulaCells, FORMULAS, giftForm, holdingForm, homeForm, interestForm, landed, logRows, onlyEdits, paperForm, pensionForm, requests, undo, type Change, type Look } from '../src/core/edit'
 import { movable, waysToSave } from '../src/core/ways'
 import { bandsFor, bandsNow, estateTax, homeBandPassed, personalTax } from '../src/core/tax'
@@ -1080,4 +1081,42 @@ it('puts the last day to ask the scheme to pay a pension charge in the calendar'
   // Only a charge over £2,000, on more than the full £60,000, gives the later date.
   const more = { ...s, pay: { ...s.pay, past: [{ year: '2025/26', allowance: 10_000, over: 55_000, charge: 24_750 }] } }
   expect(entries(more, [], [], Date.UTC(2026, 11, 1) / 86_400_000, Date.UTC(2028, 11, 1) / 86_400_000).filter((e) => e.id.startsWith('scheme-')).map((e) => new Date(e.day * 86_400_000).toISOString().slice(0, 10))).toEqual(['2027-07-31'])
+})
+
+describe('gifts from spare income', () => {
+  const s = sheet(), items = valueHoldings(s, {}), gift = s.gifts.find((g) => g.exempt)!, year = taxYearOf(gift.day), now = taxYearOf(DAY)
+  it('takes tax and National Insurance off income, and counts tax-free income', () => {
+    const n = netIncome(s, items, 'Alex', now, DAY)
+    expect(n.estimate).toBe(true)
+    expect(n.parts.map((p) => p.name)).toEqual(['Pay', 'Interest', 'Dividends', 'Tax-free interest and dividends'])
+    expect(n.net).toBeCloseTo(n.parts.reduce((a, p) => a + p.value, 0) - n.tax - n.ni, 6)
+    // Pay of 91,000: 8% from 12,570 to 50,270, then 2%. The tax taken is the sheet's own figure.
+    const past = netIncome(s, items, 'Alex', '2024/25', DAY)
+    expect(past.ni).toBeCloseTo(37_700 * 0.08 + 40_730 * 0.02, 6)
+    expect(past.tax).toBeGreaterThanOrEqual(23_900)
+    expect(past.missing).toEqual([])
+    expect(netIncome(s, items, 'Alex', '2025/26', DAY).missing).toEqual(['Bank A'])
+    expect(netIncome(s, items, 'Alex', '2019/20', DAY).missing).toEqual(['the whole year'])
+  })
+  it('gives no answer until living costs are typed, and counts gifts only for their giver', () => {
+    const empty = spareOf(s, items, {}, 'Alex', year, DAY)
+    expect([empty.costs, empty.left, empty.room, empty.given]).toEqual([null, null, null, 0])
+    const facts = (by: string, bills: number) => ({ givers: { [giftKey(gift)]: by }, spare: { [spareKey(year, 'Alex')]: { net: 50_000, costs: { bills, other: 10_000 } } } })
+    expect(spareOf(s, items, facts('Alex', 30_000), 'Alex', year, DAY)).toMatchObject({ net: 50_000, typed: true, costs: 40_000, left: 10_000, given: 4_000, room: 6_000 })
+    expect(spareOf(s, items, facts('Both', 38_000), 'Alex', year, DAY)).toMatchObject({ given: 2_000, room: 0 })
+    expect(spareOf(s, items, facts('Sam', 45_000), 'Alex', year, DAY)).toMatchObject({ given: 0, room: -5_000 })
+    // Nothing spent is an answer. An empty box is not.
+    expect(spareOf(s, items, { spare: { [spareKey(year, 'Alex')]: { costs: { other: 0 } } } }, 'Alex', year, DAY).costs).toBe(0)
+  })
+  it('lists this year and the years with regular gifts, newest first', () => {
+    expect(spareYears(s, DAY)).toEqual([...new Set([now, year])].sort().reverse())
+    expect(regularGifts(s, year)).toEqual([gift])
+  })
+  it('writes a record that says what is missing', () => {
+    const text = spareRecord({ ...s, gifts: [{ ...gift, item: 'Rent, "x"' }] }, items, {}, ['Alex', 'Sam'], DAY)
+    expect(text).toContain('Living costs,Total,Not entered')
+    expect(text).toContain('Nobody is set as the giver')
+    expect(text).toContain('"Robin: Rent, ""x"""')
+    expect(text).not.toMatch(/NaN|undefined/)
+  })
 })
