@@ -48,6 +48,12 @@ export function today(now = new Date()): Day {
   return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / MS
 }
 
+/** The same day some months later, or the last day of a shorter month. */
+export function addMonths(day: Day, months: number): Day {
+  const d = new Date(day * MS), y = d.getUTCFullYear(), m = d.getUTCMonth() + months
+  return Date.UTC(y, m, Math.min(d.getUTCDate(), new Date(Date.UTC(y, m + 1, 0)).getUTCDate())) / MS
+}
+
 export function daysAway(day: Day, from: Day) {
   const n = day - from
   if (n === 0) return 'Today'

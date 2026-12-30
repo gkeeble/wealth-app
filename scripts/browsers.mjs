@@ -116,6 +116,7 @@ async function twoDevices(browser) {
   await vite.close()
   // Tabs are named as the app looks for them; the share pool's tab name ends in CGT.
   const tabs = Object.entries(demoSheet()).filter(([k]) => !k.startsWith('Gifts') && /^[A-Z]/.test(k)).map(([k, rows]) => [({ 'Share pool': 'Company CGT', Vesting: 'Company vesting', Prices: 'Company prices' })[k] ?? k, rows])
+  tabs.push(['Change Log', [['Date', 'Tab', 'Cell', 'Item', 'Old value', 'New value', 'Source', 'Reason', 'Changed by']]])
   const drive = { data: null, writes: 0 }
   const google = async (route) => {
     const q = route.request(), u = new globalThis.URL(q.url()), method = q.method(), headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' }
@@ -123,6 +124,19 @@ async function twoDevices(browser) {
     if (method === 'OPTIONS') return route.fulfill({ status: 204, headers })
     if (u.hostname === 'accounts.google.com') return route.fulfill({ contentType: 'text/javascript', body: `window.google={accounts:{oauth2:{hasGrantedAllScopes:()=>true,initTokenClient:(o)=>({requestAccessToken:()=>setTimeout(()=>o.callback({access_token:'made-up',expires_in:3600}),0)})}}}` })
     if (u.hostname === 'sheets.googleapis.com') {
+      if (u.pathname.endsWith(':batchUpdate')) {
+        for (const { updateCells: c, insertDimension: d } of JSON.parse(q.postData()).requests) {
+          const rows = tabs.find(([t]) => t === 'Our Portfolio')[1]
+          if (d) rows.splice(d.range.startIndex, 0, [])
+          if (c) rows[c.start.rowIndex][c.start.columnIndex] = Object.values(c.rows[0].values[0].userEnteredValue ?? { empty: '' })[0]
+        }
+        return json({})
+      }
+      // The rows a change touches, read again before and after it is saved.
+      if (u.searchParams.has('ranges') && !u.pathname.endsWith('values:batchGet')) return json({ sheets: tabs.map(([title, rows], sheetId) => ({ properties: { sheetId, title }, data: u.searchParams.getAll('ranges').filter((x) => x.startsWith(`'${title}'!`)).map((x) => {
+        const row = Number(/!A(\d+)/.exec(x)[1]) - 1
+        return { startRow: row, rowData: [{ values: (rows[row] ?? []).map((v) => (typeof v === 'number' ? { effectiveValue: { numberValue: v } } : typeof v === 'string' && v.startsWith('=') ? { userEnteredValue: { formulaValue: v }, effectiveValue: { numberValue: 0 } } : v ? { effectiveValue: { stringValue: v } } : {})) }] }
+      }) })) })
       if (!u.pathname.endsWith('values:batchGet')) return json({ properties: { title: 'Made-up sheet' }, sheets: tabs.map(([title]) => ({ properties: { title } })) })
       return json({ valueRanges: u.searchParams.getAll('ranges').map((r) => ({ values: tabs.find(([t]) => r.startsWith(`'${t}'!`))[1] })) })
     }
@@ -197,6 +211,49 @@ async function twoDevices(browser) {
     if (facts.debts !== 1234 || !JSON.stringify(facts.spare ?? {}).includes('45000')) problems.push('two devices: the saved file lost a change')
     if (!(await costs(mac).inputValue()).replace(/\D/g, '').startsWith('45000')) problems.push('two devices: living costs did not reach the other device')
     if (!(await phone.getByLabel('Mortgage and other debts').inputValue()).replace(/\D/g, '').startsWith('1234')) problems.push('two devices: the debt did not reach the first device')
+    // A fixed account matures: extend it, then move another one to a new account.
+    const choose = (name) => phone.locator('.edit').getByRole('button', { name, exact: true }).click()
+    const field = (name) => phone.locator('.edit label').filter({ hasText: name }).locator('input,select')
+    const fits = async (where) => {
+      if (await phone.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)) problems.push(`${where}: too wide for the phone`)
+      await phone.waitForTimeout(400)
+      await phone.locator('.edit').screenshot({ path: `${OUT}/iphone-${where}.png` })
+    }
+    const says = async (name, value) => { let got; for (let i = 0; i < 20 && (got = await field(name).inputValue()) !== value; i++) await phone.waitForTimeout(50); if (got !== value) problems.push(`maturity: “${name}” shows ${got} instead of ${value}`) }
+    await press(phone, 'Portfolio')
+    await phone.locator('.holdings tr', { hasText: 'Bank B' }).getByRole('button').first().click()
+    await press(phone, 'It matured or closed')
+    if (await phone.getByRole('button', { name: 'Show values' }).count()) await phone.getByRole('button', { name: 'Show values' }).last().click()
+    if (await phone.getByRole('button', { name: 'Turn on changes' }).count()) await press(phone, 'Turn on changes')
+    await phone.locator('.edit').getByRole('button', { name: 'Extend', exact: true }).waitFor()
+    await says('Total paid out', '£83,600')
+    await field('Total paid out').fill('83650.25'); await field('Total paid out').blur()
+    await says('Amount to extend', '£83,650.25')
+    await field('New interest rate').fill('4.1')
+    await field('New term').selectOption('12')
+    const ends = new Date(Date.now() + 12 * 86_400_000), inYears = (n) => `${ends.getFullYear() + n}-${String(ends.getMonth() + 1).padStart(2, '0')}-${String(ends.getDate()).padStart(2, '0')}`
+    await says('New maturity date', inYears(1))
+    await field('New term').selectOption('24')
+    await says('New maturity date', inYears(2))
+    await says('New interest rate', '4.1')
+    await fits('extend')
+    await choose('Review'); await fits('extend-review')
+    await choose('Save to sheet'); await phone.getByText('Saved to your sheet: Extend').waitFor()
+    const account = (bank) => tabs.find(([t]) => t === 'Our Portfolio')[1].find((x) => x[0] === bank)
+    if (account('Bank B')[4] !== 83_650.25 || account('Bank B')[6] !== 0.041) problems.push('maturity: the extended account is wrong in the sheet')
+    await phone.locator('.holdings tr', { hasText: 'Bank C' }).getByRole('button').first().click()
+    await press(phone, 'It matured or closed'); await choose('Move')
+    await field('Move it to').selectOption({ label: 'A new account' })
+    await field('Bank or provider').fill('Bank Z'); await field('Account name').fill('1yr fixed')
+    await field('Amount to move there').fill('60000'); await field('Amount to move there').blur()
+    await field('Where the other').selectOption({ label: 'Bank A, Easy access (Alex)' })
+    await field('New interest rate').fill('4.5'); await field('New term').selectOption('12')
+    await says('Bank or provider', 'Bank Z'); await says('Amount to move there', '£60,000')
+    if (!(await field('Where the other').inputValue()).startsWith('bank a|')) problems.push('maturity: the box for the rest of the money went blank')
+    await fits('move')
+    await choose('Review'); await fits('move-review')
+    await choose('Save to sheet'); await phone.getByText('Saved to your sheet: Move').waitFor()
+    if (account('Bank Z')?.[4] !== 60_000 || account('Bank C')[4] !== 0 || account('Bank A')[4] !== 26_820) problems.push('maturity: the moved money is wrong in the sheet')
     // Weekly prices: a wrong key is refused without being repeated, a good one reaches the other device through the settings.
     await press(phone, 'Portfolio'); await press(phone, 'Risk'); await press(phone, 'Plan a sale')
     await phone.getByText('Show a price for every week').click()
