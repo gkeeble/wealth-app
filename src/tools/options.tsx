@@ -104,9 +104,11 @@ function Glance({ v, estate }: { v: PlanView; estate: boolean }) {
 }
 
 /** The one place a plan is picked and changed. Retirement and Inheritance both show it, because both are results of the same plan. */
-export function PlanOptions({ v, estate = false }: { v: PlanView; estate?: boolean }) {
+export function PlanOptions({ v, estate = false, folded = false }: { v: PlanView; estate?: boolean; folded?: boolean }) {
   const { plan, plans, save, setPlan, worker, result } = v, now = ageOn(plans.facts.born[worker], v.day)!
-  const [all, setAll] = useState(!estate)
+  const [every, setAll] = useState(!estate), [shown, setShown] = useState(!folded)
+  // Folded away, one press is enough to reach every option.
+  const all = folded || every
   const [open, setOpen] = useState<GroupId | null>(estate ? 'gift' : null)
   const [only, setOnly] = useState(false)
   const [undo, setUndo] = useState<{ before: Plan; after: string } | null>(null)
@@ -121,10 +123,11 @@ export function PlanOptions({ v, estate = false }: { v: PlanView; estate?: boole
   const groups = (Object.keys(ICONS) as GroupId[]).filter((g) => !only || changed.some((o) => o.group === g))
   return (
     <section class="card options" aria-label="Plan options">
-      <Glance v={v} estate={estate} />
-      <div class="head"><label class="inline">Plan<select value={plans.list.indexOf(plan)} onChange={(e) => save({ ...plans, pick: Number(e.currentTarget.value) })}>{plans.list.map((p, i) => <option value={i}>{p.name}</option>)}</select></label><Reach to="plan" /></div>
+      {folded && <button class="wide-row change" aria-expanded={shown} onClick={() => setShown(!shown)}><span class="says"><strong>Change this plan</strong><span class="mu sm">{plans.list.length > 1 && `${plan.name}. `}{working || now < 75 ? `${worker} retires ${plan.retire <= now ? 'now' : `at ${plan.retire}`}, spending` : 'Spending'} {money(plan.spend, v.show)} a year</span></span>{changed.length > 0 && <span class="tag">{changed.length} changed</span>}<Turn /></button>}
+      {shown && <><Glance v={v} estate={estate} />
+      <div class="head"><label class="inline">Plan<select value={plans.list.indexOf(plan)} onChange={(e) => save({ ...plans, pick: Number(e.currentTarget.value) })}>{plans.list.map((p, i) => <option value={i}>{p.name}</option>)}</select></label>{!folded && <Reach to="plan" />}</div>
       {(working || now < 75) && <Slide help="k-retire" label={`${worker} retires at`} value={Math.max(plan.retire, now)} min={now} max={75} step={1} say={plan.retire <= now ? 'Now' : String(plan.retire)} set={(n, keep) => setPlan({ retire: n }, keep)} />}
-      {estate && <button class="wide-row" aria-expanded={all} onClick={() => setAll(!all)}><span class="says"><strong>All plan options</strong><span class="mu sm">The same ones as under Retirement, with gifts to family</span></span><Turn /></button>}
+      {estate && !folded && <button class="wide-row" aria-expanded={all} onClick={() => setAll(!all)}><span class="says"><strong>All plan options</strong><span class="mu sm">The same ones as under Retirement, with gifts to family</span></span><Turn /></button>}
       {all && <>
       <div class="head">{!estate && <Title help="n-change">Plan options</Title>}<Pills label="Options to show" value={only ? 'changed' : 'all'} pick={(x) => setOnly(x === 'changed')} options={[['all', 'All'], ['changed', `Changed (${changed.length})`]]} /></div>
       {only && changed.length > 0 && <p class="mu sm">These differ from the figures the app starts with. <button class="link" onClick={putAllBack}>Put all back</button></p>}
@@ -137,7 +140,7 @@ export function PlanOptions({ v, estate = false }: { v: PlanView; estate?: boole
           <span class="says"><span class="row"><strong>{ICONS[g][0]}</strong>{n > 0 && <span class="tag">{n} changed</span>}</span><span class="mu sm">{says[g]}</span></span>
           <Turn /></button>
           <div id={`group-${g}`} class="stack" hidden={!isOpen}>{isOpen && options.filter((o) => o.group === g && (!only || o.changed)).map((o) => <div key={o.id}>{o.view}</div>)}</div></div>
-      })}</>}
+      })}</>}</>}
     </section>
   )
 }

@@ -26,3 +26,6 @@ export function nearestWidth(from: number, moved: number, bounds: readonly [numb
 
 /** Keeps a saved size inside what the content can fill today. */
 export const heightNow = (h: number | undefined, r: Reach) => Math.min(r.max, Math.max(r.min, h ?? r.start))
+
+/** Where a limit bar ends: a little past the larger of the two, so the mark and any room left can be seen. A share of the total stops at 100%, but pounds do not. */
+export const meterEnd = (now: number, limit: number) => { const end = Math.max(now, limit) * 1.25; return (limit < 1 && now <= 1 ? Math.min(1, end) : end) || 1 }

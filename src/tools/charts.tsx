@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import type { DateKind } from '../core/appdata'
 import { money, moneyChange, pct } from '../core/format'
-import { STEP } from '../core/size'
+import { meterEnd, STEP } from '../core/size'
 import { device } from '../core/store'
 import { useFit } from './parts'
 
@@ -54,7 +54,7 @@ export function PaidIn({ paid, value, show }: { paid: number; value: number; sho
 
 /** How full a limit is. The mark shows where the limit sits. */
 export function Meter({ now, limit, over }: { now: number; limit: number; over: boolean }) {
-  const end = Math.min(1, Math.max(now, limit) * 1.25) || 1
+  const end = meterEnd(now, limit)
   return <div class="meter" aria-hidden="true"><i class={over ? 'over' : ''} style={{ width: `${Math.min(100, (now / end) * 100)}%` }} /><b style={{ left: `${Math.min(100, (limit / end) * 100)}%` }} /></div>
 }
 

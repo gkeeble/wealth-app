@@ -46,6 +46,13 @@ export function useArrive<T extends HTMLElement>() {
   return here
 }
 
+/** Whether the plan options fit beside the results. Where they do not, the results come first and the options fold away. */
+export function useBeside() {
+  const [q] = useState(() => matchMedia('(min-width: 1101px)')), [beside, setBeside] = useState(q.matches)
+  useEffect(() => { const f = () => setBeside(q.matches); f(); q.addEventListener('change', f); return () => q.removeEventListener('change', f) }, [q])
+  return beside
+}
+
 export function Pills<T extends string>({ label, options, value, pick }: { label: string; options: readonly (readonly [T, ComponentChildren])[]; value: T; pick: (v: T) => void }) {
   return (
     <div class="row" role="group" aria-label={label}>

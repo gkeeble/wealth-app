@@ -7,7 +7,7 @@ import { bandsNow, estateTax, RULES, sevenOn } from '../core/tax'
 import { totalOf } from '../core/wealth'
 import { Columns } from './charts'
 import { Edit } from './edit'
-import { Pills, useArrive } from './parts'
+import { Pills, useArrive, useBeside } from './parts'
 import type { PlanView } from './planning'
 import { PlanOptions } from './options'
 import { Fold } from './fold'
@@ -41,14 +41,19 @@ export function Inheritance({ v, details }: { v: PlanView; details: () => void }
   const byAge = ages.map((a) => ({ a, r: v.run({ lives: { ...plan.lives, [who]: a } }) }))
   const chosen = byAge.find((x) => String(x.a) === age)
   const steps = [['Savings and investments', e.value - pension - (end ? result.end.home : home)], ['Pensions', pension], ['Home, after debts', end ? result.end.home : home]] as [string, number][]
-  return (
+  const beside = useBeside()
+  const headline = (
     <>
-      <div class="planner"><PlanOptions v={v} estate />
-      <div class="stack results">
       <Pills label="When" value={when} pick={setWhen} options={[...(day < CHANGE ? [['now', 'Today'], ['after', 'From April 2027']] as const : [['after', 'Today']] as const), ['end', 'End of this plan']]} />
       {!end && <p class="note">This uses what you have now, so plan options do not change it. “End of this plan” shows their effect.</p>}
       <section id={end ? 'plan-result' : undefined} class="card head"><div><div class="titled"><p class="big">{money(tax, show)}</p><Ask id="h-total" /></div><p class="mu">Inheritance Tax {end ? `when ${who} dies at ${result.end.age}, in today’s money` : 'if you both died with what you have now'}</p></div>
         <div class="row facts"><span><strong>{pct(tax / all)}</strong><span class="mu sm">of what you leave</span></span><span><strong>{money(family, show)}</strong><span class="mu sm">reaches your family</span></span></div></section>
+    </>
+  )
+  return (
+    <>
+      <div class="planner">{beside ? <PlanOptions v={v} estate /> : <><div class="stack">{headline}</div><PlanOptions v={v} estate folded /></>}
+      <div class="stack results">{beside && headline}
       {homeValue == null && <p class="note warn">Your home is not included. Its value changes both the tax and the allowances. <button class="link" onClick={details}>Add it under Details</button></p>}
         <section class="card stack"><Title help="h-flow">Where it goes</Title>
           <div class="flow" role="img" aria-label={flow.map(([n, x]) => `${n} ${pct(x / all)}`).join(', ')}>{flow.filter(([, x]) => x > 0).map(([n, x, c]) => <i key={n} style={{ width: `${(x / all) * 100}%`, background: c }} />)}</div>
