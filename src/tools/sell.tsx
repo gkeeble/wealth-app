@@ -125,9 +125,9 @@ function Price({ m, cost, price, show, weekly }: { m: Market; cost: number; pric
 /** Setting up, or stopping, the finer prices. The sheet's quarterly ones do without. */
 function WeeklyPrices({ m, weekly }: { m: Market; weekly: Weekly | null }) {
   const s = useStore(), [typed, setTyped] = useState(''), off = !!s.busy || s.demo, key = typed.trim()
-  if (weekly) return (
-    <details><summary>Weekly prices up to {showDay(weekly.points[weekly.points.length - 1].day)}</summary><div class="stack">
-      <p class="mu">They come from Alpha Vantage. Refresh gets new ones when the last is a week old.</p>
+  if (weekly || s.vault.app.priceKey?.key) return (
+    <details><summary>{weekly ? `Weekly prices up to ${showDay(weekly.points[weekly.points.length - 1].day)}` : 'Weekly prices are not on this device yet'}</summary><div class="stack">
+      <p class="mu">They come from Alpha Vantage. Refresh gets new ones when the last is a week old. Removing the key removes it from all your devices.</p>
       <div class="row"><button disabled={off} onClick={() => actions.getWeekly()}>Get prices now</button><button disabled={off} onClick={actions.dropWeekly}>Remove the key and prices</button></div></div></details>
   )
   return (
@@ -135,7 +135,7 @@ function WeeklyPrices({ m, weekly }: { m: Market; weekly: Weekly | null }) {
       <p>The chart and the typical changes can use weekly prices from Alpha Vantage instead of one a quarter. You need your own key, which is free.</p>
       {!m.symbol ? <p class="note">First add a row called “Share symbol” to the prices tab on your sheet, then press Refresh.</p>
         : <form class="fields" onSubmit={(e) => { e.preventDefault(); if (key && !off) void actions.getWeekly(key) }}><label>Alpha Vantage key<input type="text" autocomplete="off" autocapitalize="off" spellcheck={false} value={typed} onInput={(e) => setTyped(e.currentTarget.value)} /></label><button disabled={off || !key}>Save the key and get prices</button></form>}
-      <p class="mu sm"><a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noreferrer">Get a free key</a>. It is kept only in the encrypted copy on this device, so type it on each device you want it on. Alpha Vantage sees the key, the share symbol{m.symbol && ` (${m.symbol})`} and this app’s web address, and nothing about what you hold.</p></div></details>
+      <p class="mu sm"><a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noreferrer">Get a free key</a>. It is kept with your settings in your own Google Drive, so you type it once and your other devices get it when they refresh. It is never in the sheet or in plans you share. Alpha Vantage sees the key, the share symbol{m.symbol && ` (${m.symbol})`} and this app’s web address, and nothing about what you hold.</p></div></details>
   )
 }
 

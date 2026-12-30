@@ -1,7 +1,7 @@
 import type { Day } from './format'
 import type { Point } from './prices'
 
-/** Weekly prices from Alpha Vantage, read with the person's own free key. The key stays in this device's encrypted copy. */
+/** Weekly prices from Alpha Vantage, read with the person's own free key. The key is kept with their settings. */
 export interface Weekly { symbol: string; points: Point[]; readAt: number }
 export class PriceProblem extends Error {}
 

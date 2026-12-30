@@ -34,8 +34,7 @@ interface Vault {
   shared?: { id: string; by: string; parts: Shareable; readAt: number }
   /** Changes made from this device, newest first, so they can be undone. */
   changes?: Made[]
-  /** The person's own key for weekly share prices, and the prices. Neither goes to Drive or the sheet. */
-  priceKey?: string
+  /** Read on this device with the key in the settings. */
   weekly?: Weekly
 }
 export interface Made { at: number; change: Change; undone?: boolean }
@@ -295,7 +294,8 @@ export const actions = {
     app = await readInto(app, found?.id)
     set({ needsSheet: false })
     if (isViewer(state)) await readSharedPlans()
-    const { priceKey, weekly } = state.vault, symbol = state.sheet?.market?.symbol
+    const { weekly } = state.vault, priceKey = state.vault.app.priceKey?.key, symbol = state.sheet?.market?.symbol
+    if (weekly && !priceKey) await keep({ weekly: undefined }) // the key was removed on another device
     // Older weekly prices stay, with their date on screen, when new ones cannot be read.
     if (priceKey && symbol && weeklyDue(weekly, symbol, today())) await fetchWeekly(symbol, priceKey).then((w) => keep({ weekly: w })).catch(() => {})
     // A backup would put a copy of the whole sheet in the Drive of whoever is signed in, so only someone who can change it gets one.
@@ -340,12 +340,15 @@ export const actions = {
 
   /** The key is kept only once it has brought back prices. */
   getWeekly: (typed?: string) => task('Getting weekly prices', async () => {
-    const priceKey = typed ?? state.vault.priceKey, symbol = state.sheet?.market?.symbol
+    const priceKey = typed ?? state.vault.app.priceKey?.key, symbol = state.sheet?.market?.symbol
     if (state.demo || !priceKey || !symbol) return
     const weekly = await fetchWeekly(symbol, priceKey)
-    await keep({ priceKey, weekly })
+    await keep({ weekly })
+    if (!typed) return
+    await keep({ app: { ...state.vault.app, priceKey: { key: priceKey, at: Date.now() } }, unsaved: true, waiting: true })
+    if (google.signedIn()) await saveSettings()
   }),
-  dropWeekly: () => void keep({ priceKey: undefined, weekly: undefined }),
+  dropWeekly() { void keep({ weekly: undefined }); changeApp({ priceKey: { key: '', at: Date.now() } }) },
 
   switchAccount() {
     google.signOut()

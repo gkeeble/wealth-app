@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { RULEBOOK, rulesDue } from '../src/core/rules'
 import { findHelp, HELP, placeOf, topicOf, WORDS, type HelpId } from '../src/core/help'
 import { heightNow, nearestWidth, nextWidth } from '../src/core/size'
-import { emptyAppData, fromShared, merge, migrate, NewerData, SCHEMA, toShare } from '../src/core/appdata'
+import { type AppData, emptyAppData, fromShared, merge, migrate, NewerData, SCHEMA, toShare } from '../src/core/appdata'
 import { demoSheet } from '../src/core/demo'
 import { HIDDEN, fromSheetDay, money, moneyBox, moneyChange, moneyShort, readMoney, showDay, typedMoney } from '../src/core/format'
 import { assertAllowed } from '../src/core/google'
@@ -1232,6 +1232,13 @@ describe('planning a sale of company shares', () => {
     const weeks = Array.from({ length: 40 }, (_, i) => ({ day: now + i * 7, price: 100 * 1.01 ** i }))
     expect(swings(weeks, 13, 7)).toMatchObject({ count: 27, falls: 0, typical: expect.closeTo(1.01 ** 13 - 1, 6) })
     expect(swings(weeks.filter((_, i) => i !== 20), 13, 7)!.count).toBeLessThan(27)
+  })
+  it('carries the price key between devices, lets a removal win, and never shares it', () => {
+    const d = (key: string, at: number): AppData => ({ ...emptyAppData(), priceKey: { key, at } })
+    expect(merge(emptyAppData(), d('SECRET', 1)).priceKey?.key).toBe('SECRET')
+    expect(merge(d('SECRET', 1), d('', 2)).priceKey?.key).toBe('')
+    expect(JSON.stringify(toShare(d('SECRET', 1), 'Alex'))).not.toContain('SECRET')
+    expect(migrate({ schema: 9, layouts: {} })).toEqual(emptyAppData())
   })
   it('explains a refusal without repeating the key, and asks for prices only when they are due', () => {
     for (const reply of [{ Information: 'We have detected your API key as SECRET' }, { Note: 'SECRET' }, { 'Error Message': 'SECRET' }, null, { 'Weekly Adjusted Time Series': {} }]) {

@@ -5,7 +5,7 @@ import type { SalePlan } from './sell'
 import type { Size } from './size'
 
 /** What the app keeps in its own Drive file. Account data stays in the sheet. */
-export const SCHEMA = 9
+export const SCHEMA = 10
 
 export interface Layout { order: string[]; hidden: string[]; sizes?: Record<string, Size>; at: number }
 export type Device = 'phone' | 'computer'
@@ -42,6 +42,8 @@ export interface AppData {
   /** The read-only copy of the plans that other people can be given. */
   sharing?: { id: string; at: number }
   backup?: { at: number; version: string }
+  /** The person's own key for weekly share prices, empty once removed. It is not in the shared copy. */
+  priceKey?: { key: string; at: number }
 }
 
 export const emptyAppData = (): AppData => ({ schema: SCHEMA, layouts: {} })
@@ -56,6 +58,7 @@ const steps: Record<number, (d: any) => any> = {
   6: (d) => d, // 7 adds entered, which starts empty
   7: (d) => d, // 8 adds done, which starts empty
   8: (d) => d, // 9 adds sale, which starts empty
+  9: (d) => d, // 10 adds priceKey, which starts empty
 }
 
 export class NewerData extends Error {}
@@ -123,6 +126,8 @@ export function merge(a: AppData, b: AppData, base?: AppData): AppData {
   if (learn) out.learn = learn
   const sharing = newer(a.sharing, b.sharing)
   if (sharing) out.sharing = sharing
+  const priceKey = newer(a.priceKey, b.priceKey)
+  if (priceKey) out.priceKey = priceKey
   // Each section by itself, so ticks made on a phone and a computer are both kept.
   if (a.entered || b.entered) out.entered = each(a.entered, b.entered)
   if (a.done || b.done) out.done = each(a.done, b.done)
@@ -141,7 +146,7 @@ export function merge(a: AppData, b: AppData, base?: AppData): AppData {
   return out
 }
 
-/** The parts someone else may be shown. Layout, learning and the sheet's id stay out. */
+/** The parts someone else may be shown. Layout, learning, the price key and the sheet's id stay out. */
 export type Shareable = Pick<AppData, 'plans' | 'risk' | 'tax' | 'dates'>
 export interface SharedFile extends Shareable { kind: 'wealth-plans'; schema: number; by: string }
 export const toShare = ({ schema, plans, risk, tax, dates }: AppData, by: string): SharedFile =>
