@@ -3,8 +3,9 @@ import { money, moneyChange, pct, showDay, type Day } from '../core/format'
 import { partFor, planSales, poolOf, shareOf, startingSale, type Every, type SalePlan } from '../core/sell'
 import { afterResults, afterWindow, nearResults, nextResults, swings, type Market } from '../core/prices'
 import { startingChoices } from '../core/risk'
-import { actions, choicesOf, useStore } from '../core/store'
+import { actions, choicesOf, useStore, weeklyOf } from '../core/store'
 import type { Sheet } from '../core/sheet'
+import type { Weekly } from '../core/weekly'
 import { RULES } from '../core/tax'
 import { totalOf, type Valued } from '../core/wealth'
 import { earnings } from '../core/ways'
@@ -38,7 +39,7 @@ export function Sell({ h, items, sheet, day }: { h: Valued; items: Valued[]; she
   const one = r.sales.length === 1 ? r.sales[0] : r.sales.find((x, i) => String(i) === picked), cash = r.proceeds - r.tax
   const coming = sheet.vesting.filter((v) => v.day >= day), late = sheet.vesting.length > coming.length
   const matched = r.sales.reduce((a, x) => a + x.matched, 0), moved = r.sales.filter((x) => x.moved != null), past = plan.vests.filter((v) => v.day < day)
-  const swing = r.sold * r.lastPrice * after, m = sheet.market
+  const swing = r.sold * r.lastPrice * after, m = sheet.market, weekly = weeklyOf(s)
   const near = m ? nearResults(r.sales, m, day) : [], shutSales = m ? afterWindow(r.sales, m).filter((x) => x.day >= day) : []
   return (
     <>
@@ -71,10 +72,10 @@ export function Sell({ h, items, sheet, day }: { h: Valued; items: Valued[]; she
         {shutSales.length > 0 && <p class="note warn">{r.sales.length === 1 ? 'This sale is' : shutSales.length === 1 ? 'One sale is' : `${shutSales.length} sales are`} after the trading window on your sheet closes, on {showDay(m!.windowCloses!)}. Check it has opened again before you sell.</p>}
         {r.years.length > 1 && <details><summary>By tax year</summary>{r.years.map((y) => <p class="line split"><span>{y.taxYear}<br /><span class="mu sm">{moneyChange(y.gain, show)} {y.gain < 0 ? 'loss' : 'gain'}{y.used > 0 && `, with ${money(y.used, show)} of losses used`}</span></span><strong>{money(y.tax, show)} tax</strong></p>)}</details>}
       </section>}
-      {m && <Price m={m} cost={pool.cost / pool.shares} price={pool.price} show={show} />}
+      {m && <Price m={m} cost={pool.cost / pool.shares} price={pool.price} show={show} weekly={weekly} />}
       {r.sold > 0 && <section class="card stack"><Title help="z-after">If the price then changes</Title>
         <Slide help="k-after" label="Share price after your last sale" value={Math.round(after * 100)} min={-80} max={80} step={1} say={by(after)} set={(n) => setAfter(n / 100)} />
-        {m && <Usual m={m} left={r.held * r.lastPrice} show={show} set={setAfter} />}
+        {m && <Usual m={m} weekly={weekly} left={r.held * r.lastPrice} show={show} set={setAfter} />}
         <p>{after === 0 ? 'With no change, selling or keeping comes to the same before tax.' : <>Having sold would leave you <strong>{money(Math.abs(swing), show)} {after < 0 ? 'better' : 'worse'} off</strong> than keeping those shares.</>}</p>
         <p class="mu sm">Before tax, dividends and anything the cash earns. It is a test you set, not a forecast. Nobody can say which way the price will go.</p></section>}
       <section class="card stack"><Title help="z-dates">Vesting and dates you cannot sell</Title>
@@ -104,9 +105,9 @@ export function Sell({ h, items, sheet, day }: { h: Valued; items: Valued[]; she
 }
 
 /** Where the price has been, in dollars as it is quoted. */
-function Price({ m, cost, price, show }: { m: Market; cost: number; price: number; show: boolean }) {
-  const points = [...m.quarters.map((q) => ({ name: shortDay.format(q.day * MS), price: q.price })), ...(m.now ? [{ name: 'Now', price: m.now }] : [])]
-  const [at, setAt] = useState(points.length - 1), year = m.now && m.yearAgo ? m.now / m.yearAgo - 1 : null, gap = price / cost - 1
+function Price({ m, cost, price, show, weekly }: { m: Market; cost: number; price: number; show: boolean; weekly: Weekly | null }) {
+  const points = [...(weekly?.points ?? m.quarters).map((q) => ({ name: shortDay.format(q.day * MS), full: weekly ? showDay(q.day) : shortDay.format(q.day * MS), price: q.price })), ...(m.now ? [{ name: 'Now', full: 'Now', price: m.now }] : [])]
+  const [picked, setAt] = useState<number | null>(null), at = Math.min(picked ?? Infinity, points.length - 1), year = m.now && m.yearAgo ? m.now / m.yearAgo - 1 : null, gap = price / cost - 1
   const moved = (n: number) => `${n < 0 ? 'Down' : 'Up'} ${tenth(n)}`
   if (!m.now && points.length < 2) return <section class="card stack"><Title help="z-price">The share price so far</Title><p class="mu">Your sheet has no prices to show just now. Refresh later, or check its prices tab.</p></section>
   return (
@@ -115,20 +116,38 @@ function Price({ m, cost, price, show }: { m: Market; cost: number; price: numbe
       {m.now && m.low && m.high && <p class="line split"><span>Past year’s range<br /><span class="mu sm">Now {tenth(1 - m.now / m.high)} below the highest and {tenth(m.now / m.low - 1)} above the lowest</span></span><strong>{dollars(m.low)} to {dollars(m.high)}</strong></p>}
       {year != null && <p class="line split"><span>Over the past year{m.indexYear != null && m.index && <><br /><span class="mu sm">{m.index}: {moved(m.indexYear).toLowerCase()}</span></>}</span><strong>{moved(year)}</strong></p>}
       <p class="line split"><span>Against your average cost<br /><span class="mu sm">{show ? `£${price.toFixed(2)} now, £${cost.toFixed(2)} on average` : 'In pounds'}</span></span><strong>{tenth(gap)} {gap < 0 ? 'below' : 'above'}</strong></p>
-      {points.length > 2 && <Lines lines={[{ name: 'Share price', color: 'var(--s1)', values: points.map((p) => p.price) }]} marks={points.map((p) => p.name)} at={Math.min(at, points.length - 1)} pick={setAt} show={show} say={dollars} asks="Quarter to look at" label="Share price at each quarter end" />}
-      <p class="mu sm">Prices only, without dividends. Where the price has been does not tell you where it will go.</p></section>
+      {points.length > 2 && <Lines lines={[{ name: 'Share price', color: 'var(--s1)', values: points.map((p) => p.price) }]} marks={points.map((p) => p.name)} names={points.map((p) => p.full)} at={at} pick={setAt} show={show} say={dollars} asks={weekly ? 'Week to look at' : 'Quarter to look at'} label={weekly ? 'Share price each week' : 'Share price at each quarter end'} />}
+      <p class="mu sm">Prices only, without dividends. Where the price has been does not tell you where it will go.</p>
+      <WeeklyPrices m={m} weekly={weekly} /></section>
+  )
+}
+
+/** Setting up, or stopping, the finer prices. The sheet's quarterly ones do without. */
+function WeeklyPrices({ m, weekly }: { m: Market; weekly: Weekly | null }) {
+  const s = useStore(), [typed, setTyped] = useState(''), off = !!s.busy || s.demo, key = typed.trim()
+  if (weekly || s.vault.app.priceKey?.key) return (
+    <details><summary>{weekly ? `Weekly prices up to ${showDay(weekly.points[weekly.points.length - 1].day)}` : 'Weekly prices are not on this device yet'}</summary><div class="stack">
+      <p class="mu">They come from Alpha Vantage. Refresh gets new ones when the last is a week old. Removing the key removes it from all your devices.</p>
+      <div class="row"><button disabled={off} onClick={() => actions.getWeekly()}>Get prices now</button><button disabled={off} onClick={actions.dropWeekly}>Remove the key and prices</button></div></div></details>
+  )
+  return (
+    <details><summary>Show a price for every week</summary><div class="stack">
+      <p>The chart and the typical changes can use weekly prices from Alpha Vantage instead of one a quarter. You need your own key, which is free.</p>
+      {!m.symbol ? <p class="note">First add a row called “Share symbol” to the prices tab on your sheet, then press Refresh.</p>
+        : <form class="fields" onSubmit={(e) => { e.preventDefault(); if (key && !off) void actions.getWeekly(key) }}><label>Alpha Vantage key<input type="text" autocomplete="off" autocapitalize="off" spellcheck={false} value={typed} onInput={(e) => setTyped(e.currentTarget.value)} /></label><button disabled={off || !key}>Save the key and get prices</button></form>}
+      <p class="mu sm"><a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noreferrer">Get a free key</a>. It is kept with your settings in your own Google Drive, so you type it once and your other devices get it when they refresh. It is never in the sheet or in plans you share. Alpha Vantage sees the key, the share symbol{m.symbol && ` (${m.symbol})`} and this app’s web address, and nothing about what you hold.</p></div></details>
   )
 }
 
 /** Past changes to try on the slider. */
-function Usual({ m, left, show, set }: { m: Market; left: number; show: boolean; set: (n: number) => void }) {
-  const [over, setOver] = useState('1'), s = swings(m.quarters, Number(over)), to = (n: number) => () => set(Math.round(n * 100) / 100)
-  if (!swings(m.quarters, 1)) return null
+function Usual({ m, weekly, left, show, set }: { m: Market; weekly: Weekly | null; left: number; show: boolean; set: (n: number) => void }) {
+  const [over, setOver] = useState('1'), past = (n: number) => (weekly && swings(weekly.points, n * 13, 7)) || swings(m.quarters, n), s = past(Number(over)), to = (n: number) => () => set(Math.round(n * 100) / 100)
+  if (!past(1)) return null
   return (
     <div class="stack tight"><Pills label="Past changes over" value={over} pick={setOver} options={[['1', '3 months'], ['4', '1 year']]} />
       {s && <><p>A typical change over {over === '1' ? 'three months' : 'a year'} was <strong>{tenth(s.typical)}</strong>, up or down. The largest fall was {tenth(s.worst)} and the largest rise {tenth(s.best)}. A typical change would move the shares you keep by {money(left * s.typical, show)}.</p>
         <div class="row"><button onClick={to(-s.typical)}>A typical fall</button><button onClick={to(s.typical)}>A typical rise</button>{s.worst < 0 && <button onClick={to(s.worst)}>The largest fall</button>}</div>
-        <p class="mu sm">From {s.count} changes between quarter ends. {over === '4' && 'The years overlap. '}Half were larger than the typical one. Future changes can be larger than any of these.</p></>}</div>
+        <p class="mu sm">From {s.count} changes between {weekly ? 'weekly prices' : 'quarter ends'}. {weekly ? 'They overlap, so they are not separate examples. ' : over === '4' && 'The years overlap. '}Half were larger than the typical one. Future changes can be larger than any of these.</p></>}</div>
   )
 }
 

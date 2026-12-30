@@ -12,6 +12,7 @@ import type { SalePlan } from './sell'
 import { parseSheet, SheetProblem, type RawSheet, type Sheet } from './sheet'
 import { eraseVault, newKey, openVault, saveVault, vaultExists, WrongPassphrase, type Key } from './vault'
 import { rememberGood, type LastGood } from './wealth'
+import { fetchWeekly, weeklyDue, type Weekly } from './weekly'
 
 /** Everything kept on this device, always encrypted. */
 interface Vault {
@@ -33,6 +34,8 @@ interface Vault {
   shared?: { id: string; by: string; parts: Shareable; readAt: number }
   /** Changes made from this device, newest first, so they can be undone. */
   changes?: Made[]
+  /** Read on this device with the key in the settings. */
+  weekly?: Weekly
 }
 export interface Made { at: number; change: Change; undone?: boolean }
 
@@ -173,6 +176,9 @@ async function readInto(app: AppData, appFileId?: string) {
   return next
 }
 
+/** The weekly prices for the share on the sheet now. */
+export const weeklyOf = (s: State) => (s.vault.weekly && s.vault.weekly.symbol === s.sheet?.market?.symbol ? s.vault.weekly : null)
+
 /** Why the sheet cannot be changed from here, or nothing when it can. */
 export function whyNot(s: State): '' | 'demo' | 'refresh' | 'viewer' | 'off' {
   if (s.demo) return 'demo'
@@ -288,6 +294,10 @@ export const actions = {
     app = await readInto(app, found?.id)
     set({ needsSheet: false })
     if (isViewer(state)) await readSharedPlans()
+    const { weekly } = state.vault, priceKey = state.vault.app.priceKey?.key, symbol = state.sheet?.market?.symbol
+    if (weekly && !priceKey) await keep({ weekly: undefined }) // the key was removed on another device
+    // Older weekly prices stay, with their date on screen, when new ones cannot be read.
+    if (priceKey && symbol && weeklyDue(weekly, symbol, today())) await fetchWeekly(symbol, priceKey).then((w) => keep({ weekly: w })).catch(() => {})
     // A backup would put a copy of the whole sheet in the Drive of whoever is signed in, so only someone who can change it gets one.
     if (rights?.canEdit && app.backup?.version !== __VERSION__) {
       set({ busy: 'Making a backup' })
@@ -327,6 +337,18 @@ export const actions = {
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
   }),
+
+  /** The key is kept only once it has brought back prices. */
+  getWeekly: (typed?: string) => task('Getting weekly prices', async () => {
+    const priceKey = typed ?? state.vault.app.priceKey?.key, symbol = state.sheet?.market?.symbol
+    if (state.demo || !priceKey || !symbol) return
+    const weekly = await fetchWeekly(symbol, priceKey)
+    await keep({ weekly })
+    if (!typed) return
+    await keep({ app: { ...state.vault.app, priceKey: { key: priceKey, at: Date.now() } }, unsaved: true, waiting: true })
+    if (google.signedIn()) await saveSettings()
+  }),
+  dropWeekly() { void keep({ weekly: undefined }); changeApp({ priceKey: { key: '', at: Date.now() } }) },
 
   switchAccount() {
     google.signOut()

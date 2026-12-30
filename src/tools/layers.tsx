@@ -50,7 +50,7 @@ export function Layers({ layers, marks, at, pick, show, bars, line, ages, label 
 
 /** Up to three totals over the same years. Each line has its own dash pattern as well as a colour. */
 export const DASHES = ['', '9 5', '2 4']
-export function Lines({ lines, marks, at, pick, show, label, say, asks = 'Age to look at' }: { lines: Layer[]; marks: string[]; at: number; pick: (n: number) => void; show: boolean; label: string; /** For values that are not pounds. */ say?: (v: number) => string; asks?: string }) {
+export function Lines({ lines, marks, at, pick, show, label, say, asks = 'Age to look at', names = marks }: { lines: Layer[]; marks: string[]; at: number; pick: (n: number) => void; show: boolean; label: string; /** For values that are not pounds. */ say?: (v: number) => string; asks?: string; /** Fuller names than the marks, for the point picked. */ names?: string[] }) {
   const n = marks.length
   const most = Math.max(...lines.flatMap((l) => l.values), 1) * 1.05
   const x = (i: number) => (n > 1 ? (i / (n - 1)) * W : 0), y = (v: number) => H - (v / most) * (H - TOP)
@@ -69,8 +69,8 @@ export function Lines({ lines, marks, at, pick, show, label, say, asks = 'Age to
         <span class="mu sm top">{say ? say(most) : moneyShort(most, show)}</span>
       </div>
       <div class="split mu sm">{[0, 0.25, 0.5, 0.75, 1].map((f) => <span>{marks[Math.round(f * (n - 1))]}</span>)}</div>
-      <input type="range" aria-label={asks} min="0" max={n - 1} value={at} onInput={(e) => pick(e.currentTarget.valueAsNumber)} aria-valuetext={marks[at]} />
-      <p><strong>{marks[at]}</strong></p>
+      <input type="range" aria-label={asks} min="0" max={n - 1} value={at} onInput={(e) => pick(e.currentTarget.valueAsNumber)} aria-valuetext={names[at]} />
+      <p><strong>{names[at]}</strong></p>
       <div class="keys">{lines.map((l, k) => <span key={k}><svg width="26" height="8" aria-hidden="true"><line x1="0" x2="26" y1="4" y2="4" stroke={l.color} stroke-width="3" stroke-dasharray={DASHES[k]} /></svg>{l.name}<strong>{at < l.values.length ? (say ?? ((v: number) => money(v, show)))(l.values[at]) : 'Ended'}</strong></span>)}</div>
     </div>
   )

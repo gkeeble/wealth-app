@@ -133,10 +133,21 @@ async function twoDevices(browser) {
     if (u.searchParams.get('alt') === 'media') return json(drive.data)
     return json({ capabilities: { canEdit: true } })
   }
+  const KEY = 'MADE-UP-KEY', asked = []
+  const prices = (route) => {
+    const u = new globalThis.URL(route.request().url()), headers = { 'Access-Control-Allow-Origin': '*' }
+    asked.push(u.search)
+    const body = u.searchParams.get('apikey') !== KEY ? { 'Error Message': `the parameter apikey is invalid: ${u.searchParams.get('apikey')}` } : { 'Weekly Adjusted Time Series': Object.fromEntries(Array.from({ length: 300 }, (_, i) => {
+      const close = String((180 + 40 * Math.sin(i / 9)).toFixed(4))
+      return [new Date(Date.now() - (i * 7 + 2) * 86_400_000).toISOString().slice(0, 10), { '4. close': close, '5. adjusted close': close }]
+    })) }
+    return route.fulfill({ status: 200, headers, contentType: 'application/json', body: JSON.stringify(body) })
+  }
   drive.data = { schema: 9, layouts: {}, sheet: { id: 'sheet', name: 'Made-up sheet', at: 1 } }
   const device = async (options) => {
     const context = await browser.newContext({ ...options, locale: 'en-GB', serviceWorkers: 'block' })
     await context.route(/^https:\/\/([a-z]+\.)*(google|googleapis)\.com\//, google)
+    await context.route('https://www.alphavantage.co/**', prices)
     const page = await context.newPage()
     page.setDefaultTimeout(8_000)
     page.on('pageerror', (e) => problems.push(`two devices: ${e.message}`))
@@ -186,6 +197,31 @@ async function twoDevices(browser) {
     if (facts.debts !== 1234 || !JSON.stringify(facts.spare ?? {}).includes('45000')) problems.push('two devices: the saved file lost a change')
     if (!(await costs(mac).inputValue()).replace(/\D/g, '').startsWith('45000')) problems.push('two devices: living costs did not reach the other device')
     if (!(await phone.getByLabel('Mortgage and other debts').inputValue()).replace(/\D/g, '').startsWith('1234')) problems.push('two devices: the debt did not reach the first device')
+    // Weekly prices: a wrong key is refused without being repeated, a good one reaches the other device through the settings.
+    await press(phone, 'Portfolio'); await press(phone, 'Risk'); await press(phone, 'Plan a sale')
+    await phone.getByText('Show a price for every week').click()
+    const box = phone.getByLabel('Alpha Vantage key')
+    await box.fill('WRONG'); await press(phone, 'Save the key and get prices')
+    await phone.getByText('did not accept the key').waitFor()
+    await box.fill(KEY); await press(phone, 'Save the key and get prices')
+    await phone.getByText(/^Weekly prices up to/).click()
+    await phone.getByLabel('Week to look at').fill('100')
+    await phone.getByText(/changes between weekly prices/).waitFor()
+    if (await phone.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)) problems.push('weekly prices: too wide for the phone')
+    await phone.screenshot({ path: `${OUT}/iphone-weekly-prices.png`, fullPage: true })
+    if (drive.data.priceKey?.key !== KEY) problems.push('weekly prices: the key did not reach the settings file')
+    await refresh(phone); await refresh(mac)
+    await press(mac, 'Portfolio'); await press(mac, 'Risk'); await press(mac, 'Plan a sale')
+    await mac.getByText(/^Weekly prices up to/).click()
+    if (asked.length !== 3) problems.push(`weekly prices: asked ${asked.length} times instead of 3`)
+    await press(mac, 'Remove the key and prices')
+    await mac.getByText('Show a price for every week').waitFor()
+    for (let i = 0; i < 50 && drive.data.priceKey.key; i++) await mac.waitForTimeout(100)
+    await refresh(phone)
+    await press(phone, 'Portfolio'); await press(phone, 'Risk'); await press(phone, 'Plan a sale')
+    await phone.getByText('Show a price for every week').waitFor()
+    if (asked.length !== 3 || JSON.stringify(drive.data).includes(KEY)) problems.push('weekly prices: removing the key did not reach the other device')
+    if (await phone.evaluate((k) => JSON.stringify(localStorage).includes(k), KEY)) problems.push('weekly prices: the key was kept somewhere it can be read')
     console.log('two devices: walked through')
   } catch (e) {
     await Promise.all(pages.map((p, i) => p.screenshot({ path: `${OUT}/two-devices-stopped-${i}.png` }).catch(() => {})))

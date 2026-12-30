@@ -1,4 +1,5 @@
 import { afterResults, afterWindow, nearResults, nextResults, swings } from '../src/core/prices'
+import { readWeekly, weeklyDue } from '../src/core/weekly'
 import { startingCare } from '../src/core/care'
 import { gainOf, topUps, withYears } from '../src/core/topup'
 import { exampleRate } from '../src/core/annuity'
@@ -6,7 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { RULEBOOK, rulesDue } from '../src/core/rules'
 import { findHelp, HELP, placeOf, topicOf, WORDS, type HelpId } from '../src/core/help'
 import { heightNow, nearestWidth, nextWidth } from '../src/core/size'
-import { emptyAppData, fromShared, merge, migrate, NewerData, SCHEMA, toShare } from '../src/core/appdata'
+import { type AppData, emptyAppData, fromShared, merge, migrate, NewerData, SCHEMA, toShare } from '../src/core/appdata'
 import { demoSheet } from '../src/core/demo'
 import { HIDDEN, fromSheetDay, money, moneyBox, moneyChange, moneyShort, readMoney, showDay, typedMoney } from '../src/core/format'
 import { assertAllowed } from '../src/core/google'
@@ -1222,6 +1223,36 @@ describe('planning a sale of company shares', () => {
     expect(swings(list.slice(0, 8), 1)).toBeNull()
     // A missing quarter must not turn a six-month change into a three-month one.
     expect(swings(list.filter((_, i) => i !== 4), 1)).toBeNull()
+  })
+  it('reads weekly prices, puts them on one footing after a split, and measures changes over weeks', () => {
+    const on = (d: number) => new Date(d * 86_400_000).toISOString().slice(0, 10)
+    const reply = (rows: [number, number, number][]) => ({ 'Weekly Adjusted Time Series': Object.fromEntries(rows.map(([d, close, adjusted]) => [on(d), { '4. close': String(close), '5. adjusted close': String(adjusted) }])) })
+    // A two for one split between the first two weeks, and a small dividend later that must not count as one.
+    expect(readWeekly(reply([[now, 60, 60], [now - 7, 55, 54.5], [now - 14, 100, 49.5], [now - 3000, 10, 5]])).map((p) => [p.day - now, Math.round(p.price)])).toEqual([[-14, 50], [-7, 55], [0, 60]])
+    const weeks = Array.from({ length: 40 }, (_, i) => ({ day: now + i * 7, price: 100 * 1.01 ** i }))
+    expect(swings(weeks, 13, 7)).toMatchObject({ count: 27, falls: 0, typical: expect.closeTo(1.01 ** 13 - 1, 6) })
+    expect(swings(weeks.filter((_, i) => i !== 20), 13, 7)!.count).toBeLessThan(27)
+  })
+  it('carries the price key between devices, lets a removal win, and never shares it', () => {
+    const d = (key: string, at: number): AppData => ({ ...emptyAppData(), priceKey: { key, at } })
+    expect(merge(emptyAppData(), d('SECRET', 1)).priceKey?.key).toBe('SECRET')
+    expect(merge(d('SECRET', 1), d('', 2)).priceKey?.key).toBe('')
+    expect(JSON.stringify(toShare(d('SECRET', 1), 'Alex'))).not.toContain('SECRET')
+    expect(migrate({ schema: 9, layouts: {} })).toEqual(emptyAppData())
+  })
+  it('explains a refusal without repeating the key, and asks for prices only when they are due', () => {
+    for (const reply of [{ Information: 'We have detected your API key as SECRET' }, { Note: 'SECRET' }, { 'Error Message': 'SECRET' }, null, { 'Weekly Adjusted Time Series': {} }]) {
+      let said = ''
+      try { readWeekly(reply) } catch (e) { said = (e as Error).message }
+      expect(said).toMatch(/^Alpha Vantage/)
+      expect(said).not.toContain('SECRET')
+    }
+    const w = { symbol: 'DEMO', points: [{ day: now - 7, price: 1 }], readAt: 0 }, DAY = 86_400_000
+    expect(weeklyDue(undefined, 'DEMO', now)).toBe(true)
+    expect(weeklyDue(w, 'OTHER', now, DAY / 2)).toBe(true)
+    expect(weeklyDue(w, 'DEMO', now, 2 * DAY)).toBe(true)
+    expect(weeklyDue(w, 'DEMO', now, DAY / 2)).toBe(false)
+    expect(weeklyDue(w, 'DEMO', now - 1, 2 * DAY)).toBe(false)
   })
   it('finds sales close to results or after the window closes', () => {
     const m = { ...sheet().market!, windowCloses: now + 10, results: [{ day: now - 90, name: 'a', sure: true, move: -0.2 }, { day: now + 35, name: 'b', sure: false, move: null }] }
