@@ -1,3 +1,4 @@
+import { afterResults, afterWindow, nearResults, nextResults, swings } from '../src/core/prices'
 import { startingCare } from '../src/core/care'
 import { gainOf, topUps, withYears } from '../src/core/topup'
 import { exampleRate } from '../src/core/annuity'
@@ -1200,6 +1201,37 @@ describe('planning a sale of company shares', () => {
     expect(s.vesting[1].day - s.vesting[0].day).toBe(90)
     const { Vesting: _, ...rest } = demoSheet()
     expect(parseSheet(rest as any).vesting).toEqual([])
+  })
+  it('reads prices, results and the trading window, and does without the tab', () => {
+    const m = sheet().market!
+    expect(m).toMatchObject({ now: 180, high: 240, low: 150, yearAgo: 200, index: 'Market index M', indexYear: 0.08 })
+    expect(m.quarters).toHaveLength(21)
+    expect(m.quarters[0].day).toBeLessThan(m.quarters[20].day)
+    expect(m.results.at(-1)).toMatchObject({ sure: false, move: null })
+    const { Prices: _, ...rest } = demoSheet()
+    expect(parseSheet(rest as any).market).toBeNull()
+    // Google may return errors in place of prices. The rest still shows.
+    const broken = demoSheet(); broken.Prices = broken.Prices.map((r) => r.map((c, i) => (i === 1 && typeof c === 'number' ? '#N/A' : c)))
+    expect(parseSheet(broken).market).toMatchObject({ now: null, high: null, windowCloses: null, quarters: [] })
+  })
+  it('measures past changes over whole quarters only', () => {
+    const q = (prices: number[]) => prices.map((price, i) => ({ day: now + Math.round(i * 91.3), price }))
+    const list = q([100, 110, 99, 99, 198, 99, 99, 99, 99])
+    expect(swings(list, 1)).toMatchObject({ count: 8, falls: 2, worst: -0.5, best: 1 })
+    expect(swings(list, 1)!.typical).toBeCloseTo(0.05, 6)
+    expect(swings(list.slice(0, 8), 1)).toBeNull()
+    // A missing quarter must not turn a six-month change into a three-month one.
+    expect(swings(list.filter((_, i) => i !== 4), 1)).toBeNull()
+  })
+  it('finds sales close to results or after the window closes', () => {
+    const m = { ...sheet().market!, windowCloses: now + 10, results: [{ day: now - 90, name: 'a', sure: true, move: -0.2 }, { day: now + 35, name: 'b', sure: false, move: null }] }
+    const { sales } = run({ sales: 3, every: 'month' })
+    expect(nearResults(sales, m, now).map((s) => s.day)).toEqual([sales[1].day])
+    expect(afterWindow(sales, m)).toHaveLength(2)
+    expect(nextResults(m, now)?.name).toBe('b')
+    expect(nextResults(m, now + 36)).toBeNull()
+    expect(afterResults(m.results)).toBeNull()
+    expect(afterResults([0.1, -0.2, 0.05, -0.01].map((move, day) => ({ day, name: '', sure: true, move })))).toEqual({ typical: expect.closeTo(0.075, 6), largest: -0.2, count: 4 })
   })
   it('needs the count, cost and price from the sheet, and is not in the shared copy', () => {
     expect(poolOf(sheet())).toEqual({ shares: 500, cost: 81_000, price: 140 })

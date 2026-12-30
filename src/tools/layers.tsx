@@ -50,7 +50,7 @@ export function Layers({ layers, marks, at, pick, show, bars, line, ages, label 
 
 /** Up to three totals over the same years. Each line has its own dash pattern as well as a colour. */
 export const DASHES = ['', '9 5', '2 4']
-export function Lines({ lines, marks, at, pick, show, label }: { lines: Layer[]; marks: string[]; at: number; pick: (n: number) => void; show: boolean; label: string }) {
+export function Lines({ lines, marks, at, pick, show, label, say, asks = 'Age to look at' }: { lines: Layer[]; marks: string[]; at: number; pick: (n: number) => void; show: boolean; label: string; /** For values that are not pounds. */ say?: (v: number) => string; asks?: string }) {
   const n = marks.length
   const most = Math.max(...lines.flatMap((l) => l.values), 1) * 1.05
   const x = (i: number) => (n > 1 ? (i / (n - 1)) * W : 0), y = (v: number) => H - (v / most) * (H - TOP)
@@ -66,12 +66,12 @@ export function Lines({ lines, marks, at, pick, show, label }: { lines: Layer[];
           {lines.map((l, k) => <path key={k} d={`M${l.values.map((v, i) => `${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join('L')}`} fill="none" stroke={l.color} stroke-width="3" stroke-dasharray={DASHES[k]} stroke-linejoin="round" vector-effect="non-scaling-stroke" />)}
           <line x1={x(at)} x2={x(at)} y1="0" y2={H} stroke="var(--mu)" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />
         </svg>
-        <span class="mu sm top">{moneyShort(most, show)}</span>
+        <span class="mu sm top">{say ? say(most) : moneyShort(most, show)}</span>
       </div>
       <div class="split mu sm">{[0, 0.25, 0.5, 0.75, 1].map((f) => <span>{marks[Math.round(f * (n - 1))]}</span>)}</div>
-      <input type="range" aria-label="Age to look at" min="0" max={n - 1} value={at} onInput={(e) => pick(e.currentTarget.valueAsNumber)} aria-valuetext={marks[at]} />
+      <input type="range" aria-label={asks} min="0" max={n - 1} value={at} onInput={(e) => pick(e.currentTarget.valueAsNumber)} aria-valuetext={marks[at]} />
       <p><strong>{marks[at]}</strong></p>
-      <div class="keys">{lines.map((l, k) => <span key={k}><svg width="26" height="8" aria-hidden="true"><line x1="0" x2="26" y1="4" y2="4" stroke={l.color} stroke-width="3" stroke-dasharray={DASHES[k]} /></svg>{l.name}<strong>{at < l.values.length ? money(l.values[at], show) : 'Ended'}</strong></span>)}</div>
+      <div class="keys">{lines.map((l, k) => <span key={k}><svg width="26" height="8" aria-hidden="true"><line x1="0" x2="26" y1="4" y2="4" stroke={l.color} stroke-width="3" stroke-dasharray={DASHES[k]} /></svg>{l.name}<strong>{at < l.values.length ? (say ?? ((v: number) => money(v, show)))(l.values[at]) : 'Ended'}</strong></span>)}</div>
     </div>
   )
 }

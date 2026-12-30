@@ -72,6 +72,9 @@ async function walk(browser, name, options) {
     await page.getByText(/shares are matched/).waitFor()
     await page.getByText('2 vesting dates from your sheet, 46 shares kept').click()
     await page.locator('.year button').nth(1).click()
+    await page.getByRole('heading', { name: 'The share price so far' }).waitFor()
+    await button('A typical fall').click()
+    await button('1 year').click(); await button('The largest fall').click()
     await look('plan-a-sale')
     await button('Back to holdings').click()
     await page.getByRole('button', { name: 'Company shares' }).last().click()
@@ -112,7 +115,7 @@ async function twoDevices(browser) {
   const { demoSheet } = await vite.ssrLoadModule('/src/core/demo.ts')
   await vite.close()
   // Tabs are named as the app looks for them; the share pool's tab name ends in CGT.
-  const tabs = Object.entries(demoSheet()).filter(([k]) => !k.startsWith('Gifts') && /^[A-Z]/.test(k)).map(([k, rows]) => [({ 'Share pool': 'Company CGT', Vesting: 'Company vesting' })[k] ?? k, rows])
+  const tabs = Object.entries(demoSheet()).filter(([k]) => !k.startsWith('Gifts') && /^[A-Z]/.test(k)).map(([k, rows]) => [({ 'Share pool': 'Company CGT', Vesting: 'Company vesting', Prices: 'Company prices' })[k] ?? k, rows])
   const drive = { data: null, writes: 0 }
   const google = async (route) => {
     const q = route.request(), u = new globalThis.URL(q.url()), method = q.method(), headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' }

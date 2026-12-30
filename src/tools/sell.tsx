@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks'
 import { money, moneyChange, pct, showDay, type Day } from '../core/format'
 import { partFor, planSales, poolOf, shareOf, startingSale, type Every, type SalePlan } from '../core/sell'
+import { afterResults, afterWindow, nearResults, nextResults, swings, type Market } from '../core/prices'
 import { startingChoices } from '../core/risk'
 import { actions, choicesOf, useStore } from '../core/store'
 import type { Sheet } from '../core/sheet'
@@ -8,6 +9,7 @@ import { RULES } from '../core/tax'
 import { totalOf, type Valued } from '../core/wealth'
 import { earnings } from '../core/ways'
 import { Columns, Meter } from './charts'
+import { Lines } from './layers'
 import { Title } from './help'
 import { Pills, Typed } from './parts'
 import { Amount, Slide } from './planning'
@@ -17,6 +19,8 @@ const iso = (d: Day) => new Date(d * MS).toISOString().slice(0, 10)
 const fromIso = (t: string): Day | null => { const n = Date.parse(`${t}T00:00:00Z`); return Number.isNaN(n) ? null : n / MS }
 const shares = (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'share' : 'shares'}`
 const by = (n: number) => (n ? `${n > 0 ? '+' : '-'}${Math.abs(Math.round(n * 100))}%` : 'No change')
+const tenth = (n: number) => `${Math.abs(n * 100).toFixed(1)}%`
+const dollars = (n: number) => `$${n.toFixed(2)}`
 const shortDay = new Intl.DateTimeFormat('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' })
 const Out = ({ to, children }: { to: string; children: string }) => <a href={`https://www.gov.uk/${to}`} target="_blank" rel="noreferrer">{children}</a>
 
@@ -34,7 +38,8 @@ export function Sell({ h, items, sheet, day }: { h: Valued; items: Valued[]; she
   const one = r.sales.length === 1 ? r.sales[0] : r.sales.find((x, i) => String(i) === picked), cash = r.proceeds - r.tax
   const coming = sheet.vesting.filter((v) => v.day >= day), late = sheet.vesting.length > coming.length
   const matched = r.sales.reduce((a, x) => a + x.matched, 0), moved = r.sales.filter((x) => x.moved != null), past = plan.vests.filter((v) => v.day < day)
-  const swing = r.sold * r.lastPrice * after
+  const swing = r.sold * r.lastPrice * after, m = sheet.market
+  const near = m ? nearResults(r.sales, m, day) : [], shutSales = m ? afterWindow(r.sales, m).filter((x) => x.day >= day) : []
   return (
     <>
       <div class="split mid-row"><button onClick={() => actions.open('portfolio', '', true)}>Back to holdings</button><span class="mu">{h.account}, {h.holder}</span></div>
@@ -62,13 +67,18 @@ export function Sell({ h, items, sheet, day }: { h: Valued; items: Valued[]; she
           <p class="line split"><span>{one.gain < 0 ? 'Loss' : 'Gain'}</span><strong>{moneyChange(one.gain, show)}</strong></p></div>}
         {moved.length > 0 && <p class="note">{moved.length === 1 ? 'One sale moves' : `${moved.length} sales move`} to the next day you can sell: {moved.map((x) => showDay(x.day)).join(', ')}.</p>}
         {matched > 0 && <p class="note">{shares(matched)} {matched === 1 ? 'is' : 'are'} matched to shares that vest on the day of a sale or in the 30 days after it. Those use the new shares’ cost, so they add little gain or loss.</p>}
+        {near.length > 0 && <p class="note">{near.length === 1 ? 'One sale is' : `${near.length} sales are`} within a week of company results: {near.map((x) => showDay(x.day)).join(', ')}. The price often moves sharply then, either way.</p>}
+        {shutSales.length > 0 && <p class="note warn">{r.sales.length === 1 ? 'This sale is' : shutSales.length === 1 ? 'One sale is' : `${shutSales.length} sales are`} after the trading window on your sheet closes, on {showDay(m!.windowCloses!)}. Check it has opened again before you sell.</p>}
         {r.years.length > 1 && <details><summary>By tax year</summary>{r.years.map((y) => <p class="line split"><span>{y.taxYear}<br /><span class="mu sm">{moneyChange(y.gain, show)} {y.gain < 0 ? 'loss' : 'gain'}{y.used > 0 && `, with ${money(y.used, show)} of losses used`}</span></span><strong>{money(y.tax, show)} tax</strong></p>)}</details>}
       </section>}
+      {m && <Price m={m} cost={pool.cost / pool.shares} price={pool.price} show={show} />}
       {r.sold > 0 && <section class="card stack"><Title help="z-after">If the price then changes</Title>
-        <Slide help="k-after" label="Share price after your last sale" value={Math.round(after * 100)} min={-60} max={60} step={5} say={by(after)} set={(n) => setAfter(n / 100)} />
+        <Slide help="k-after" label="Share price after your last sale" value={Math.round(after * 100)} min={-80} max={80} step={1} say={by(after)} set={(n) => setAfter(n / 100)} />
+        {m && <Usual m={m} left={r.held * r.lastPrice} show={show} set={setAfter} />}
         <p>{after === 0 ? 'With no change, selling or keeping comes to the same before tax.' : <>Having sold would leave you <strong>{money(Math.abs(swing), show)} {after < 0 ? 'better' : 'worse'} off</strong> than keeping those shares.</>}</p>
         <p class="mu sm">Before tax, dividends and anything the cash earns. It is a test you set, not a forecast. Nobody can say which way the price will go.</p></section>}
       <section class="card stack"><Title help="z-dates">Vesting and dates you cannot sell</Title>
+        {m && <Ahead m={m} day={day} />}
         {coming.length > 0 && <details><summary>{coming.length === 1 ? 'One vesting date' : `${coming.length} vesting dates`} from your sheet, {shares(coming.reduce((a, v) => a + v.shares, 0))} kept</summary>{coming.map((v) => <p class="line split"><span>{showDay(v.day)}</span><strong>{shares(v.shares)}</strong></p>)}<p class="mu sm">These are what the sheet expects you to keep after shares are sold to pay the tax.</p></details>}
         {late && <p class="note warn">Some vesting dates on your sheet have passed. Check those shares are in the sheet’s share count, because the planner no longer adds them.</p>}
         {plan.vests.length + coming.length === 0 && <p class="mu">No future vesting is entered, so the 30-day rule is not tested.</p>}
@@ -80,7 +90,7 @@ export function Sell({ h, items, sheet, day }: { h: Valued; items: Valued[]; she
         <div class="fields"><Amount label="Losses from earlier years" hint="(claimed, not yet used)" value={plan.losses || null} show={show} set={(n) => put({ losses: n ?? 0 })} /></div></section>
       <section class="card stack"><h2>Before you sell</h2>
         <ol><li>Check your share count. Your sheet has {shares(pool.shares)}, so add any that vested or were bought since.</li>
-          <li>Check your employer’s rules on when you may sell. The app knows only the no-sale dates you type here.</li>
+          <li>Check your employer’s rules on when you may sell. The app knows only the dates on your sheet and those you type here.</li>
           <li>To use a loss, <Out to="capital-gains-tax/losses">claim it</Out> within four years of the end of the tax year. A loss on shares sold or given to a husband, wife or civil partner cannot be claimed.</li></ol>
         <details><summary>How this is worked out</summary><ul class="mu">
           <li>Prices are in pounds at today’s share price and exchange rate, moved evenly to the change you set. Dealing fees are not taken off.</li>
@@ -89,6 +99,49 @@ export function Sell({ h, items, sheet, day }: { h: Valued; items: Valued[]; she
           <li>Tax uses {pct(RULES.gains[0])} and {pct(RULES.gains[1])} after the first {money(RULES.gainsFree, true)} each tax year, with {h.holder}’s income staying as it is now. Your other gains and losses are not counted, so the tax can be higher.</li>
           <li>Share of everything assumes the cash is kept and the rest stays at today’s value.</li></ul></details>
         <p class="mu sm">This is a planning tool, not advice to sell or keep. Nothing here places an order.</p></section>
+    </>
+  )
+}
+
+/** Where the price has been, in dollars as it is quoted. */
+function Price({ m, cost, price, show }: { m: Market; cost: number; price: number; show: boolean }) {
+  const points = [...m.quarters.map((q) => ({ name: shortDay.format(q.day * MS), price: q.price })), ...(m.now ? [{ name: 'Now', price: m.now }] : [])]
+  const [at, setAt] = useState(points.length - 1), year = m.now && m.yearAgo ? m.now / m.yearAgo - 1 : null, gap = price / cost - 1
+  const moved = (n: number) => `${n < 0 ? 'Down' : 'Up'} ${tenth(n)}`
+  if (!m.now && points.length < 2) return <section class="card stack"><Title help="z-price">The share price so far</Title><p class="mu">Your sheet has no prices to show just now. Refresh later, or check its prices tab.</p></section>
+  return (
+    <section class="card stack"><Title help="z-price">The share price so far</Title>
+      {m.now && <p class="line split"><span>Now</span><strong>{dollars(m.now)}</strong></p>}
+      {m.now && m.low && m.high && <p class="line split"><span>Past year’s range<br /><span class="mu sm">Now {tenth(1 - m.now / m.high)} below the highest and {tenth(m.now / m.low - 1)} above the lowest</span></span><strong>{dollars(m.low)} to {dollars(m.high)}</strong></p>}
+      {year != null && <p class="line split"><span>Over the past year{m.indexYear != null && m.index && <><br /><span class="mu sm">{m.index}: {moved(m.indexYear).toLowerCase()}</span></>}</span><strong>{moved(year)}</strong></p>}
+      <p class="line split"><span>Against your average cost<br /><span class="mu sm">{show ? `£${price.toFixed(2)} now, £${cost.toFixed(2)} on average` : 'In pounds'}</span></span><strong>{tenth(gap)} {gap < 0 ? 'below' : 'above'}</strong></p>
+      {points.length > 2 && <Lines lines={[{ name: 'Share price', color: 'var(--s1)', values: points.map((p) => p.price) }]} marks={points.map((p) => p.name)} at={Math.min(at, points.length - 1)} pick={setAt} show={show} say={dollars} asks="Quarter to look at" label="Share price at each quarter end" />}
+      <p class="mu sm">Prices only, without dividends. Where the price has been does not tell you where it will go.</p></section>
+  )
+}
+
+/** Past changes to try on the slider. */
+function Usual({ m, left, show, set }: { m: Market; left: number; show: boolean; set: (n: number) => void }) {
+  const [over, setOver] = useState('1'), s = swings(m.quarters, Number(over)), to = (n: number) => () => set(Math.round(n * 100) / 100)
+  if (!swings(m.quarters, 1)) return null
+  return (
+    <div class="stack tight"><Pills label="Past changes over" value={over} pick={setOver} options={[['1', '3 months'], ['4', '1 year']]} />
+      {s && <><p>A typical change over {over === '1' ? 'three months' : 'a year'} was <strong>{tenth(s.typical)}</strong>, up or down. The largest fall was {tenth(s.worst)} and the largest rise {tenth(s.best)}. A typical change would move the shares you keep by {money(left * s.typical, show)}.</p>
+        <div class="row"><button onClick={to(-s.typical)}>A typical fall</button><button onClick={to(s.typical)}>A typical rise</button>{s.worst < 0 && <button onClick={to(s.worst)}>The largest fall</button>}</div>
+        <p class="mu sm">From {s.count} changes between quarter ends. {over === '4' && 'The years overlap. '}Half were larger than the typical one. Future changes can be larger than any of these.</p></>}</div>
+  )
+}
+
+/** Results and the trading window, which decide when a sale is wise or allowed. */
+function Ahead({ m, day }: { m: Market; day: Day }) {
+  const next = nextResults(m, day), past = afterResults(m.results), shut = m.windowCloses
+  return (
+    <>
+      {shut != null && (shut >= day ? <p class="line split"><span>Trading window closes<br /><span class="mu sm">From your sheet. Add the closed dates below once you know when it opens again.</span></span><strong>{showDay(shut)}</strong></p>
+        : <p class="note warn">The trading window on your sheet closed on {showDay(shut)}. Update the prices tab when you know the next one.</p>)}
+      {next ? <p class="line split"><span>Next company results<br /><span class="mu sm">{next.name}{!next.sure && '. Expected, not announced yet'}</span></span><strong>{!next.sure && 'About '}{showDay(next.day)}</strong></p>
+        : <p class="note">No future results date is on your sheet. Add the next one to its prices tab.</p>}
+      {past && <p class="mu sm">After the last {past.count} results the price typically moved {tenth(past.typical)} by the next close, up or down. The largest move was {past.largest < 0 ? 'a fall' : 'a rise'} of {tenth(past.largest)}.</p>}
     </>
   )
 }

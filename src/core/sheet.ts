@@ -1,5 +1,6 @@
 import { fromSheetDay, type Day } from './format'
 import { parseBoxes, type Boxes } from './boxes'
+import type { Market, Result } from './prices'
 import { parsePay, type Choices, type Pay } from './pay'
 import { parseTaxReturn, type TaxReturns } from './taxreturn'
 
@@ -21,6 +22,7 @@ export const TABS: Record<string, { find: (title: string) => boolean; cells: str
   'Change Log': { find: (t) => t === 'Change Log', cells: 'A1:I3000' },
   'Share pool': { find: (t) => / CGT$/.test(t), cells: 'A1:C40' },
   Vesting: { find: (t) => / vesting$/i.test(t), cells: 'A1:D60' },
+  Prices: { find: (t) => / prices$/i.test(t), cells: 'A1:J60' },
 }
 /** Gift tabs are named after the person, so any one-word tab not listed above may be one. parseSheet keeps only those with the right headings. */
 export const GIFTS = 'Gifts: '
@@ -98,6 +100,8 @@ export interface Sheet {
   sharePrice: number | null
   /** Company shares still to vest, after an estimate of those sold to pay the tax. */
   vesting: { day: Day; shares: number }[]
+  /** Price facts for the company shares, or null without a prices tab. */
+  market: Market | null
   /** The newest changes first. */
   log: Logged[]
   staleAfterDays: number
@@ -288,6 +292,25 @@ export function parseSheet(raw: RawSheet): Sheet {
     vesting.sort((x, y) => x.day - y.day)
   }
 
+  let market: Market | null = null
+  if (raw.Prices?.length) {
+    const at = (label: string) => beside(raw.Prices, label), quarters: Market['quarters'] = [], results: Result[] = []
+    const q = table(raw.Prices, 'prices', ['Quarter end', 'Share price ($)']), r = table(raw.Prices, 'prices', ['Results date', 'Results', 'Status', 'Change'])
+    for (const row of q.body) {
+      const when = day(q.col(row, 'Quarter end')), price = num(q.col(row, 'Share price ($)'))
+      if (when != null && price != null && price > 0) quarters.push({ day: when, price })
+    }
+    for (const row of r.body) {
+      const when = day(r.col(row, 'Results date'))
+      if (when != null) results.push({ day: when, name: text(r.col(row, 'Results')), sure: !/^expected/i.test(text(r.col(row, 'Status'))), move: num(r.col(row, 'Change')) })
+    }
+    market = {
+      now: num(at('Price now ($)')), high: num(at('Highest in the past year ($)')), low: num(at('Lowest in the past year ($)')), yearAgo: num(at('Price a year ago ($)')),
+      index: text(at('Market index')), indexYear: num(at('Index change over the year')), windowCloses: day(at('Trading window closes')),
+      quarters: quarters.sort((x, y) => x.day - y.day), results: results.sort((x, y) => x.day - y.day),
+    }
+  }
+
   const gifts: GiftMade[] = [], notGifts: Reference[] = []
   for (const [tab, rows] of Object.entries(raw)) {
     if (!tab.startsWith(GIFTS) || !['Date', 'Item', 'Amount'].every((n, i) => text(rows[0]?.[i]) === n)) continue
@@ -320,7 +343,7 @@ export function parseSheet(raw: RawSheet): Sheet {
     taxReturns: parseTaxReturn(raw['Tax Return']), boxes: parseBoxes(raw['Return Boxes']),
     pay: parsePay(raw.Pay), choices,
     shareCost: num(beside(raw['Share pool'], 'Cost of the pool')), shareCount: num(beside(raw['Share pool'], 'Shares in the pool')), sharePrice: num(beside(raw['Share pool'], 'Share price now')),
-    vesting,
+    vesting, market,
     sheetTotal: total ? num(dash[total.r + 1]?.[total.c]) : null,
     staleAfterDays: setting('Value is out of date after (days)', 30),
     maturingWithinDays: setting('Highlight maturities within (days)', 90),
