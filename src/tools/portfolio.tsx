@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useState } from 'preact/hooks'
 import { daysAway, money, moneyChange, pct, quiet, showDay, today, type Day } from '../core/format'
 import type { Sheet } from '../core/sheet'
 import { accountForm, canClose, confirmForm, dividendForm, holdingForm, maturityForm, pensionForm } from '../core/edit'
-import { ACCOUNT, actions, useStore } from '../core/store'
+import { actions, useStore } from '../core/store'
 import { kindOf, byMaturity, chartGroups, dividendTotals, growthSteps, holders, totalOf, trend, trendOf, valueHoldings, type Valued } from '../core/wealth'
 import { Donut, PaidIn } from './charts'
 import { Edit } from './edit'
 import { Income } from './income'
-import { Bars, Few, Owners, Pills } from './parts'
+import { Bars, Few, Owners, Pills, useArrive } from './parts'
 import { Risk } from './risk'
 import { Trend } from './trend'
 import { openSale, Sell, sellable } from './sell'
@@ -46,15 +46,14 @@ function Detail({ h, sheet, day, show }: { h: Valued; sheet: Sheet; day: Day; sh
 const saves = (h: Valued) => !!h.rate || h.assetClass === 'Cash savings'
 const pct2 = (v: number) => `${(v * 100).toFixed(2)}%`
 
-function Holdings({ items, everyone, sheet, day, show, owner, asked }: { items: Valued[]; everyone: Valued[]; sheet: Sheet; day: Day; show: boolean; owner: string; asked: string }) {
+function Holdings({ items, everyone, sheet, day, show, owner }: { items: Valued[]; everyone: Valued[]; sheet: Sheet; day: Day; show: boolean; owner: string }) {
   const [group, setGroup] = useState<Group>('kind')
-  const [picked, setPicked] = useState('')
+  const { raw } = useStore().vault, { aim } = useStore()
+  const [asked] = useState(aim.account ?? ''), wanted = useArrive<HTMLTableRowElement>(), [grouped] = useState(!!aim.group), bar = useArrive<HTMLDivElement>()
+  const [picked, setPicked] = useState(() => (aim.group ? chartGroups(everyone, kindOf).find((g) => g.names.includes(aim.group!))?.name ?? '' : ''))
   const [range, setRange] = useState<string>('')
   const [order, setSort] = useState<Sort>('value')
   const [open, setOpen] = useState(asked)
-  // A link to one account opens it and brings it into sight, because the list starts below the charts.
-  const wanted = useRef<HTMLButtonElement>(null)
-  useEffect(() => { wanted.current?.focus({ preventScroll: true }); wanted.current?.closest('tr')!.scrollIntoView({ block: 'start' }) }, [])
   const [empty, setEmpty] = useState(false)
   const by = (h: Valued) => (group === 'kind' ? kindOf(h) : h[group]) || 'Not set'
   // Colours come from the whole portfolio, so a group keeps its colour when one person is shown.
@@ -72,7 +71,6 @@ function Holdings({ items, everyone, sheet, day, show, owner, asked }: { items: 
   const total = totalOf(all)
   const largest = Math.max(...rows.map((h) => h.value), 1)
   const points = chosen ? trendOf(sheet, all, day) : trend(sheet, worth, day, owner || undefined)
-  const { raw } = useStore().vault
   const cost = (h: Valued) => (h.type === 'Shares' ? sheet.shareCost : h.paidIn)
   return (
     <>
@@ -85,7 +83,7 @@ function Holdings({ items, everyone, sheet, day, show, owner, asked }: { items: 
           <Trend key={range + owner + group + picked} points={points.filter((p) => !range || day - p.day <= +range)} show={show} />
           <p class="mu sm">Includes money paid in or taken out. The line grows with each snapshot on the History tab.</p></section>
       </div>
-      <div class="split mid-row">
+      <div class="split mid-row" ref={grouped ? bar : undefined}>
         {chosen ? <button onClick={() => setPicked('')}>Showing {chosen.name}. Show everything</button> : <span class="mu">Tap a slice above to see only those holdings.</span>}
         <label class="inline">Sort<select value={sort} onChange={(e) => setSort(e.currentTarget.value as Sort)}>{SORTS.filter(([v]) => v !== 'matures' || dated).map(([v, l]) => <option value={v}>{l}</option>)}</select></label>
       </div>
@@ -96,7 +94,7 @@ function Holdings({ items, everyone, sheet, day, show, owner, asked }: { items: 
             const paid = cost(h)
             const old = h.updated == null || day - h.updated > sheet.staleAfterDays
             return (<>
-              <tr key={h.key}><th scope="row"><button class="link" ref={h.key === asked ? wanted : undefined} aria-expanded={open === h.key} onClick={() => setOpen(open === h.key ? '' : h.key)}>{h.account}</button><span class="mu sm">{h.institute}, {h.type}{h.matures ? `, matures ${showDay(h.matures)}${sort === 'matures' ? ` (${daysAway(h.matures, day).toLowerCase()})` : ''}` : ''}</span>{h.value > 0 && <i class="mini" style={{ width: `${(h.value / largest) * 100}%`, background: colorOf(h) }} />}</th>
+              <tr key={h.key} tabIndex={h.key === asked ? -1 : undefined} ref={h.key === asked ? wanted : undefined}><th scope="row"><button class="link" aria-expanded={open === h.key} onClick={() => setOpen(open === h.key ? '' : h.key)}>{h.account}</button><span class="mu sm">{h.institute}, {h.type}{h.matures ? `, matures ${showDay(h.matures)}${sort === 'matures' ? ` (${daysAway(h.matures, day).toLowerCase()})` : ''}` : ''}</span>{h.value > 0 && <i class="mini" style={{ width: `${(h.value / largest) * 100}%`, background: colorOf(h) }} />}</th>
                 <td data-l="Owner">{h.holder}</td>
                 <td data-l="Value" class="n"><strong>{h.missing ? 'Error in sheet' : money(h.value, show)}</strong>{h.standInFrom != null && <span class="mu sm">from {showDay(h.standInFrom)}</span>}</td>
                 <td data-l={saves(h) ? 'Interest' : 'Growth'} class="n">{h.rate ? <>{money(h.value * h.rate, show)} a year<span class="mu sm">{pct2(h.rate)}</span></> : saves(h) ? <span class="mu">No set rate</span> : paid ? <>{moneyChange(h.value - paid, show)}<span class="mu sm">{pct((h.value - paid) / paid)}</span></> : <span class="mu">Not known</span>}</td>
@@ -128,10 +126,11 @@ function Growth({ sheet, show, owner }: { sheet: Sheet; show: boolean; owner: st
 
 export function PensionCard({ sheet, show, owner, later }: { sheet: Sheet; show: boolean; owner: string; later?: boolean }) {
   const list = sheet.pensions.filter((p) => !owner || p.holder === owner)
-  const { raw } = useStore().vault
+  const { vault: { raw }, aim } = useStore()
+  const [asked] = useState(!!aim.pensions), here = useArrive<HTMLElement>()
   if (!list.length) return null
   return (
-    <section class="card stack"><Title help="p-pensions">{later ? 'Pensions still to come' : 'Pensions that pay an income'}</Title>
+    <section class="card stack" ref={asked ? here : undefined}><Title help="p-pensions">{later ? 'Pensions still to come' : 'Pensions that pay an income'}</Title>
       <p class="mu">{later ? 'Not in the figure above. ' : ''}These are an income rather than a pot of money, so they are not part of your total wealth.</p>
       {list.map((p) => <div>
         <div class="split line"><span><strong>{p.name}</strong><span class="mu">, {p.holder}</span></span><strong>{p.yearly == null ? 'Error in sheet' : `${money(p.yearly, show)} a year`}</strong></div>
@@ -175,8 +174,7 @@ function DividendCard({ sheet, show, day }: { sheet: Sheet; show: boolean; day: 
 export function Portfolio() {
   const s = useStore()
   const [view, setView] = useState<'holdings' | 'income' | 'risk'>(s.part === 'income' || s.part === 'risk' ? s.part : 'holdings')
-  const [owner, setOwner] = useState('')
-  const [asked, setAsked] = useState(s.part.startsWith(ACCOUNT) ? s.part.slice(ACCOUNT.length) : '')
+  const [owner, setOwner] = useState(s.aim.owner ?? '')
   const sheet = s.sheet!
   const day = today()
   const everyone = valueHoldings(sheet, s.vault.lastGood)
@@ -185,9 +183,9 @@ export function Portfolio() {
   if (s.part === 'sale' && company) return <Sell h={company} items={everyone} sheet={sheet} day={day} />
   return (
     <>
-      <div class="head"><Pills label="View" value={view} pick={(x) => { setView(x); setAsked(''); actions.saw('portfolio', x === 'holdings' ? '' : x) }} options={[['holdings', 'Holdings'], ['income', 'Income'], ['risk', 'Risk']]} />
+      <div class="head"><Pills label="View" value={view} pick={(x) => { setView(x); actions.saw('portfolio', x === 'holdings' ? '' : x) }} options={[['holdings', 'Holdings'], ['income', 'Income'], ['risk', 'Risk']]} />
         <Owners names={holders(everyone)} value={owner} pick={setOwner} /></div>
-      {view === 'income' ? <Income items={everyone} sheet={sheet} day={day} show={s.show} owner={owner} /> : view === 'holdings' ? <Holdings items={items} everyone={everyone} sheet={sheet} day={day} show={s.show} owner={owner} asked={asked} /> : <Risk items={items} sheet={sheet} day={day} />}
+      {view === 'income' ? <Income items={everyone} sheet={sheet} day={day} show={s.show} owner={owner} /> : view === 'holdings' ? <Holdings items={items} everyone={everyone} sheet={sheet} day={day} show={s.show} owner={owner} /> : <Risk items={items} sheet={sheet} day={day} />}
     </>
   )
 }

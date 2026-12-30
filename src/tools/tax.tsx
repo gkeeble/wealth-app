@@ -135,7 +135,7 @@ export function TaxReturn() {
   const s = useStore()
   const data = s.sheet!.taxReturns
   const day = today()
-  const [name, setName] = useState(data?.people[0].name ?? '')
+  const [name, setName] = useState(data?.people.find((p) => p.name === s.aim.owner)?.name ?? data?.people[0].name ?? '')
   const [view, setView] = useState<'now' | 'pension' | 'save'>(s.part === 'save' || s.part === 'pension' ? s.part : data ? 'now' : 'pension')
   const [year, setYear] = useState(data ? currentReturn(data.people[0].years, day) : '')
   const none = <section class="card stack"><h2>No tax return figures yet</h2><p class="mu">The app reads these from the sheet’s Tax Return tab. If the sheet has that tab, press Refresh on Overview.</p><div><button onClick={() => actions.open('overview')}>Open Overview</button></div></section>

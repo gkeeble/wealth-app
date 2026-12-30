@@ -7,7 +7,7 @@ import { bandsNow, estateTax, RULES, sevenOn } from '../core/tax'
 import { totalOf } from '../core/wealth'
 import { Columns } from './charts'
 import { Edit } from './edit'
-import { Pills } from './parts'
+import { Pills, useArrive } from './parts'
 import type { PlanView } from './planning'
 import { PlanOptions } from './options'
 import { Fold } from './fold'
@@ -73,14 +73,14 @@ export function Inheritance({ v, details }: { v: PlanView; details: () => void }
 }
 
 function Gifts({ v: { sheet, day, show } }: { v: PlanView }) {
-  const { raw } = useStore().vault
-  const [open, setOpen] = useState(-1)
+  const { vault: { raw }, aim } = useStore()
   const live = sheet.gifts.filter((g) => !g.exempt && sevenOn(g.day) > day), exempt = sheet.gifts.filter((g) => g.exempt)
+  const [asked] = useState(() => (aim.gift == null ? -1 : live.indexOf(sheet.gifts[aim.gift]))), [open, setOpen] = useState(asked), here = useArrive<HTMLButtonElement>()
   return (
-    <Fold help="h-gifts" title="Gifts already made" says={`${live.length} still ${live.length === 1 ? 'counts' : 'count'} under the seven-year rule. From your sheet, so in every plan`}>
+    <Fold start={asked >= 0} help="h-gifts" title="Gifts already made" says={`${live.length} still ${live.length === 1 ? 'counts' : 'count'} under the seven-year rule. From your sheet, so in every plan`}>
       {!sheet.gifts.length && <p class="mu">No gifts were read from the sheet. If it has gift tabs, press Refresh on Overview.</p>}
       <div>{live.map((g, i) => { const end = sevenOn(g.day), gone = Math.min(1, Math.max(0, (day - g.day) / (end - g.day))); const years = Math.floor(gone * 7); return (
-        <button class={open === i ? 'pick on' : 'pick'} aria-expanded={open === i} onClick={() => setOpen(open === i ? -1 : i)}><span class="split"><span><strong>{g.to}</strong> {g.item}</span><strong>{money(g.amount, show)}</strong></span>
+        <button ref={i === asked ? here : undefined} class={open === i ? 'pick on' : 'pick'} aria-expanded={open === i} onClick={() => setOpen(open === i ? -1 : i)}><span class="split"><span><strong>{g.to}</strong> {g.item}</span><strong>{money(g.amount, show)}</strong></span>
           <span class="seven" role="img" aria-label={`${pct(gone)} of seven years passed`}>{Array.from({ length: 7 }, (_, n) => <i key={n}><b style={{ width: `${Math.min(1, Math.max(0, gone * 7 - n)) * 100}%` }} /></i>)}</span>
           <span class="split mu sm"><span>{g.dateUnsure ? 'Only a year is given, so the latest date is used' : showDay(g.day)}</span><span>Clear on {showDay(end)}</span></span>
           {open === i && <span class="mu sm">Stops counting in {daysAway(end, day).toLowerCase()}. Until then it uses part of the tax-free band. Only gifts above that band are taxed, at {pct(RULES.estateRate * RULES.giftRate[years]).replace('.0', '')} for a gift this old.</span>}</button>) })}</div>

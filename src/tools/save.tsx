@@ -10,7 +10,7 @@ import { yearEnd } from '../core/taxreturn'
 import { earnings, waysToSave } from '../core/ways'
 import { sum, valueHoldings, type Valued } from '../core/wealth'
 import { Columns } from './charts'
-import { Pills } from './parts'
+import { Pills, useArrive } from './parts'
 import { Amount, Slide } from './planning'
 import { Fold, Reach } from './fold'
 import { Title } from './help'
@@ -197,7 +197,8 @@ function Mix({ pay, c, salary, taxable, other, worth, share, stay, pick, show }:
 }
 
 function Ways({ sheet, items, people, year, show }: { sheet: Sheet; items: Valued[]; people: string[]; year: string; show: boolean }) {
-  const [open, setOpen] = useState('')
+  const [asked] = useState(useStore().aim.way ?? ''), here = useArrive<HTMLButtonElement>()
+  const [open, setOpen] = useState(asked)
   const list = useMemo(() => waysToSave(sheet, items, people, yearEnd(nextYear(year))), [sheet, items, year])
   const most = Math.max(...list.map((w) => w.saves), 1)
   const e = earnings(sheet, people)
@@ -205,7 +206,7 @@ function Ways({ sheet, items, people, year, show }: { sheet: Sheet; items: Value
   if (!list.length) return null
   return (
     <section class="card stack"><Title help="v-ways">Other ways to pay less tax</Title><p class="mu">Estimated tax saved in {nextYear(year)}, largest first. Tap one to see how it works and what to check.</p>
-      <div>{list.map((w) => <button key={w.id} class={open === w.id ? 'pick on' : 'pick'} aria-expanded={open === w.id} onClick={() => setOpen(open === w.id ? '' : w.id)}>
+      <div>{list.map((w) => <button key={w.id} ref={w.id === asked ? here : undefined} class={open === w.id ? 'pick on' : 'pick'} aria-expanded={open === w.id} onClick={() => setOpen(open === w.id ? '' : w.id)}>
         <span class="split"><span>{w.title}{w.kind === 'inheritance' && <> <span class="tag plain">Inheritance Tax</span></>}</span><strong>{money(w.saves, show)}</strong></span><i class="mini" style={{ width: `${(w.saves / most) * 100}%`, background: w.kind === 'yearly' ? 'var(--s3)' : 'var(--s4)' }} />
         {open === w.id && <span class="mu sm">{w.how}</span>}{open === w.id && <span class="mu sm"><strong>Check:</strong> {w.check}</span>}</button>)}</div>
       {unknown.length > 0 && <p class="mu sm">The sheet has no dividend figures for {unknown.join(' or ')}, so {unknown.length > 1 ? 'their' : 'that person’s'} tax may be a little higher than used here.</p>}</section>

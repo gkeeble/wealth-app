@@ -41,6 +41,9 @@ export interface Made { at: number; change: Change; undone?: boolean }
 
 export interface Sharer extends google.Person { shared?: string }
 
+/** One thing a link asks for: an account, a type or source of money, a person, a bank, a day, an idea, a gift or the pensions. */
+export interface Aim { account?: string; group?: string; source?: string; owner?: string; bank?: string; day?: number; way?: string; gift?: number; pensions?: true }
+
 export interface State {
   phase: 'new' | 'locked' | 'open'
   linked: boolean
@@ -58,6 +61,8 @@ export interface State {
   tool: string
   /** The part of a tool to open first, when a link asks for one. */
   part: string
+  /** What a link asked to see. Used once: moving to another view clears it. */
+  aim: Aim
   /** Goes up when a view has to be drawn afresh. */
   visit: number
   vault: Vault
@@ -69,13 +74,11 @@ export interface State {
 }
 
 const emptyVault = (): Vault => ({ app: emptyAppData(), unsaved: false, lastGood: {} })
-/** Starts `part` when a link asks for one account in Portfolio. */
-export const ACCOUNT = 'account:'
 const LOCK_AFTER = 10 * 60_000
 
 let state: State = {
   phase: vaultExists() ? 'locked' : 'new',
-  linked: true, demo: false, show: false, busy: '', problem: '', notice: '', undoable: 0, updateReady: false, needsSheet: false, tool: 'overview', part: '', visit: 0,
+  linked: true, demo: false, show: false, busy: '', problem: '', notice: '', undoable: 0, updateReady: false, needsSheet: false, tool: 'overview', part: '', aim: {}, visit: 0,
   vault: emptyVault(), sheet: null, trial: {}, people: null,
 }
 let key: Key | null = null
@@ -236,13 +239,17 @@ export const actions = {
     if (tool !== 'settings' && tool !== 'overview') firstOpened(tool)
     actions.saw(tool, part)
   },
-  /** Opens one account among the holdings. Only the visit to Portfolio is noted, never which account. */
-  openAccount(key: string) {
-    actions.open('portfolio')
-    set({ part: ACCOUNT + key })
+  /** Opens a view at one thing in it. Only the visit is noted, never which thing. */
+  openAt(tool: string, part: string, aim: Aim) {
+    actions.open(tool, part)
+    set({ aim })
   },
+  openAccount: (account: string) => actions.openAt('portfolio', '', { account }),
   /** Notes that a view was opened today, for suggestions. Holds no amounts. */
-  saw: (tool: string, part = '') => noticed((l) => sawView(l, part ? `${tool}/${part}` : tool, today())),
+  saw(tool: string, part = '') {
+    set({ aim: {} })
+    noticed((l) => sawView(l, part ? `${tool}/${part}` : tool, today()))
+  },
   dismiss: () => set({ problem: '', notice: '', undoable: 0 }),
 
   create: (passphrase: string) => task('Setting up', async () => {

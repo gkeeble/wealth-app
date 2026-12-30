@@ -2,9 +2,10 @@ import { useState } from 'preact/hooks'
 import { money, moneyShort, pct, showDay, type Day } from '../core/format'
 import { dividendsByMonth, ifNotRenewed, passiveIncome, yearlyTotal, type Stream } from '../core/income'
 import type { Sheet } from '../core/sheet'
+import { actions, useStore } from '../core/store'
 import { totalOf, type Valued } from '../core/wealth'
 import { Columns, Donut, type Slice } from './charts'
-import { Pills } from './parts'
+import { Pills, useArrive } from './parts'
 import { PensionCard } from './portfolio'
 import { Ask, Title } from './help'
 
@@ -26,7 +27,8 @@ function slicesOf(streams: Stream[], all: Stream[], g: Group): (Slice & { names:
 
 export function Income({ items, sheet, day, show, owner }: { items: Valued[]; sheet: Sheet; day: Day; show: boolean; owner: string }) {
   const [group, setGroup] = useState<Group>('kind')
-  const [picked, setPicked] = useState('')
+  const { aim } = useStore()
+  const [picked, setPicked] = useState(aim.source ?? ''), [asked] = useState(!!aim.source), listed = useArrive<HTMLElement>()
   const [chart, setChart] = useState<'ahead' | 'paid'>('ahead')
   const [column, setColumn] = useState('')
   const everyone = passiveIncome(sheet, items, day)
@@ -54,12 +56,12 @@ export function Income({ items, sheet, day, show, owner }: { items: Valued[]; sh
           <Columns items={months.map((m) => ({ id: String(m.month), name: month.format(m.month * MS), value: m.value, label: m.value ? moneyShort(m.value, show).replace('£XXX,XXX', '') : '', say: `${money(m.value, show)}${m.parts.length ? `, ${m.parts.length} ${chart === 'ahead' ? 'ending' : 'paid'}` : ''}` }))}
             picked={column} pick={(id) => setColumn(id === column ? '' : id)} />
           <div aria-live="polite">{here ? <><p><strong>{longMonth.format(here.month * MS)}: {money(here.value, show)}</strong>{chart === 'ahead' && ' a year still coming in'}</p>
-            {here.parts.map((p) => <p class="split sm"><span>{p.name} {chart === 'ahead' ? 'ends' : 'paid'} {showDay(p.day)}</span><strong>{chart === 'ahead' ? '-' : ''}{money(p.value, show)}</strong></p>)}{!here.parts.length && <p class="mu sm">{chart === 'ahead' ? 'No fixed account ends this month.' : 'No dividends paid this month.'}</p>}</>
+            {here.parts.map((p) => <p class="split sm">{p.account ? <button class="link" onClick={() => actions.openAt('portfolio', '', { account: p.account })}>{p.name} ends {showDay(p.day)}</button> : <span>{p.name} paid {showDay(p.day)}</span>}<strong>{chart === 'ahead' ? '-' : ''}{money(p.value, show)}</strong></p>)}{!here.parts.length && <p class="mu sm">{chart === 'ahead' ? 'No fixed account ends this month.' : 'No dividends paid this month.'}</p>}</>
             : <p class="mu sm">{chart === 'ahead' ? 'The yearly amount left as each fixed account ends, if you did not renew it. Tap a month to see which.' : 'What arrived in each of the last 12 months. Tap a month to see it.'}</p>}</div></section>
       </div>
-      <section class="card"><div class="head"><Title help="i-list">{chosen ? chosen.name : 'Every source'}</Title>{chosen && <button onClick={() => setPicked('')}>Show everything</button>}</div>
+      <section class="card" ref={asked ? listed : undefined}><div class="head"><Title help="i-list">{chosen ? chosen.name : 'Every source'}</Title>{chosen && <button onClick={() => setPicked('')}>Show everything</button>}</div>
         <table class="holdings"><thead><tr><th scope="col">Source</th><th scope="col">Owner</th><th scope="col">How it is worked out</th><th scope="col">Tax</th><th scope="col" class="n">A year</th></tr></thead><tbody>
-          {list.map((s) => <tr key={s.key}><th scope="row">{s.name}<span class="mu sm">{s.kind}{s.ends != null && `, ends ${showDay(s.ends)}`}</span><i class="mini" style={{ width: `${(s.yearly / largest) * 100}%`, background: slices.find((x) => x.names.includes(by(s, group)))?.color }} /></th>
+          {list.map((s) => <tr key={s.key}><th scope="row">{s.rate ? <button class="link" onClick={() => actions.openAccount(s.key)}>{s.name}</button> : s.name}<span class="mu sm">{s.kind}{s.ends != null && `, ends ${showDay(s.ends)}`}</span><i class="mini" style={{ width: `${(s.yearly / largest) * 100}%`, background: slices.find((x) => x.names.includes(by(s, group)))?.color }} /></th>
             <td data-l="Owner">{s.holder || 'Not set'}</td><td data-l="Basis">{s.rate ? `${(s.rate * 100).toFixed(2)}% on today’s balance` : 'Paid in the last 12 months'}</td><td data-l="Tax">{s.taxFree ? <span class="tag good">Tax-free</span> : 'Taxable'}</td><td data-l="A year" class="n"><strong>{money(s.yearly, show)}</strong></td></tr>)}
         </tbody></table></section>
       <PensionCard sheet={sheet} show={show} owner={owner} later />

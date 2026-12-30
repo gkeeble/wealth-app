@@ -6,7 +6,7 @@ import { bankOf, bondsIn, byBank, FSCS_LIMIT, FSCS_SOURCE, insideOf, measures, m
 import type { Sheet } from '../core/sheet'
 import { actions, choicesOf, useStore } from '../core/store'
 import { Meter } from './charts'
-import { MoneyBox, Typed } from './parts'
+import { MoneyBox, Typed, useArrive } from './parts'
 import { groupBy, totalOf, type Valued } from '../core/wealth'
 import { Title } from './help'
 import { openSale, sellable } from './sell'
@@ -29,6 +29,7 @@ function Percent({ label, value, set, blank, hint }: { label: string; value: num
 export function Risk({ items, sheet, day }: { items: Valued[]; sheet: Sheet; day: Day }) {
   const s = useStore()
   const show = s.show
+  const [asked] = useState(s.aim.bank), here = useArrive<HTMLTableRowElement>()
   const c: Choices = choicesOf(s).risk ?? startingChoices()
   const save = (change: Partial<Choices>) => { const { limits, mix, access, banks } = { ...c, ...change }; actions.setRisk({ limits, mix, access, banks }) }
   const [f, setF] = useState({ market: 0.2, bond: 0.1, company: 0.3, dollar: 0.1 })
@@ -85,7 +86,7 @@ export function Risk({ items, sheet, day }: { items: Valued[]; sheet: Sheet; day
 
       {m.banks.length > 0 && <section class="card stack"><Title help="r-banks">Savings with each bank</Title>
         <table class="holdings"><thead><tr><th scope="col">Bank</th><th scope="col">Owner</th><th scope="col" class="n">Total</th><th scope="col">Against {money(c.limits.bank, true)}</th></tr></thead><tbody>
-          {m.banks.map((b) => { const st = bankState(b.value); return <tr key={b.holder + b.bank}><th scope="row">{b.bank}</th><td data-l="Owner">{b.holder}</td><td data-l="Total" class="n"><strong>{money(b.value, show)}</strong></td><td data-l="Result"><span class={st === 'ok' ? 'tag good' : 'tag'}>{st === 'ok' ? 'Within' : st === 'at' ? 'At the limit' : 'Over'}</span></td></tr> })}
+          {m.banks.map((b) => { const st = bankState(b.value); return <tr key={b.holder + b.bank} ref={b.holder + b.bank === asked ? here : undefined} class={b.holder + b.bank === asked ? 'here' : ''}><th scope="row">{b.bank}</th><td data-l="Owner">{b.holder}</td><td data-l="Total" class="n"><strong>{money(b.value, show)}</strong></td><td data-l="Result"><span class={st === 'ok' ? 'tag good' : 'tag'}>{st === 'ok' ? 'Within' : st === 'at' ? 'At the limit' : 'Over'}</span></td></tr> })}
         </tbody></table>
         {m.banks.some((b) => b.value === c.limits.bank) && <p class="note warn pad">Accounts at exactly the limit have no room for interest. If interest is added to the account, the balance goes over it.</p>}
         <p class="mu sm">Balances are as entered on the sheet, so interest built up since then is not included. NS&amp;I is left out because the Treasury backs it. The app cannot tell which banks share a licence, so check each one and give banks that share a licence the same name here.</p>

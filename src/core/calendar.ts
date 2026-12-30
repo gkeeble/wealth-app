@@ -5,7 +5,7 @@ import { RULES } from './tax'
 import { deadline } from './taxreturn'
 import type { Valued } from './wealth'
 
-export interface Entry { id: string; day: Day; title: string; kind: DateKind; holder?: string; source: string; link?: string; value?: number; own?: boolean; /** Whose tax bill this is. */ pays?: string }
+export interface Entry { id: string; day: Day; title: string; kind: DateKind; holder?: string; source: string; link?: string; value?: number; own?: boolean; /** The key of the account that matures. */ account?: string; /** Whose tax bill this is. */ pays?: string }
 export type Done = Record<string, Tick>
 /** The date is part of the key, so an account renewed to a new date is waiting again. */
 export const doneKey = (e: Pick<Entry, 'id' | 'day'>) => `${e.id}@${e.day}`
@@ -85,7 +85,7 @@ export function entries(sheet: Sheet, items: Valued[], own: OwnDate[], from: Day
     // The sheet's own wording wins when it already covers the same tax date.
     ...taxDates(early, to).filter((e) => !taken.has(e.day)),
     ...[...schemeDates(sheet), ...gapDates(sheet, from)].filter((e) => inRange(e.day)),
-    ...items.filter((h) => h.value > 0 && inRange(h.matures)).map((h): Entry => ({ id: `mat-${h.key}`, day: h.matures!, title: `${h.account} matures`, kind: 'Savings', holder: h.holder, value: h.value, source: 'Our Portfolio tab' })),
+    ...items.filter((h) => h.value > 0 && inRange(h.matures)).map((h): Entry => ({ id: `mat-${h.key}`, day: h.matures!, title: `${h.account} matures`, kind: 'Savings', holder: h.holder, value: h.value, account: h.key, source: 'Our Portfolio tab' })),
     ...own.filter((o) => inRange(o.day)).map((o): Entry => ({ id: o.id, day: o.day, title: o.title, kind: o.kind, source: 'Added by you', own: true })),
   ]
   // Only the next three, so a monthly reminder does not crowd out everything else.
