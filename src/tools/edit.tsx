@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { clean, FormProblem, say, toSheetDay, type Change, type Field, type Form } from '../core/edit'
 import { fromSheetDay, money, moneyChange, showDay } from '../core/format'
 import type { Cell } from '../core/sheet'
@@ -13,15 +13,23 @@ const fromIso = (s: string): Cell => { const t = Date.parse(`${s}T00:00:00Z`); r
 const shown = (f: Field) => (f.kind === 'percent' && typeof f.value === 'number' ? String(Number((f.value * 100).toFixed(4))) : f.value == null ? '' : String(f.value))
 const typedAs = (f: Field, s: string): Cell => (f.kind === 'percent' && s.trim() && Number.isFinite(Number(s)) ? Number(s) / 100 : s)
 
-function Box({ f, put }: { f: Field; put: (v: Cell) => void }) {
+function Box({ f, base, put }: { f: Field; base: Cell; put: (v: Cell) => void }) {
   const [draft, setDraft] = useState(() => shown(f))
   const [pounds, setPounds] = useState(typeof f.value === 'number' ? f.value : null)
   const [day, setDay] = useState(() => iso(f.value))
+  // Another answer can change the suggestion, such as a date that follows from the term.
+  const was = useRef(base)
+  useLayoutEffect(() => {
+    if (was.current === base) return
+    was.current = base
+    setDraft(shown(f)); setPounds(typeof f.value === 'number' ? f.value : null); setDay(iso(f.value))
+  }, [base])
   const list = `list-${f.id.replace(/\W/g, '')}`
   const type = (v: string) => { setDraft(v); put(typedAs(f, v)) }
   if (f.locked) return <span class="mu">{say(f.kind, f.value)}. {f.locked}</span>
   if (f.kind === 'money') return <MoneyBox value={pounds} done={(n) => { setPounds(n); put(n) }} />
   if (f.kind === 'date') return <input type="date" value={day} onInput={(e) => { setDay(e.currentTarget.value); put(fromIso(e.currentTarget.value)) }} />
+  if (f.pills) return <div class="row" role="group" aria-label={f.label}>{f.options!.map(([v, l]) => <button type="button" class={draft === v ? 'on' : ''} aria-pressed={draft === v} onClick={() => type(v)}>{l}</button>)}</div>
   if (f.kind === 'choice') return <select value={draft} onChange={(e) => type(e.currentTarget.value)}>{f.options!.map(([v, l]) => <option value={v}>{l}</option>)}</select>
   return <><input type="text" autocomplete="off" inputMode={f.kind === 'text' ? undefined : 'decimal'} value={draft} list={f.suggest && list} onInput={(e) => type(e.currentTarget.value)} />
     {f.suggest && <datalist id={list}>{f.suggest.map((s) => <option value={s} />)}</datalist>}</>
@@ -47,6 +55,16 @@ function Panel({ make, close, saved }: { make: () => Form | null; close: () => v
   const [change, setChange] = useState<Change | null>(null)
   const [problem, setProblem] = useState('')
   const typed = useRef<Record<string, Cell>>({})
+  /** Raised when a field goes back to its suggestion, so its box starts afresh. */
+  const fresh = useRef<Record<string, number>>({})
+  const [, drawn] = useState(0)
+  const put = (f: Field, v: Cell) => {
+    typed.current[f.id] = v
+    for (const id of f.resets ?? []) if (id in typed.current) { delete typed.current[id]; fresh.current[id] = (fresh.current[id] ?? 0) + 1 }
+    setProblem('')
+    if (form?.next) drawn((n) => n + 1)
+  }
+  const field = (f: Field) => <Box base={f.value} f={f.id in typed.current ? { ...f, value: held(f, typed.current[f.id]) } : f} put={(v) => put(f, v)} />
   const top = useRef<HTMLDivElement>(null)
   const latest = useRef(s.vault.readAt)
   latest.current = s.vault.readAt
@@ -59,6 +77,7 @@ function Panel({ make, close, saved }: { make: () => Form | null; close: () => v
     viewer: <><p>This Google account can view the sheet but not change it.</p><div><button onClick={close}>Close</button></div></>,
     off: <><p>Changes to the sheet are off on this device. When they are on, you see every change before it is saved, it goes in the Change Log, and you can undo it.</p><div class="row"><button class="main" onClick={() => actions.setEditing(true)}>Turn on changes</button><button onClick={close}>Cancel</button></div></>,
   }
+  const fields = form ? form.next?.(typed.current) ?? form.fields : []
   const review = () => {
     try { setChange(form!.review(typed.current)); setProblem('') } catch (e) { if (e instanceof FormProblem) setProblem(e.message); else throw e }
   }
@@ -73,7 +92,8 @@ function Panel({ make, close, saved }: { make: () => Form | null; close: () => v
         : form === undefined ? null : !form ? <><p>The sheet no longer has the headings the app needs here. Make this change in the sheet.</p><div><button onClick={close}>Close</button></div></>
           : change ? <><h3>{change.title}</h3><Review change={change} /><div class="row"><button class="main" disabled={!!s.busy} onClick={save}>{s.busy || 'Save to sheet'}</button><button disabled={!!s.busy} onClick={() => setChange(null)}>Back</button></div></>
             : <form class="stack" onSubmit={(e) => { e.preventDefault(); review() }}><h3>{form.title}</h3>
-              <div class="fields">{form.fields.map((f) => <label key={`${round}${f.id}`}><span>{f.label}</span><Box f={f.id in typed.current ? { ...f, value: held(f, typed.current[f.id]) } : f} put={(v) => { typed.current[f.id] = v }} />{f.hint && !f.locked && <span class="mu sm">{f.hint}</span>}</label>)}</div>
+              {fields.filter((f) => f.pills).map(field)}
+              <div class="fields">{fields.filter((f) => !f.pills).map((f) => <label key={`${round}${f.id}${fresh.current[f.id] ?? ''}`}><span>{f.label}</span>{field(f)}{f.hint && !f.locked && <span class="mu sm">{f.hint}</span>}</label>)}</div>
               {form.hint && <p class="mu sm">{form.hint}</p>}
               {problem && <p role="alert" class="note bad">{problem}</p>}
               <div class="row"><button class="main" type="submit">Review</button><button type="button" onClick={close}>Cancel</button></div></form>}

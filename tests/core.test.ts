@@ -9,7 +9,7 @@ import { findHelp, HELP, placeOf, topicOf, WORDS, type HelpId } from '../src/cor
 import { heightNow, nearestWidth, nextWidth } from '../src/core/size'
 import { type AppData, emptyAppData, fromShared, merge, migrate, NewerData, SCHEMA, toShare } from '../src/core/appdata'
 import { demoSheet } from '../src/core/demo'
-import { HIDDEN, fromSheetDay, money, moneyBox, moneyChange, moneyShort, readMoney, showDay, typedMoney } from '../src/core/format'
+import { addMonths, HIDDEN, fromSheetDay, money, moneyBox, moneyChange, moneyShort, readMoney, showDay, typedMoney } from '../src/core/format'
 import { assertAllowed } from '../src/core/google'
 import { parseSheet, SheetProblem } from '../src/core/sheet'
 import { newKey, openVault, saveVault, WrongPassphrase } from '../src/core/vault'
@@ -22,7 +22,7 @@ import { inHundred, PAST, pathOf, PATHS, summarise, swingOf } from '../src/core/
 import { actualGrowth, inForce, mergeLearning, monthlyDay, savedSheet, sawView, startedWith, startLearning, suggestions, type Learning } from '../src/core/learn'
 import { giftKey, netIncome, regularGifts, spareKey, spareOf, spareRecord, spareYears } from '../src/core/spare'
 import { basisOf, bestMix, fullYear, companyPays, compareChoices, fullMatch, salaryFrom, taxYearOf, allowanceFor, allowanceYear, chargeOn, lastPound, latest, mostWithoutCharge, parsePay, worthOf } from '../src/core/pay'
-import { a1, accountForm, canClose, billForm, clean, closeForm, confirmForm, differences, dividendForm, FormProblem, formulaCells, FORMULAS, giftForm, holdingForm, homeForm, interestForm, landed, logRows, onlyEdits, paperForm, pensionForm, requests, undo, type Change, type Look } from '../src/core/edit'
+import { interestOver, termIn, a1, accountForm, canClose, billForm, clean, maturityForm, confirmForm, differences, dividendForm, FormProblem, formulaCells, FORMULAS, giftForm, holdingForm, homeForm, interestForm, landed, logRows, onlyEdits, paperForm, pensionForm, requests, undo, type Change, type Look } from '../src/core/edit'
 import { openDay, partFor, planSales, poolOf, shareOf, startingSale, type SalePlan } from '../src/core/sell'
 import { movable, waysToSave } from '../src/core/ways'
 import { bandsFor, bandsNow, estateTax, homeBandPassed, personalTax } from '../src/core/tax'
@@ -824,14 +824,80 @@ describe('changing the sheet', () => {
   })
   it('moves the money when an account closes, so the total only gains the interest', () => {
     const box = start(), h = box.s.holdings.find((x) => x.institute === 'Bank B')!, to = pick(box.s, 'Easy access', 'Alex')
-    const form = closeForm(box.raw, box.s, h, DAY)
-    expect(form.fields[1].options!.some(([, l]) => l.includes('Company shares'))).toBe(false)
+    const form = maturityForm(box.raw, box.s, h, DAY)
+    expect(form.next!({ action: 'move' }).find((f) => f.id === 'to')!.options!.some(([, l]) => l.includes('Company shares'))).toBe(false)
     const total = (s: typeof box.s) => s.holdings.reduce((a, x) => a + (x.amount ?? 0), 0)
-    const was = total(box.s), c = form.review({ paid: 83_600, to: to.key })
+    const was = total(box.s), c = form.review({ action: 'move', total: 83_600, to: to.key })
     const after = apply(box, c)
     expect(total(after) - was).toBe(3_600)
     expect(after.holdings.find((x) => x.institute === 'Bank B')).toMatchObject({ amount: 0, matures: null })
-    expect(form.review({}).warn).toContain('lowers your total')
+    expect(form.review({ action: 'close' }).warn).toContain('lowers your total')
+  })
+  const matured = (box: Box) => box.s.holdings.find((x) => x.institute === 'Bank B')!
+  const sum = (s: ReturnType<typeof parseSheet>) => s.holdings.reduce((a, x) => a + (x.amount ?? 0), 0)
+  it('extends an account with its interest, a new rate and a date worked out from the term', () => {
+    const box = start(), h = matured(box), form = maturityForm(box.raw, box.s, h, DAY)
+    const shown = (t: Record<string, string | number>) => Object.fromEntries(form.next!(t).map((f) => [f.id, f.value]))
+    expect(shown({})).toMatchObject({ action: 'extend', ran: '12', total: 83_600, stays: 83_600, rate: '', until: '' })
+    expect(shown({ ran: '' })).toMatchObject({ total: 80_000 })
+    expect(shown({ term: '6' }).until).toBe(SERIAL + addMonths(h.matures!, 6) - DAY)
+    expect(shown({ total: 83_500 }).stays).toBe(83_500)
+    expect(() => form.review({ term: '12' })).toThrow('New interest rate')
+    expect(() => form.review({ rate: 0.04 })).toThrow('new term')
+    expect(() => form.review({ rate: 0.04, until: SERIAL + 5 })).toThrow('after the old one')
+    expect(() => form.review({ rate: 0.04, term: '12', stays: 90_000 })).toThrow('more than the total')
+    const before = structuredClone(box.raw), c = form.review({ rate: 0.041, term: '12' })
+    expect(c.warn).toContain('does not mature until')
+    const after = apply(box, c), now = matured({ ...box, s: after })
+    expect(now).toMatchObject({ amount: 83_600, rate: 0.041, matures: addMonths(h.matures!, 12), updated: DAY })
+    expect(box.raw['Our Portfolio'][h.row][10]).toContain('with £3,600.00 interest')
+    apply(box, undo(c))
+    expect(box.raw).toEqual(before)
+  })
+  it('keeps the interest apart when only the original amount is extended', () => {
+    const box = start(), to = pick(box.s, 'Easy access', 'Alex'), was = sum(box.s)
+    const typed = { rate: 0.04, term: 'none', stays: 80_000 }
+    expect(maturityForm(box.raw, box.s, matured(box), DAY).review(typed).warn).toContain('£3,600.00 is not added')
+    const after = apply(box, maturityForm(box.raw, box.s, matured(box), DAY).review({ ...typed, rest: to.key }))
+    expect(sum(after) - was).toBe(3_600)
+    expect(matured({ ...box, s: after })).toMatchObject({ amount: 80_000, matures: null })
+    expect(pick(after, 'Easy access', 'Alex').amount).toBe(27_600)
+  })
+  it('moves money to a new account in one change, and undoes it', () => {
+    for (const from of ['Bank B', 'Bank G']) { // the second is the last account, whose own row moves down
+      const box = start()
+      const g = box.raw['Our Portfolio'].find((r) => r[0] === 'Bank G')!
+      box.grid['Our Portfolio'].find((r) => r[0] === 'Bank G')![4] = g[4] = 1_000
+      box.s = parseSheet(box.raw)
+      const h = box.s.holdings.find((x) => x.institute === from)!, was = sum(box.s), held = structuredClone(box.s.holdings)
+      const typed = { action: 'move', to: '+new', Institute: 'Bank Z', Account: '1yr fixed', total: h.amount! + 50, rate: 0.05, term: '12' }
+      const c = maturityForm(box.raw, box.s, h, DAY).review(typed)
+      const wrong = start(); wrong.raw['Our Portfolio'][h.row][4] = 7
+      expect(differences(c, lookIn(wrong, 'Our Portfolio')).length).toBeGreaterThan(0)
+      const after = apply(box, c)
+      expect(sum(after) - was).toBe(50)
+      expect(after.holdings.find((x) => x.institute === from)).toMatchObject({ amount: 0, matures: null })
+      expect(after.holdings.find((x) => x.institute === 'Bank Z')).toMatchObject({ amount: h.amount! + 50, rate: 0.05, holder: 'Sam', type: 'Savings', assetClass: 'Cash savings', matures: addMonths(h.matures ?? DAY, 12) })
+      expect(after.holdings.at(-1)!.institute).toBe('Bank G')
+      expect(apply(box, undo(c)).holdings.map(({ row: _, ...x }) => x)).toEqual(held.map(({ row: _, ...x }) => x))
+    }
+  })
+  it('counts money moved into an investment as paid in, and warns about protection and ISAs', () => {
+    const box = start(), to = pick(box.s, 'Funds ISA', 'Alex'), form = maturityForm(box.raw, box.s, matured(box), DAY)
+    expect(form.next!({ action: 'move', to: to.key }).some((f) => f.id === 'term')).toBe(false)
+    expect(pick(apply(box, form.review({ action: 'move', to: to.key })), 'Funds ISA', 'Alex')).toMatchObject({ amount: 233_600, paidIn: 203_600 })
+    const b = start(), f = maturityForm(b.raw, b.s, matured(b), DAY)
+    expect(f.review({ total: 120_001, rate: 0.04, term: '12' }).warn).toContain('£120,000, the most that is protected')
+    const isa = pick(b.s, 'Funds ISA', 'Alex'), g = maturityForm(b.raw, b.s, isa, DAY)
+    expect(g.fields[0].options!.map(([v]) => v)).toEqual(['move', 'close'])
+    expect(g.review({ action: 'close' }).warn).toContain('ISA transfer')
+    expect(g.review({ to: pick(b.s, 'Funds ISA', 'Sam').key }).warn).toBeUndefined()
+  })
+  it('reads a term from a name, and adds months without skipping short ones', () => {
+    expect(['Bank - 1yr fixed', 'Bank - 6m fixed', 'One-year fixed', '18 month bond', '32d Notice', 'Saver Issue 3'].map(termIn)).toEqual(['12', '6', '12', '18', '', ''])
+    const d = (y: number, m: number, n: number) => Date.UTC(y, m - 1, n) / 86_400_000
+    expect([addMonths(d(2027, 1, 7), 12), addMonths(d(2027, 8, 31), 6), addMonths(d(2028, 2, 29), 12)]).toEqual([d(2028, 1, 7), d(2028, 2, 29), d(2029, 2, 28)])
+    expect(interestOver(120_000, 0.0422, 12)).toBe(5_064)
   })
   it('adds an account inside the list, refuses a second one, and reuses the row after an undo', () => {
     const box = start(), form = accountForm(box.raw, box.s, DAY)

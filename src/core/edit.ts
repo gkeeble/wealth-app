@@ -1,4 +1,5 @@
-import { fromSheetDay, moneyBox, showDay, type Day } from './format'
+import { addMonths, fromSheetDay, moneyBox, moneyExact, showDay, type Day } from './format'
+import { FSCS_LIMIT } from './risk'
 import { findLabel, GIFTS, table, text, type Cell, type Dividend, type Holding, type PensionIncome, type RawSheet, type Sheet } from './sheet'
 
 /**
@@ -21,7 +22,7 @@ export interface Change {
   cells: CellEdit[]
   /** Cells that must still read the same, so a moved row or column is noticed. */
   anchors: { row: number; col: number; value: Cell }[]
-  /** Add one empty row here first. Rows in cells count from after that. */
+  /** Add one empty row here first. Rows in cells count from after that, and rows in anchors from before it. */
   insertAt?: number
   /** One row in the Change Log for the whole change, for a new entry. */
   whole?: boolean
@@ -34,10 +35,19 @@ export interface Field {
   /** Words offered while typing. */
   suggest?: string[]
   hint?: string; required?: boolean
+  /** Show the options as buttons. */
+  pills?: boolean
+  /** Fields that go back to their suggested value when this one changes. */
+  resets?: string[]
   /** Why it cannot be changed here. */
   locked?: string
 }
-export interface Form { title: string; hint?: string; fields: Field[]; review: (typed: Record<string, Cell>) => Change }
+export interface Form {
+  title: string; hint?: string; fields: Field[]
+  /** The fields to show after what has been typed, for a form that depends on its answers. */
+  next?: (typed: Record<string, Cell>) => Field[]
+  review: (typed: Record<string, Cell>) => Change
+}
 /** Something the person can put right. */
 export class FormProblem extends Error {}
 
@@ -150,37 +160,133 @@ export function holdingForm(raw: RawSheet, h: Holding, day: Day): Form {
 /** Only accounts whose amount is typed in, not worked out, can be closed or paid into. */
 export const canClose = (raw: RawSheet, h: Holding) => !!h.amount && !isFormula(raw, PORTFOLIO, h.row, portfolio(raw).col('Amount'))
 
-/** Empties an account that matured or closed, and adds the money to another one. */
-export function closeForm(raw: RawSheet, sheet: Sheet, h: Holding, day: Day): Form {
+const TERMS: [string, string][] = [['3', '3 months'], ['6', '6 months'], ['9', '9 months'], ['12', '1 year'], ['18', '18 months'], ['24', '2 years'], ['36', '3 years'], ['48', '4 years'], ['60', '5 years']]
+const NONE = 'none'
+/** The length in the account's name, such as “1yr fixed”, or '' when it does not say. */
+export function termIn(name: string): string {
+  const [, n, unit] = /\b(\d+|one|two|three|four|five|six|nine)[\s-]*(y|yr|year|m|mth|month)s?\b/i.exec(name) ?? []
+  if (!n) return ''
+  const words: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, nine: 9 }
+  const months = String((words[n.toLowerCase()] ?? Number(n)) * (/^y/i.test(unit) ? 12 : 1))
+  return TERMS.some(([v]) => v === months) ? months : ''
+}
+const pennies = (n: number) => Math.round(n * 100) / 100
+/** Interest at a yearly rate, added once a year. */
+export const interestOver = (amount: number, rate: number, months: number) => pennies(amount * ((1 + rate) ** (months / 12) - 1))
+
+/** What to do when an account matures or closes: extend it, move the money, or close it. */
+export function maturityForm(raw: RawSheet, sheet: Sheet, h: Holding, day: Day): Form {
   const { col, head } = portfolio(raw)
   const others = sheet.holdings.filter((o) => o.key !== h.key && o.amount != null && !isFormula(raw, PORTFOLIO, o.row, col('Amount')))
-  const fields: Field[] = [
-    { id: 'paid', label: 'What it paid out', kind: 'money', value: h.amount, required: true, hint: 'With the interest, if it was added.' },
-    { id: 'to', label: 'Where the money went', kind: 'choice', value: '', options: [['', 'None of these'], ...others.map((o): [string, string] => [o.key, `${who(o)} (${o.holder})`])] },
-  ]
+  const places = others.map((o): [string, string] => [o.key, `${who(o)} (${o.holder})`])
+  const fixed = h.matures != null, NEW = '+new'
+  const isCash = (x: Holding) => x.assetClass === 'Cash savings'
+  const free = (name: string, x: Holding) => col(name) >= 0 && !isFormula(raw, PORTFOLIO, x.row, col(name))
+  // A renewal runs from the day the old term ends, even when it is recorded late.
+  const next = (typed: Record<string, Cell>): Field[] => {
+    const at = (f: Field) => (f.id in typed ? typed[f.id] : f.value)
+    const action: Field = { id: 'action', label: 'What happens to the money', kind: 'choice', pills: true, value: fixed ? 'extend' : 'move', options: [...(fixed ? [['extend', 'Extend'] as [string, string]] : []), ['move', 'Move'], ['close', 'Close']], resets: ['stays', 'to', 'rate', 'term', 'until', 'rest'] }
+    const doing = at(action), list = [action]
+    const add = (f: Field) => { list.push(f); return at(f) }
+    let total: Cell = h.amount, hint = 'With the interest, if it was added.'
+    if (fixed && h.rate) {
+      const ran = text(add({ id: 'ran', label: 'Length of the term that ended', kind: 'choice', value: termIn(h.account), options: [['', 'Choose'], ...TERMS], resets: ['total', 'stays'], hint: 'Used to work out the interest.' }))
+      const interest = ran ? interestOver(h.amount!, h.rate, Number(ran)) : 0
+      total = pennies(h.amount! + interest)
+      hint = ran ? `An estimate: ${moneyExact(h.amount!, true)} plus ${moneyExact(interest, true)} interest at ${words('percent', h.rate)}. Use the bank’s figure if it differs.` : 'The balance without interest. Choose the length of the term to add it, or type the bank’s figure.'
+    }
+    const paid = add({ id: 'total', label: 'Total paid out, with interest', kind: 'money', value: total, required: true, hint, resets: ['stays'] })
+    if (doing === 'close') return list
+    const to = doing === 'move' ? add({ id: 'to', label: 'Move it to', kind: 'choice', value: '', required: true, options: [['', 'Choose'], [NEW, 'A new account'], ...places], resets: ['rate', 'term', 'until', 'rest'] }) : ''
+    const target = others.find((o) => o.key === to)
+    if (to === NEW) {
+      add({ id: 'Institute', label: 'Bank or provider', kind: 'text', value: '', required: true, suggest: unique(sheet.holdings.map((x) => x.institute)) })
+      add({ id: 'Account', label: 'Account name', kind: 'text', value: '', required: true, hint: `Added for ${h.holder} as ${h.type}. ${NOTE}` })
+    }
+    const stays = add({ id: 'stays', label: doing === 'move' ? 'Amount to move there' : 'Amount to extend', kind: 'money', value: paid, required: true, hint: 'Lower this to put some of it, such as the interest, elsewhere.' })
+    if (typeof paid === 'number' && typeof stays === 'number' && stays < paid) add({ id: 'rest', label: `Where the other ${moneyExact(paid - stays, true)} went`, kind: 'choice', value: '', options: [['', 'Not in the sheet'], ...places.filter(([k]) => k !== to)] })
+    if (doing === 'extend' || to === NEW || (target && isCash(target))) {
+      add({ id: 'rate', label: 'New interest rate (%)', kind: 'percent', value: target?.rate ?? '', required: doing === 'extend', hint: doing === 'extend' && h.rate ? `It was ${words('percent', h.rate)}.` : undefined })
+      const from = doing === 'extend' && h.matures != null ? h.matures : Math.max(day, h.matures ?? day)
+      const term = text(add({ id: 'term', label: 'New term', kind: 'choice', value: '', options: [['', target ? 'Leave as it is' : 'Choose'], ...TERMS, [NONE, 'No fixed term']], resets: ['until'] }))
+      if (term !== NONE) add({ id: 'until', label: 'New maturity date', kind: 'date', value: term ? toSheetDay(addMonths(from, Number(term))) : target?.matures != null ? toSheetDay(target.matures) : '', hint: term ? `Counted from ${showDay(from)}. Change it if the bank gives another date.` : 'Filled in from the term, or type it.' })
+    }
+    return list
+  }
   return {
-    title: `Close ${who(h)}`, fields, hint: 'The account stays in the sheet with nothing in it, so its history is kept.',
+    title: who(h), fields: next({}), next,
+    hint: 'Extending keeps this account. If you move or close it, it stays in the sheet with nothing in it, so its history is kept.',
     review(typed) {
-      const paid = clean(fields[0], 'paid' in typed ? typed.paid : h.amount) as number
-      const to = others.find((o) => o.key === typed.to)
+      const fields = next(typed)
+      const got: Record<string, Cell> = Object.fromEntries(fields.map((f) => [f.id, clean(f, f.id in typed ? typed[f.id] : f.value)]))
+      const { action, to, rate = '', term } = got
+      const until = got.until ?? '', extend = action === 'extend', shut = action === 'close', fresh = to === NEW
+      const total = got.total as number, stays = shut ? 0 : (got.stays as number), rest = pennies(total - stays)
+      const target = others.find((o) => o.key === to), spare = shut ? undefined : others.find((o) => o.key === got.rest)
+      if (rest < 0) throw new FormProblem('You cannot keep more than the total paid out. To add money of your own, save this first and then press Update.')
+      if (!shut && !stays) throw new FormProblem('The amount is zero. Choose Close instead.')
+      if ((extend || fresh) && term === '' && until === '') throw new FormProblem('Choose the new term, or “No fixed term”.')
+      if (typeof until === 'number' && !(target?.matures != null && until === toSheetDay(target.matures)) && until <= toSheetDay(extend ? Math.max(day, h.matures ?? day) : day)) throw new FormProblem('The new maturity date must be in the future, and after the old one when you extend.')
       const cells: CellEdit[] = []
       const put = (x: Holding, name: string, label: string, kind: Kind, after: Cell, silent?: boolean) => {
-        const c = col(name), before = raw[PORTFOLIO][x.row][c] ?? ''
-        if (c >= 0 && !same(before, after) && !isFormula(raw, PORTFOLIO, x.row, c)) cells.push({ row: x.row, col: c, label, kind, before, after, silent })
+        const before = raw[PORTFOLIO][x.row][col(name)] ?? ''
+        if (free(name, x) && !same(before, after)) cells.push({ row: x.row, col: col(name), label, kind, before, after, silent })
       }
-      const old = raw[PORTFOLIO][h.row][col('Notes')]
-      put(h, 'Amount', 'Value', 'money', 0)
-      put(h, 'Maturing', 'Matures on', 'date', '')
-      if (typeof old !== 'number') put(h, 'Notes', 'Notes', 'text', [text(old), `Closed ${slashDay(toSheetDay(day))}${to ? `, moved to ${who(to)}` : ''}`].filter(Boolean).join('. '))
-      put(h, 'Last updated', 'Last updated', 'date', toSheetDay(day), true)
-      if (to) {
-        put(to, 'Amount', `${to.account}: value`, 'money', Math.round((to.amount! + paid) * 100) / 100)
-        put(to, 'Last updated', 'Last updated', 'date', toSheetDay(day), true)
+      const stamp = (x: Holding) => put(x, 'Last updated', 'Last updated', 'date', toSheetDay(day), true)
+      const receive = (x: Holding, sum: number) => {
+        put(x, 'Amount', `${x.account}: value`, 'money', pennies(x.amount! + sum))
+        // Money moved in is not growth.
+        if (x.paidIn != null) put(x, 'Paid in', `${x.account}: paid in`, 'money', pennies(x.paidIn + sum))
+        stamp(x)
       }
+      let made: { row: number; last: number; insertAt?: number; cells: CellEdit[] } | null = null
+      if (fresh) {
+        const own: Record<string, Cell> = { Institute: got.Institute, Account: got.Account, Holder: h.holder, Type: h.type, 'Asset class': h.assetClass === 'Not set' ? '' : h.assetClass, Amount: stays, Maturing: until, 'Fixed Interest': rate }
+        if (sheet.holdings.some((x) => ID.every((n, i) => x[(['institute', 'account', 'type', 'holder'] as const)[i]].toLowerCase() === text(own[n]).toLowerCase()))) throw new FormProblem('The sheet already has this account. Choose it in the list, or give this one a different name.')
+        const kinds: Record<string, [string, Kind]> = { Amount: ['value', 'money'], Maturing: ['matures on', 'date'], 'Fixed Interest': ['interest rate (%)', 'percent'] }
+        made = newRow(raw, sheet, Object.keys(own).map((id): Field => ({ id, label: `New account: ${kinds[id]?.[0] ?? { Institute: 'provider', Account: 'name', Holder: 'owner' }[id] ?? id.toLowerCase()}`, kind: kinds[id]?.[1] ?? 'text', value: '' })), own, day)
+      }
+      if (extend) {
+        put(h, 'Amount', 'Value', 'money', stays)
+        put(h, 'Fixed Interest', 'Interest rate (%)', 'percent', rate)
+        put(h, 'Maturing', 'Matures on', 'date', until)
+        // Interest is taken out before the money first paid in.
+        if (h.paidIn != null) put(h, 'Paid in', 'Paid in', 'money', Math.min(h.paidIn, stays))
+      } else {
+        put(h, 'Amount', 'Value', 'money', 0)
+        put(h, 'Maturing', 'Matures on', 'date', '')
+        put(h, 'Paid in', 'Paid in', 'money', '')
+      }
+      const old = raw[PORTFOLIO][h.row][col('Notes')], gain = pennies(total - h.amount!), on = slashDay(toSheetDay(day))
+      const did = extend ? `Extended ${on}${until === '' ? '' : ` to ${slashDay(until as number)}`}` : shut ? `Closed ${on}` : `Closed ${on}, moved to ${target ? who(target) : `${text(got.Institute)}, ${text(got.Account)}`}`
+      if (typeof old !== 'number') put(h, 'Notes', 'Notes', 'text', [text(old), did + (gain > 0 ? `, with ${moneyExact(gain, true)} interest` : '')].filter(Boolean).join('. '))
+      stamp(h)
+      if (target) {
+        receive(target, stays)
+        if ('rate' in got && !same(rate, target.rate)) put(target, 'Fixed Interest', `${target.account}: interest rate (%)`, 'percent', rate)
+        if (term === NONE || until !== '') put(target, 'Maturing', `${target.account}: matures on`, 'date', until)
+      }
+      if (rest && spare) receive(spare, rest)
+
+      const goes = shut ? [undefined] : [...(extend ? [] : [fresh ? h : target]), ...(rest ? [spare] : [])]
+      const early = h.matures != null && h.matures > day
+      const full = (x: Holding, value: number) => isCash(x) && !/^NS&I/i.test(x.institute) && value > FSCS_LIMIT
+      const over = extend ? full(h, stays) : fresh ? full({ ...h, institute: text(got.Institute) }, stays) : !!target && full(target, target.amount! + stays)
+      const warn = [
+        early && `This account does not mature until ${showDay(h.matures!)}. Save this once the bank has confirmed it.`,
+        (shut ? total : spare ? 0 : rest) > 0 && `This lowers your total wealth, because ${moneyExact(shut ? total : rest, true)} is not added to another account.`,
+        (over || (spare && full(spare, spare.amount! + rest))) && `An account would hold more than ${moneyBox(FSCS_LIMIT)}, the most that is protected for each person with each bank.`,
+        h.type === 'ISA' && goes.some((x) => x?.type !== 'ISA') && 'Money taken out of an ISA usually stops being tax-free. To keep it tax-free, ask the new provider for an ISA transfer.',
+        (total < h.amount! || total > h.amount! * 1.5) && `The total paid out is ${total < h.amount! ? 'less' : 'much more'} than the ${moneyExact(h.amount!, true)} in the sheet. Check it.`,
+      ].filter(Boolean).join(' ')
+      const { insertAt } = made ?? {}
+      const all = [...cells.map((c) => (insertAt != null && c.row >= insertAt ? { ...c, row: c.row + 1 } : c)), ...(made?.cells ?? [])]
+      const touched = [h, target, rest ? spare : undefined].filter((x) => !!x)
+      const names = (row: number) => ID.map((n) => ({ row, col: col(n), value: raw[PORTFOLIO][row][col(n)] ?? '' }))
+      const rows = [...new Set([...touched.map((x) => x.row), ...(insertAt == null ? [] : [made!.last])])]
       return {
-        title: `Close ${who(h)}`, tab: PORTFOLIO, reason: 'Account matured or closed', cells,
-        anchors: [...[h, ...(to ? [to] : [])].flatMap((x) => ID.map((n) => ({ row: x.row, col: col(n), value: raw[PORTFOLIO][x.row][col(n)] ?? '' }))), ...headings(head, cells)],
-        warn: to ? undefined : 'This lowers your total wealth, because the money is not added to another account.',
+        title: `${extend ? 'Extend' : shut ? 'Close' : 'Move'} ${who(h)}`, tab: PORTFOLIO, reason: extend ? 'Fixed term extended' : shut ? 'Account matured or closed' : 'Account matured, money moved', cells: all, insertAt,
+        anchors: [...rows.flatMap(names), ...headings(head, all)], warn: warn || undefined,
       }
     },
   }
@@ -189,9 +295,33 @@ export function closeForm(raw: RawSheet, sheet: Sheet, h: Holding, day: Day): Fo
 const unique = (list: string[]) => [...new Set(list.filter(Boolean))].sort()
 const pairs = (list: string[]) => unique(list).map((x): [string, string] => [x, x])
 
-export function accountForm(raw: RawSheet, sheet: Sheet, day: Day): Form {
+/** The cells of a new account, and where its row goes. */
+function newRow(raw: RawSheet, sheet: Sheet, fields: Field[], got: Record<string, Cell>, day: Day) {
   const { col, head } = portfolio(raw)
   const rows = raw[PORTFOLIO]
+  const own = sheet.holdings.map((h) => h.row)
+  const last = Math.max(...own)
+  let row = rows.findIndex((r, i) => i > Math.min(...own) && i < last && r.slice(0, head.cells.length).every(blank))
+  // A new row goes just above the last account, so sums over the whole list still cover it.
+  const insertAt = row < 0 ? last : undefined
+  if (row < 0) row = last
+  const cells: CellEdit[] = fields.filter((f) => col(f.id) >= 0 && !blank(got[f.id])).map((f) => ({ row, col: col(f.id), label: f.label, kind: f.kind, before: '', after: got[f.id] }))
+  const cell = (n: string) => a1(row, col(n))
+  const sums: [string, string[], () => string][] = [
+    ['Annual Income', ['Amount', 'Fixed Interest'], () => `=${cell('Amount')}*${cell('Fixed Interest')}`],
+    ['Annual Potential', ['Amount', 'Potential Interest'], () => `=${cell('Amount')}*${cell('Potential Interest')}`],
+    ['Gain', ['Amount', 'Paid in'], () => `=IF(${cell('Paid in')}="",,${cell('Amount')}-${cell('Paid in')})`],
+  ]
+  for (const [n, uses, make] of sums) if ([n, ...uses].every((x) => col(x) >= 0)) cells.push({ row, col: col(n), label: n, kind: 'formula', before: '', after: make(), silent: true })
+  if (col('Last updated') >= 0) cells.push({ row, col: col('Last updated'), label: 'Last updated', kind: 'date', before: '', after: toSheetDay(day), silent: true })
+  // Google copies some formulas from the row above into a new table row, so every other column is written as empty.
+  head.cells.forEach((name, c) => { if (name && !cells.some((x) => x.col === c)) cells.push({ row, col: c, label: name, kind: 'text', before: '', after: '', silent: true }) })
+  cells.sort((a, b) => a.col - b.col)
+  return { row, last, insertAt, cells }
+}
+
+export function accountForm(raw: RawSheet, sheet: Sheet, day: Day): Form {
+  const { col, head } = portfolio(raw)
   const choose = (list: string[]): [string, string][] => [['', 'Choose'], ...pairs(list)]
   const fields: Field[] = [
     { id: 'Institute', label: 'Bank or provider', kind: 'text', value: '', required: true, suggest: unique(sheet.holdings.map((h) => h.institute)) },
@@ -211,27 +341,10 @@ export function accountForm(raw: RawSheet, sheet: Sheet, day: Day): Form {
       const got = Object.fromEntries(fields.map((f) => [f.id, clean(f, typed[f.id])]))
       const match = (h: Holding) => (['institute', 'account', 'type', 'holder'] as const).every((k, i) => h[k].toLowerCase() === text(got[ID[i]]).toLowerCase())
       if (sheet.holdings.some(match)) throw new FormProblem('The sheet already has this account. Update that one, or give this one a different name.')
-      const own = sheet.holdings.map((h) => h.row)
-      const last = Math.max(...own)
-      let row = rows.findIndex((r, i) => i > Math.min(...own) && i < last && r.slice(0, head.cells.length).every(blank))
-      // A new row goes just above the last account, so sums over the whole list still cover it.
-      const insertAt = row < 0 ? last : undefined
-      if (row < 0) row = last
-      const cells: CellEdit[] = fields.filter((f) => col(f.id) >= 0 && !blank(got[f.id])).map((f) => ({ row, col: col(f.id), label: f.label, kind: f.kind, before: '', after: got[f.id] }))
-      const cell = (n: string) => a1(row, col(n))
-      const sums: [string, string[], () => string][] = [
-        ['Annual Income', ['Amount', 'Fixed Interest'], () => `=${cell('Amount')}*${cell('Fixed Interest')}`],
-        ['Annual Potential', ['Amount', 'Potential Interest'], () => `=${cell('Amount')}*${cell('Potential Interest')}`],
-        ['Gain', ['Amount', 'Paid in'], () => `=IF(${cell('Paid in')}="",,${cell('Amount')}-${cell('Paid in')})`],
-      ]
-      for (const [n, uses, make] of sums) if ([n, ...uses].every((x) => col(x) >= 0)) cells.push({ row, col: col(n), label: n, kind: 'formula', before: '', after: make(), silent: true })
-      if (col('Last updated') >= 0) cells.push({ row, col: col('Last updated'), label: 'Last updated', kind: 'date', before: '', after: toSheetDay(day), silent: true })
-      // Google copies some formulas from the row above into a new table row, so every other column is written as empty.
-      head.cells.forEach((name, c) => { if (name && !cells.some((x) => x.col === c)) cells.push({ row, col: c, label: name, kind: 'text', before: '', after: '', silent: true }) })
-      cells.sort((a, b) => a.col - b.col)
+      const { last, insertAt, cells } = newRow(raw, sheet, fields, got, day)
       return {
         title: `Add ${text(got.Institute)}, ${text(got.Account)}`, tab: PORTFOLIO, reason: 'New account', cells, insertAt, whole: true,
-        anchors: [...headings(head, cells), ...(insertAt == null ? [] : ID.map((n) => ({ row: last, col: col(n), value: rows[last][col(n)] ?? '' })))],
+        anchors: [...headings(head, cells), ...(insertAt == null ? [] : ID.map((n) => ({ row: last, col: col(n), value: raw[PORTFOLIO][last][col(n)] ?? '' })))],
       }
     },
   }
@@ -391,12 +504,11 @@ export function paperForm(raw: RawSheet, name: string, who: string): Form | null
 
 /** The same cells put back as they were. */
 export function undo(c: Change): Change {
-  const heads = Math.min(...c.anchors.map((a) => a.row))
   return {
     title: `Undo: ${c.title}`, tab: c.tab, reason: 'Undone in the app', whole: c.whole,
     cells: c.cells.map((x) => ({ ...x, before: x.after, after: x.before })),
-    // Rows below a new row have moved, so only the headings above it are compared.
-    anchors: c.insertAt == null ? c.anchors : c.anchors.filter((a) => a.row === heads),
+    // Rows from the new one down have moved by one. The emptied row stays, ready for the next new account.
+    anchors: c.anchors.map((a) => (c.insertAt != null && a.row >= c.insertAt ? { ...a, row: a.row + 1 } : a)),
   }
 }
 
@@ -410,9 +522,9 @@ export const rowsOf = (c: Change) => [...new Set([...c.cells, ...c.anchors].map(
 /** What no longer matches the last reading. The change may only be written when this is empty. */
 export function differences(c: Change, look: Look): Difference[] {
   const out: Difference[] = c.anchors.filter((a) => !same(a.value, look(a.row, a.col).value)).map((a) => ({ label: `Cell ${a1(a.row, a.col)}`, kind: 'text', read: a.value, now: look(a.row, a.col).value }))
-  if (c.insertAt != null) return out
   for (const x of c.cells) {
-    const live = look(x.row, x.col)
+    if (x.row === c.insertAt) continue // not there yet
+    const live = look(c.insertAt != null && x.row > c.insertAt ? x.row - 1 : x.row, x.col)
     if (x.kind === 'formula' ? squash(live.formula) !== squash(x.before) : live.formula || !same(x.before, live.value)) out.push({ label: x.label, kind: x.kind, read: x.before, now: live.formula || live.value })
   }
   return out

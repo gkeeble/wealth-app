@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { daysAway, money, moneyChange, pct, quiet, showDay, today, type Day } from '../core/format'
 import type { Sheet } from '../core/sheet'
-import { accountForm, canClose, closeForm, confirmForm, dividendForm, holdingForm, pensionForm } from '../core/edit'
+import { accountForm, canClose, confirmForm, dividendForm, holdingForm, maturityForm, pensionForm } from '../core/edit'
 import { actions, useStore } from '../core/store'
 import { kindOf, byMaturity, chartGroups, dividendTotals, growthSteps, holders, totalOf, trend, trendOf, valueHoldings, type Valued } from '../core/wealth'
 import { Donut, PaidIn } from './charts'
@@ -37,7 +37,7 @@ function Detail({ h, sheet, day, show }: { h: Valued; sheet: Sheet; day: Day; sh
       {new Set(points.map((p) => Math.round(p.value))).size > 1 && <Trend points={points} show={show} />}
       <dl>{facts.map(([k, v]) => <div class="split line"><dt class="mu">{k}</dt><dd>{v}</dd></div>)}</dl>
       {sellable([h], sheet) && <div><button onClick={openSale}>Plan a sale</button></div>}
-      {raw && <div class="acts"><Edit label="Update" make={() => holdingForm(raw, h, day)} />{canClose(raw, h) && <Edit label="It matured or closed" make={() => closeForm(raw, sheet, h, day)} />}</div>}
+      {raw && <div class="acts"><Edit label="Update" make={() => holdingForm(raw, h, day)} />{canClose(raw, h) && <Edit label="It matured or closed" make={() => maturityForm(raw, sheet, h, day)} />}</div>}
     </div>
   )
 }
