@@ -8,8 +8,8 @@ const SAYS = { plan: 'Changes this plan', every: 'Changes every plan', here: 'On
 export const Reach = ({ to }: { to: keyof typeof SAYS }) => <span class={`tag reach ${to}`}>{SAYS[to]}</span>
 
 /** A section that stays closed until it is wanted, with a line that says what it holds. */
-export function Fold({ help, title, says, reach, children }: { help: HelpId; title: string; says: string; reach?: keyof typeof SAYS; children: ComponentChildren }) {
-  const [open, setOpen] = useState(false), id = useId()
+export function Fold({ help, title, says, reach, start = false, children }: { /** Open from the start, when a link asks for it. */ start?: boolean; help: HelpId; title: string; says: string; reach?: keyof typeof SAYS; children: ComponentChildren }) {
+  const [open, setOpen] = useState(start), id = useId()
   return (
     <section class="card group fold"><div class="bar-row"><button aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
       <span class="says"><span class="row"><h2>{title}</h2>{reach && <Reach to={reach} />}</span><span class="mu sm">{says}</span></span><Turn /></button><Ask id={help} /></div>

@@ -56,6 +56,47 @@ async function walk(browser, name, options) {
     await button('Look around with made-up figures').click()
     await page.getByText('Show values').first().click()
     await look('overview')
+    // Each line in a widget opens the thing it names, in sight.
+    const follow = async (widget, line, expect, where) => {
+      if (!(await page.getByRole('heading', { name: 'Overview', exact: true }).count())) await tool('Overview')
+      await page.locator('main section.card').filter({ has: page.getByRole('heading', { name: widget, exact: true }) }).getByRole('button', { name: line }).first().click()
+      const to = expect()
+      await to.waitFor(); await page.waitForTimeout(300)
+      if (await to.evaluate((e) => { const r = e.getBoundingClientRect(); return r.top < 0 || r.top > innerHeight - 90 })) bad(`${widget} opened out of sight`)
+      if (where) await page.screenshot({ path: `${OUT}/${name}-from-${where}.png` })
+    }
+    const opened = (bank) => () => page.locator('.holdings tr').filter({ hasText: bank }).locator('button[aria-expanded=true]')
+    await follow('Savings maturing', /140 days/, opened('Bank C'), 'maturing')
+    await button('Income').click(); await button('Holdings').click()
+    if (await page.locator('.holdings button.link[aria-expanded=true]').count()) bad('the maturing account opened again after moving away')
+    await follow('Values to update', /No date/, opened('Bank C'))
+    await follow('Growth on what you paid in', /Growth VCT/, opened('Fund house H'))
+    await follow('Coming up', /Tax return due/, () => page.locator('.event').filter({ hasText: 'Tax return due' }), 'coming-up')
+    if (await page.locator('.event').count() !== 1) bad('Coming up did not open on one day')
+    await tool('Overview'); await page.locator('main section.card').filter({ has: page.getByRole('heading', { name: 'Coming up', exact: true }) }).getByRole('button', { name: /Show all/ }).click()
+    // The last date is over a year away, where the calendar leaves out most official dates.
+    const last = page.locator('main section.card').filter({ has: page.getByRole('heading', { name: 'Coming up', exact: true }) }).locator('button.tap').last()
+    const lastTitle = await last.locator('strong').textContent()
+    await last.click(); await page.locator('.event').filter({ hasText: lastTitle }).waitFor()
+    await follow('Where it is', /^Pension/, () => button('Showing Pension. Show everything'), 'where-it-is')
+    await follow('By owner', /^Sam/, () => page.locator('[aria-label="Whose wealth"] button[aria-pressed=true]').filter({ hasText: 'Sam' }))
+    await follow('Passive income', /^VCT dividends/, () => page.getByRole('heading', { name: 'VCT dividends' }))
+    await follow('Tax return', /^Sam/, () => page.locator('[aria-label="Whose return"] button[aria-pressed=true]').filter({ hasText: 'Sam' }))
+    // The widgets that wait in the library.
+    await tool('Overview'); await button('Edit widgets').click()
+    for (const w of ['Largest holdings', 'Money coming free', 'Savings rates', 'Income if nothing is renewed', 'VCT', 'Gifts and the seven-year rule', 'Pensions still to come', 'Ways to pay less tax', 'Savings protection by bank']) await button(`Add ${w}`).click()
+    await button('Done').click(); await look('overview-more')
+    await follow('Largest holdings', /Workplace pension/, opened('Provider E'))
+    await follow('Money coming free', /One-year fixed/, opened('Bank B'))
+    await follow('Savings rates', /Easy access/, opened('Bank A'))
+    await tool('Overview')
+    await page.locator('main section.card').filter({ has: page.getByRole('heading', { name: 'Income if nothing is renewed', exact: true }) }).getByRole('button', { name: new RegExp(`^${new Intl.DateTimeFormat('en-GB', { month: 'short' }).format(Date.now() + 12 * 86_400_000)}:`) }).click()
+    await follow('Income if nothing is renewed', /One-year fixed/, opened('Bank B'))
+    await follow('VCT', 'Open the VCT', opened('Fund house H'))
+    await follow('Pensions still to come', /Alex/, () => page.getByRole('heading', { name: 'Pensions that pay an income' }))
+    await follow('Ways to pay less tax', /a year/, () => page.locator('.pick.on[aria-expanded=true]'), 'ways')
+    await follow('Savings protection by bank', /Bank C/, () => page.locator('tr.here').filter({ hasText: 'Bank C' }), 'bank')
+    await tool('Calendar'); await button('One-year fixed matures').first().click(); await opened('Bank B')().waitFor()
     await tool('Portfolio'); await look('holdings')
     await button('Income').click(); await look('income')
     await button('Risk').click(); await look('risk')
@@ -110,6 +151,8 @@ async function walk(browser, name, options) {
     const [file] = await Promise.all([page.waitForEvent('download'), button('Save the record').click()])
     if (!readFileSync(await file.path(), 'utf8').includes('Living costs,Total,45000.00')) bad('the saved record is missing its figures')
     await look('inheritance')
+    const gift = page.locator('.fold .pick[aria-expanded=true]')
+    await follow('Gifts and the seven-year rule', /days|years|months/, () => gift, 'gift')
     await page.getByRole('button', { name: /^See (what is missing|how this)/ }).click()
     await page.getByRole('heading', { name: 'Your home and family' }).waitFor(); await look('details')
     await button('Compare').click(); await look('compare')
@@ -207,6 +250,9 @@ async function twoDevices(browser) {
     }
     await press(phone, 'Inheritance')
     await refresh(mac)
+    // A second refresh soon after the first must still say that it worked.
+    await mac.waitForTimeout(3_600); await press(mac, 'Refresh'); await mac.waitForTimeout(1_200)
+    if (!(await mac.getByText('Up to date.').count())) problems.push('two devices: a second refresh lost its message')
     // Opened again and not signed in: what is typed waits, the app says so, and one press sends it.
     await phone.reload()
     await phone.locator('[name=password]').fill('a made-up passphrase')
@@ -309,7 +355,7 @@ async function twoDevices(browser) {
     console.log('two devices: walked through')
   } catch (e) {
     await Promise.all(pages.map((p, i) => p.screenshot({ path: `${OUT}/two-devices-stopped-${i}.png` }).catch(() => {})))
-    problems.push(`two devices: stopped: ${e.message.split('\n').slice(0, 4).join(' ')}`)
+    problems.push(`two devices: stopped: ${e.message.split('\n').slice(0, 4).join(' ')} ${e.stack.match(/browsers\.mjs:\d+/g)?.join(', ') ?? ''}`)
   }
 }
 

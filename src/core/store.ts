@@ -41,6 +41,9 @@ export interface Made { at: number; change: Change; undone?: boolean }
 
 export interface Sharer extends google.Person { shared?: string }
 
+/** One thing a link asks for: an account, a type or source of money, a person, a bank, a day, an idea, a gift or the pensions. */
+export interface Aim { account?: string; group?: string; source?: string; owner?: string; bank?: string; day?: number; way?: string; gift?: number; pensions?: true }
+
 export interface State {
   phase: 'new' | 'locked' | 'open'
   linked: boolean
@@ -58,6 +61,8 @@ export interface State {
   tool: string
   /** The part of a tool to open first, when a link asks for one. */
   part: string
+  /** What a link asked to see. Used once: moving to another view clears it. */
+  aim: Aim
   /** Goes up when a view has to be drawn afresh. */
   visit: number
   vault: Vault
@@ -73,7 +78,7 @@ const LOCK_AFTER = 10 * 60_000
 
 let state: State = {
   phase: vaultExists() ? 'locked' : 'new',
-  linked: true, demo: false, show: false, busy: '', problem: '', notice: '', undoable: 0, updateReady: false, needsSheet: false, tool: 'overview', part: '', visit: 0,
+  linked: true, demo: false, show: false, busy: '', problem: '', notice: '', undoable: 0, updateReady: false, needsSheet: false, tool: 'overview', part: '', aim: {}, visit: 0,
   vault: emptyVault(), sheet: null, trial: {}, people: null,
 }
 let key: Key | null = null
@@ -144,6 +149,8 @@ function noticed(next: (l: Learning) => Learning) {
   if (now !== was) void keep({ app: { ...state.vault.app, learn: now }, unsaved: true })
 }
 let started = false
+/** The timer that takes “Up to date.” away. */
+let clearing: number | undefined
 function firstOpened(tool: string) {
   if (started) return
   started = true
@@ -234,8 +241,17 @@ export const actions = {
     if (tool !== 'settings' && tool !== 'overview') firstOpened(tool)
     actions.saw(tool, part)
   },
+  /** Opens a view at one thing in it. Only the visit is noted, never which thing. */
+  openAt(tool: string, part: string, aim: Aim) {
+    actions.open(tool, part)
+    set({ aim })
+  },
+  openAccount: (account: string) => actions.openAt('portfolio', '', { account }),
   /** Notes that a view was opened today, for suggestions. Holds no amounts. */
-  saw: (tool: string, part = '') => noticed((l) => sawView(l, part ? `${tool}/${part}` : tool, today())),
+  saw(tool: string, part = '') {
+    set({ aim: {} })
+    noticed((l) => sawView(l, part ? `${tool}/${part}` : tool, today()))
+  },
   dismiss: () => set({ problem: '', notice: '', undoable: 0 }),
 
   create: (passphrase: string) => task('Setting up', async () => {
@@ -306,7 +322,9 @@ export const actions = {
     }
     await saveSettings()
     set({ notice: 'Up to date.' })
-    setTimeout(() => { if (state.notice === 'Up to date.') set({ notice: '' }) }, 4000)
+    // Each refresh gets its full time. The timer of an earlier one would take this message away early.
+    clearTimeout(clearing)
+    clearing = window.setTimeout(() => { if (state.notice === 'Up to date.') set({ notice: '' }) }, 4000)
   }),
 
   /** Signs in, then sends the changes made here and brings in those from other devices. */

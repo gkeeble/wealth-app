@@ -39,31 +39,31 @@ export const yearlyTotal = (streams: Stream[]) => sum(streams, (s) => s.yearly)
 
 const monthStart = (day: Day, by: number) => { const d = new Date(day * 86_400_000); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + by, 1) / 86_400_000 }
 
-export interface MonthOf { month: Day; value: number; parts: { name: string; value: number; day: Day }[] }
+export interface MonthOf { month: Day; value: number; parts: { name: string; value: number; day: Day; /** The key of the account, where it is one. */ account?: string }[] }
 
 /** What matures in each of the next 12 months, this one included. */
 export function maturingByMonth(items: Valued[], day: Day): MonthOf[] {
   return Array.from({ length: 12 }, (_, i) => {
     const from = monthStart(day, i), next = monthStart(day, i + 1)
-    const parts = items.filter((h) => h.value > 0 && h.matures != null && h.matures >= Math.max(from, day) && h.matures < next).sort((a, b) => a.matures! - b.matures!).map((h) => ({ name: h.account, value: h.value, day: h.matures! }))
+    const parts = items.filter((h) => h.value > 0 && h.matures != null && h.matures >= Math.max(from, day) && h.matures < next).sort((a, b) => a.matures! - b.matures!).map((h) => ({ name: h.account, value: h.value, day: h.matures!, account: h.key }))
     return { month: from, value: sum(parts, (p) => p.value), parts }
   })
 }
 
 /** The yearly amount still coming in at the end of each month if no fixed account is renewed. */
-export function ifNotRenewed(streams: Stream[], day: Day) {
+export function ifNotRenewed(streams: Stream[], day: Day): MonthOf[] {
   return Array.from({ length: 12 }, (_, i) => {
     const from = monthStart(day, i), next = monthStart(day, i + 1)
     return {
       month: from,
       value: yearlyTotal(streams.filter((s) => s.ends == null || s.ends >= next)),
-      parts: streams.filter((s) => s.ends != null && s.ends >= from && s.ends < next).map((s) => ({ name: s.name, value: s.yearly, day: s.ends! })),
+      parts: streams.filter((s) => s.ends != null && s.ends >= from && s.ends < next).map((s) => ({ name: s.name, value: s.yearly, day: s.ends!, account: s.key })),
     }
   })
 }
 
 /** Dividends that arrived in each of the last 12 months, this one included. */
-export function dividendsByMonth(sheet: Sheet, streams: Stream[], day: Day) {
+export function dividendsByMonth(sheet: Sheet, streams: Stream[], day: Day): MonthOf[] {
   const names = new Set(streams.map((s) => s.key))
   return Array.from({ length: 12 }, (_, i) => {
     const from = monthStart(day, i - 11), next = monthStart(day, i - 10)

@@ -6,7 +6,7 @@ import { inForce } from '../core/learn'
 import { actions, choicesOf, useStore } from '../core/store'
 import { sum, valueHoldings } from '../core/wealth'
 import { Mark } from './charts'
-import { Pills } from './parts'
+import { Pills, useArrive } from './parts'
 import { Title } from './help'
 
 const KINDS: DateKind[] = ['Savings', 'Tax', 'Investments', 'Gifts', 'Other']
@@ -20,8 +20,7 @@ const monthOf = (day: number) => new Date(day * MS).toISOString().slice(0, 7)
 export function Calendar() {
   const s = useStore()
   const [kind, setKind] = useState<'' | DateKind>('')
-  const [month, setMonth] = useState('')
-  const [picked, setPicked] = useState<number | null>(null)
+  const [asked] = useState(s.aim.day), here = useArrive<HTMLElement>()
   const [old, setOld] = useState(false)
   const [adding, setAdding] = useState(false)
   const day = today()
@@ -30,8 +29,10 @@ export function Calendar() {
   const start = new Date(day * MS)
   const months = Array.from({ length: 12 }, (_, i) => Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + i, 1) / MS)
   const nextYear = Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 12, 1) / MS
+  const [month, setMonth] = useState(asked == null ? '' : asked >= nextYear ? 'later' : monthOf(asked))
+  const [picked, setPicked] = useState<number | null>(asked ?? null)
   const found = entries(sheet, valueHoldings(sheet, s.vault.lastGood), own, day, day + 366 * 10, inForce(s.vault.app.learn, 'remind', day).map(Number), s.vault.app.done, LOOK_BACK)
-    .filter((e) => e.day < nextYear || e.source !== 'GOV.UK' && e.source !== 'End of the tax year')
+    .filter((e) => e.day < nextYear || e.day === asked || e.source !== 'GOV.UK' && e.source !== 'End of the tax year')
   const ticked = (e: Entry) => isTicked(s.vault.app.done, doneKey(e))
   const ofKind = found.filter((e) => !kind || e.kind === kind)
   const complete = ofKind.filter(ticked)
@@ -66,7 +67,7 @@ export function Calendar() {
   const kinds = (items: Entry[]) => KINDS.filter((k) => items.some((e) => e.kind === k))
   const row = (e: Entry) => (
     <div key={doneKey(e)} class={ticked(e) ? 'line event ticked' : 'line event'}><label class="tick"><input type="checkbox" checked={ticked(e)} aria-label={`${e.title}, ${showDay(e.day)}: complete`} onChange={(ev) => actions.setDone(doneKey(e), ev.currentTarget.checked)} /></label><strong class="when">{showDay(e.day)}</strong>
-      <div><strong>{e.title}</strong><p class="mu sm">{[e.holder, e.value != null && (e.pays ? moneyExact : money)(e.value, s.show), ticked(e) ? `completed ${showDay(today(new Date(s.vault.app.done![doneKey(e)].at)))}` : daysAway(e.day, day)].filter(Boolean).join(', ')}</p>{!ticked(e) && e.day < day && <span class="tag">Not marked complete</span>}</div>
+      <div><strong>{e.account ? <button class="link" onClick={() => actions.openAccount(e.account!)}>{e.title}</button> : e.title}</strong><p class="mu sm">{[e.holder, e.value != null && (e.pays ? moneyExact : money)(e.value, s.show), ticked(e) ? `completed ${showDay(today(new Date(s.vault.app.done![doneKey(e)].at)))}` : daysAway(e.day, day)].filter(Boolean).join(', ')}</p>{!ticked(e) && e.day < day && <span class="tag">Not marked complete</span>}</div>
       <span class="mu sm"><Mark kind={e.kind} />{e.kind}<br />{e.link ? <a href={e.link} target="_blank" rel="noreferrer">{e.source}</a> : e.source}</span>
       {e.own && <button aria-label={`Remove ${e.title}`} onClick={() => actions.setDates(own.filter((o) => o.id !== e.id))}>Remove</button>}</div>
   )
@@ -88,7 +89,7 @@ export function Calendar() {
             {monthDays(open).map((d) => { if (d == null) return <span />; const found = list.filter((e) => e.day === d); const n = new Date(d * MS).getUTCDate(); return found.length
               ? <button key={d} class={picked === d ? 'has on' : 'has'} aria-pressed={picked === d} aria-label={`${showDay(d)}: ${found.map((e) => e.title).join(', ')}`} title={found.map((e) => e.title).join(', ')} onClick={() => { setPicked(picked === d ? null : d); setMonth(monthOf(open)) }}>{n}<span class="marks">{kinds(found).map((k) => <Mark kind={k} />)}</span></button>
               : <span key={d} class={d === day ? 'now' : d < day ? 'mu' : ''}>{n}</span> })}</div></section>
-        <section class="card stack w3"><div class="head"><Title help="c-list">{picked != null ? showDay(picked) : month === 'later' ? 'After the next 12 months' : month ? longMonth.format(open * MS) : 'Everything coming up'}</Title>
+        <section class="card stack w3" ref={asked == null ? undefined : here}><div class="head"><Title help="c-list">{picked != null ? showDay(picked) : month === 'later' ? 'After the next 12 months' : month ? longMonth.format(open * MS) : 'Everything coming up'}</Title>
           {month && <button onClick={() => { setMonth(''); setPicked(null) }}>Show everything</button>}</div>
           <div class="scroll">{shown.length ? shown.map(row) : <p class="mu">Nothing due. Pick another month or type.</p>}</div>
           {complete.length > 0 && <div class="stack tight"><div><button aria-expanded={old} onClick={() => setOld(!old)}>{old ? 'Hide' : 'Show'} {complete.length} completed</button></div>{old && <div>{complete.map(row)}</div>}</div>}</section>

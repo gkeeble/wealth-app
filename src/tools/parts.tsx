@@ -1,5 +1,5 @@
 import { createContext, type ComponentChildren } from 'preact'
-import { useContext, useEffect, useState } from 'preact/hooks'
+import { useContext, useEffect, useRef, useState } from 'preact/hooks'
 import { money, moneyBox, pct, readMoney, typedMoney } from '../core/format'
 import { heightNow, type Reach } from '../core/size'
 
@@ -39,6 +39,13 @@ export function MoneyBox({ value, done, placeholder }: { value: number | null; d
     }} />
 }
 
+/** Brings what a link asked for into sight, once, when the view opens. Put the ref on it. */
+export function useArrive<T extends HTMLElement>() {
+  const here = useRef<T>(null)
+  useEffect(() => { here.current?.focus({ preventScroll: true }); here.current?.scrollIntoView({ block: 'start' }) }, [])
+  return here
+}
+
 export function Pills<T extends string>({ label, options, value, pick }: { label: string; options: readonly (readonly [T, ComponentChildren])[]; value: T; pick: (v: T) => void }) {
   return (
     <div class="row" role="group" aria-label={label}>
@@ -51,11 +58,12 @@ export const Owners = ({ names, value, pick }: { names: string[]; value: string;
   <Pills label="Whose wealth" value={value} pick={pick} options={[...names.map((n) => [n, n] as const), ['', 'Both'] as const]} />
 )
 
-export const Bars = ({ rows, show }: { rows: { name: string; value: number; share?: number }[]; show: boolean }) => (
-  <>{rows.map((r) => (
-    <div><div class="split"><span>{r.name}</span><span><strong>{money(r.value, show)}</strong> {r.share != null && <span class="mu">{pct(r.share)}</span>}</span></div>
-      <div class="bar" style={{ width: `${(Math.abs(r.value) / Math.abs(rows[0].value)) * 100}%` }} /></div>
-  ))}</>
+export const Bars = ({ rows, show, open }: { rows: { name: string; value: number; share?: number }[]; show: boolean; open?: (name: string) => void }) => (
+  <>{rows.map((r) => {
+    const body = <><div class="split"><span>{r.name}</span><span><strong>{money(r.value, show)}</strong> {r.share != null && <span class="mu">{pct(r.share)}</span>}</span></div>
+      <div class="bar" style={{ width: `${(Math.abs(r.value) / Math.abs(rows[0].value)) * 100}%` }} /></>
+    return open ? <button class="tap plain" onClick={() => open(r.name)}>{body}</button> : <div>{body}</div>
+  })}</>
 )
 
 /** Lets a widget's list or chart say how short and how tall it can go, and take the height chosen for it. */
@@ -66,13 +74,14 @@ export function useFit(by: Reach['by'], min: number, max: number, start: number)
   return { chosen: fit?.h != null, now: heightNow(fit?.h, { by, min, max, start }) }
 }
 
-export function Few<T>({ rows, draw, empty }: { rows: T[]; draw: (t: T) => ComponentChildren; empty: string }) {
+/** A short list. With `open`, each whole line is a button. */
+export function Few<T>({ rows, draw, empty, open }: { rows: T[]; draw: (t: T) => ComponentChildren; empty: string; open?: (t: T) => void }) {
   const [all, setAll] = useState(false)
   const most = Math.min(rows.length, 20), { now: few } = useFit('rows', Math.min(2, most), most, Math.min(4, most))
   useEffect(() => setAll(false), [few])
   if (!rows.length) return <p class="mu">{empty}</p>
   return (
-    <div>{(all ? rows : rows.slice(0, few)).map((r) => <div class="line split">{draw(r)}</div>)}
+    <div>{(all ? rows : rows.slice(0, few)).map((r) => open ? <button class="line split tap" onClick={() => open(r)}>{draw(r)}</button> : <div class="line split">{draw(r)}</div>)}
       {rows.length > few && <button onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button>}</div>
   )
 }
