@@ -2,6 +2,7 @@ import { exampleRate, riseOf, survivorShare, type Annuity } from './annuity'
 import type { Day } from './format'
 import { basisOf } from './pay'
 import type { Sheet } from './sheet'
+import type { SpareFacts } from './spare'
 import { bandsFor, estateTax, homeBandPassed, personalTax, RULES, type Gift } from './tax'
 import type { Valued } from './wealth'
 
@@ -36,7 +37,7 @@ export interface Plan {
   care?: { who: string[]; years: number; yearly: number }
 }
 /** Things the sheet does not hold. Birth is the month only, because the app needs no more. */
-export interface Facts {
+export interface Facts extends SpareFacts {
   born: Record<string, string>
   pay: Record<string, number>
   paidIn: Record<string, number>

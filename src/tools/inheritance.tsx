@@ -10,6 +10,7 @@ import { Edit } from './edit'
 import { Pills } from './parts'
 import { Amount, Slide, type PlanView } from './planning'
 import { Ask, Title } from './help'
+import { SpareIncome } from './spare'
 
 const CHANGE = Date.UTC(2027, 3, 6) / 86_400_000
 
@@ -68,6 +69,7 @@ export function Inheritance({ v }: { v: PlanView }) {
           <Slide help="k-heirs" label="Income Tax your family would pay on an inherited pension" value={facts.heirRate * 100} min={0} max={45} step={5} say={pct(facts.heirRate).replace('.0', '')} set={(n, keep) => { if (keep) setFacts({ heirRate: n / 100 }) }} />
           <p class="mu sm">Gifts are part of the plan, so see “End of this plan” for their effect. A gift counts for seven years. Family pay Income Tax on an inherited pension when the owner died at 75 or over.</p></section>
       </div>
+      <SpareIncome v={v} />
       <Gifts v={v} />
       <section class="card stack"><Title help="h-home">Your home and debts</Title>
         <div class="fields"><Amount label="Home value today" hint={facts.home == null && sheet.home != null ? '(from your sheet)' : ''} value={homeValue} show={show} set={(n) => setFacts({ home: n })} /><Amount label="Mortgage and other debts" value={facts.debts} show={show} set={(n) => setFacts({ debts: n ?? 0 })} />
