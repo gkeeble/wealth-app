@@ -6,7 +6,7 @@ import { exampleRate } from '../src/core/annuity'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { RULEBOOK, rulesDue } from '../src/core/rules'
 import { findHelp, HELP, placeOf, topicOf, WORDS, type HelpId } from '../src/core/help'
-import { heightNow, nearestWidth, nextWidth } from '../src/core/size'
+import { heightNow, nearestWidth, nextWidth, meterEnd } from '../src/core/size'
 import { type AppData, emptyAppData, fromShared, merge, migrate, NewerData, SCHEMA, toShare } from '../src/core/appdata'
 import { demoSheet } from '../src/core/demo'
 import { addMonths, HIDDEN, fromSheetDay, money, moneyBox, moneyChange, moneyShort, readMoney, showDay, typedMoney } from '../src/core/format'
@@ -1379,5 +1379,15 @@ describe('planning a sale of company shares', () => {
     const sale = { ...startingSale(), at: 5 }, data = merge({ ...emptyAppData(), sale }, emptyAppData())
     expect(data.sale).toEqual(sale)
     expect(toShare(data, 'A')).not.toHaveProperty('sale')
+  })
+})
+
+describe('limit bars', () => {
+  it('leave room to see the limit, in pounds as well as shares', () => {
+    expect(24_000 / meterEnd(24_000, 120_000)).toBeCloseTo(0.16)
+    expect(120_000 / meterEnd(24_000, 120_000)).toBeCloseTo(0.8)
+    expect(120_000 / meterEnd(150_000, 120_000)).toBeCloseTo(0.64)
+    expect(meterEnd(0.1, 0.9)).toBe(1)
+    expect(meterEnd(0, 0)).toBe(1)
   })
 })

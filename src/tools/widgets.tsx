@@ -190,7 +190,7 @@ export const widgets: Widget[] = [
     const pay = { ...sheet.pay, flexible: taxed?.flexible }, b = basisOf(pay, sheet.choices[pay.holder]), e = earnings(sheet, [pay.holder])[pay.holder]
     const y = allowanceYear(pay, 'this', b.own, b.taxable, e.interest + e.dividends, b.employer, { stay: b.onCash ? 0 : 12, cash: b.cash })
     return (<><div><p class="mid">{y.over > 0 ? `${money(y.over, show)} over` : 'Within the allowance'}</p><p class="mu">{pay.holder}, {y.year}, on an estimate of income{b.onCash ? ', with cash instead of pension from now' : ''}</p></div>
-      <Meter now={y.total} limit={y.allowance} over={y.over > 0} />
+      {show && <Meter now={y.total} limit={y.allowance} over={y.over > 0} />}
       <div>{([['Going in', y.total], ['Allowance', y.allowance], ['Estimated charge', y.charge]] as const).map(([k, n]) => <p class="line split"><span>{k}</span><strong>{money(n, show)}</strong></p>)}</div>
       <div><button onClick={() => actions.open('tax', 'pension')}>Open Pension payments</button></div></>)
   } },
@@ -198,6 +198,6 @@ export const widgets: Widget[] = [
     <><Few rows={waysToSave(sheet, all, peopleIn(all), yearEnd(nextYear(taxYear(day))))} empty="Nothing to suggest from the figures on the sheet." open={(w) => actions.openAt('tax', 'save', { way: w.id })} draw={(w) => <><Name title={w.title} sub={w.kind === 'inheritance' ? 'Inheritance Tax, later' : 'a year'} /><strong>{money(w.saves, show)}</strong></>} />
       <p class="mu sm">Estimates. Do not add them up.</p><div><button onClick={() => actions.open('tax', 'save')}>See how each works</button></div></>) },
   { id: 'banks', title: 'Savings protection by bank', group: 'Tax and risk', about: 'Each person’s total with each bank, against the protection limit.', extra: true, size: 3, wide: [2, 4], body: ({ items, show, risk }) => (
-    <><Few rows={byBank(items, risk)} empty="No savings to check." open={(b) => actions.openAt('portfolio', 'risk', { bank: b.holder + b.bank })} draw={(b) => { const over = b.value > risk.limits.bank; return <div class="full"><div class="split"><Name title={b.bank} sub={b.holder} /><span class={over ? 'tag' : ''}>{money(b.value, show)}{over ? ', over' : ''}</span></div><Meter now={b.value} limit={risk.limits.bank} over={over} /></div> }} />
+    <><Few rows={byBank(items, risk)} empty="No savings to check." open={(b) => actions.openAt('portfolio', 'risk', { bank: b.holder + b.bank })} draw={(b) => { const over = b.value > risk.limits.bank; return <div class="full"><div class="split"><Name title={b.bank} sub={b.holder} /><span class={over ? 'tag' : ''}>{money(b.value, show)}{over ? ', over' : ''}</span></div>{show && <Meter now={b.value} limit={risk.limits.bank} over={over} />}</div> }} />
       <p class="mu sm">Against {money(risk.limits.bank, true)} for each person with each bank. Interest still to be added is not counted. NS&I is left out, because the Treasury backs it in full.</p></>) },
 ]
