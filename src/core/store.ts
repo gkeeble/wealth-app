@@ -69,6 +69,8 @@ export interface State {
 }
 
 const emptyVault = (): Vault => ({ app: emptyAppData(), unsaved: false, lastGood: {} })
+/** Starts `part` when a link asks for one account in Portfolio. */
+export const ACCOUNT = 'account:'
 const LOCK_AFTER = 10 * 60_000
 
 let state: State = {
@@ -233,6 +235,11 @@ export const actions = {
     scrollTo(0, 0)
     if (tool !== 'settings' && tool !== 'overview') firstOpened(tool)
     actions.saw(tool, part)
+  },
+  /** Opens one account among the holdings. Only the visit to Portfolio is noted, never which account. */
+  openAccount(key: string) {
+    actions.open('portfolio')
+    set({ part: ACCOUNT + key })
   },
   /** Notes that a view was opened today, for suggestions. Holds no amounts. */
   saw: (tool: string, part = '') => noticed((l) => sawView(l, part ? `${tool}/${part}` : tool, today())),

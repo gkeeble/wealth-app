@@ -1,8 +1,8 @@
-import { useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { daysAway, money, moneyChange, pct, quiet, showDay, today, type Day } from '../core/format'
 import type { Sheet } from '../core/sheet'
 import { accountForm, canClose, confirmForm, dividendForm, holdingForm, maturityForm, pensionForm } from '../core/edit'
-import { actions, useStore } from '../core/store'
+import { ACCOUNT, actions, useStore } from '../core/store'
 import { kindOf, byMaturity, chartGroups, dividendTotals, growthSteps, holders, totalOf, trend, trendOf, valueHoldings, type Valued } from '../core/wealth'
 import { Donut, PaidIn } from './charts'
 import { Edit } from './edit'
@@ -46,12 +46,15 @@ function Detail({ h, sheet, day, show }: { h: Valued; sheet: Sheet; day: Day; sh
 const saves = (h: Valued) => !!h.rate || h.assetClass === 'Cash savings'
 const pct2 = (v: number) => `${(v * 100).toFixed(2)}%`
 
-function Holdings({ items, everyone, sheet, day, show, owner }: { items: Valued[]; everyone: Valued[]; sheet: Sheet; day: Day; show: boolean; owner: string }) {
+function Holdings({ items, everyone, sheet, day, show, owner, asked }: { items: Valued[]; everyone: Valued[]; sheet: Sheet; day: Day; show: boolean; owner: string; asked: string }) {
   const [group, setGroup] = useState<Group>('kind')
   const [picked, setPicked] = useState('')
   const [range, setRange] = useState<string>('')
   const [order, setSort] = useState<Sort>('value')
-  const [open, setOpen] = useState('')
+  const [open, setOpen] = useState(asked)
+  // A link to one account opens it and brings it into sight, because the list starts below the charts.
+  const wanted = useRef<HTMLButtonElement>(null)
+  useEffect(() => { wanted.current?.focus({ preventScroll: true }); wanted.current?.closest('tr')!.scrollIntoView({ block: 'start' }) }, [])
   const [empty, setEmpty] = useState(false)
   const by = (h: Valued) => (group === 'kind' ? kindOf(h) : h[group]) || 'Not set'
   // Colours come from the whole portfolio, so a group keeps its colour when one person is shown.
@@ -93,7 +96,7 @@ function Holdings({ items, everyone, sheet, day, show, owner }: { items: Valued[
             const paid = cost(h)
             const old = h.updated == null || day - h.updated > sheet.staleAfterDays
             return (<>
-              <tr key={h.key}><th scope="row"><button class="link" aria-expanded={open === h.key} onClick={() => setOpen(open === h.key ? '' : h.key)}>{h.account}</button><span class="mu sm">{h.institute}, {h.type}{h.matures ? `, matures ${showDay(h.matures)}${sort === 'matures' ? ` (${daysAway(h.matures, day).toLowerCase()})` : ''}` : ''}</span>{h.value > 0 && <i class="mini" style={{ width: `${(h.value / largest) * 100}%`, background: colorOf(h) }} />}</th>
+              <tr key={h.key}><th scope="row"><button class="link" ref={h.key === asked ? wanted : undefined} aria-expanded={open === h.key} onClick={() => setOpen(open === h.key ? '' : h.key)}>{h.account}</button><span class="mu sm">{h.institute}, {h.type}{h.matures ? `, matures ${showDay(h.matures)}${sort === 'matures' ? ` (${daysAway(h.matures, day).toLowerCase()})` : ''}` : ''}</span>{h.value > 0 && <i class="mini" style={{ width: `${(h.value / largest) * 100}%`, background: colorOf(h) }} />}</th>
                 <td data-l="Owner">{h.holder}</td>
                 <td data-l="Value" class="n"><strong>{h.missing ? 'Error in sheet' : money(h.value, show)}</strong>{h.standInFrom != null && <span class="mu sm">from {showDay(h.standInFrom)}</span>}</td>
                 <td data-l={saves(h) ? 'Interest' : 'Growth'} class="n">{h.rate ? <>{money(h.value * h.rate, show)} a year<span class="mu sm">{pct2(h.rate)}</span></> : saves(h) ? <span class="mu">No set rate</span> : paid ? <>{moneyChange(h.value - paid, show)}<span class="mu sm">{pct((h.value - paid) / paid)}</span></> : <span class="mu">Not known</span>}</td>
@@ -173,6 +176,7 @@ export function Portfolio() {
   const s = useStore()
   const [view, setView] = useState<'holdings' | 'income' | 'risk'>(s.part === 'income' || s.part === 'risk' ? s.part : 'holdings')
   const [owner, setOwner] = useState('')
+  const [asked, setAsked] = useState(s.part.startsWith(ACCOUNT) ? s.part.slice(ACCOUNT.length) : '')
   const sheet = s.sheet!
   const day = today()
   const everyone = valueHoldings(sheet, s.vault.lastGood)
@@ -181,9 +185,9 @@ export function Portfolio() {
   if (s.part === 'sale' && company) return <Sell h={company} items={everyone} sheet={sheet} day={day} />
   return (
     <>
-      <div class="head"><Pills label="View" value={view} pick={(x) => { setView(x); actions.saw('portfolio', x === 'holdings' ? '' : x) }} options={[['holdings', 'Holdings'], ['income', 'Income'], ['risk', 'Risk']]} />
+      <div class="head"><Pills label="View" value={view} pick={(x) => { setView(x); setAsked(''); actions.saw('portfolio', x === 'holdings' ? '' : x) }} options={[['holdings', 'Holdings'], ['income', 'Income'], ['risk', 'Risk']]} />
         <Owners names={holders(everyone)} value={owner} pick={setOwner} /></div>
-      {view === 'income' ? <Income items={everyone} sheet={sheet} day={day} show={s.show} owner={owner} /> : view === 'holdings' ? <Holdings items={items} everyone={everyone} sheet={sheet} day={day} show={s.show} owner={owner} /> : <Risk items={items} sheet={sheet} day={day} />}
+      {view === 'income' ? <Income items={everyone} sheet={sheet} day={day} show={s.show} owner={owner} /> : view === 'holdings' ? <Holdings items={items} everyone={everyone} sheet={sheet} day={day} show={s.show} owner={owner} asked={asked} /> : <Risk items={items} sheet={sheet} day={day} />}
     </>
   )
 }

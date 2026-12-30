@@ -77,7 +77,7 @@ export const widgets: Widget[] = [
   { id: 'total', title: 'Total wealth', group: 'Wealth', about: 'Your total, how it has changed, and a line over time.', size: 4, wide: [3, 6], body: (d) => <Total {...d} /> },
   { id: 'assets', title: 'Where it is', group: 'Wealth', about: 'Totals for savings, ISAs, funds, pensions, shares and VCTs.', size: 2, wide: [2, 4], body: ({ items, show }) => <Bars rows={groupBy(items, kindOf)} show={show} /> },
   { id: 'maturing', title: 'Savings maturing', group: 'Savings and income', about: 'Fixed accounts in the order they end.', size: 3, wide: [2, 4], body: ({ items, sheet, day, show }) => (
-    <Few rows={maturing(items)} empty="No fixed savings with a maturity date." draw={(h) => (
+    <Few rows={maturing(items)} empty="No fixed savings with a maturity date." open={(h) => actions.openAccount(h.key)} draw={(h) => (
       <><Name title={h.account} sub={`${h.holder}, ${money(h.value, show)}, ${showDay(h.matures!)}`} />
         <span class={h.matures! - day <= sheet.maturingWithinDays ? 'tag' : 'mu sm'}>{daysAway(h.matures!, day)}</span></>)} />) },
   { id: 'dates', title: 'Coming up', group: 'Looking ahead', about: 'Tax deadlines, your own dates and other key dates.', size: 3, wide: [2, 4], body: ({ sheet, items, day, own, monthly, done }) => (

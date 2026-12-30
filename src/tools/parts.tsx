@@ -66,13 +66,14 @@ export function useFit(by: Reach['by'], min: number, max: number, start: number)
   return { chosen: fit?.h != null, now: heightNow(fit?.h, { by, min, max, start }) }
 }
 
-export function Few<T>({ rows, draw, empty }: { rows: T[]; draw: (t: T) => ComponentChildren; empty: string }) {
+/** A short list. With `open`, each whole line is a button. */
+export function Few<T>({ rows, draw, empty, open }: { rows: T[]; draw: (t: T) => ComponentChildren; empty: string; open?: (t: T) => void }) {
   const [all, setAll] = useState(false)
   const most = Math.min(rows.length, 20), { now: few } = useFit('rows', Math.min(2, most), most, Math.min(4, most))
   useEffect(() => setAll(false), [few])
   if (!rows.length) return <p class="mu">{empty}</p>
   return (
-    <div>{(all ? rows : rows.slice(0, few)).map((r) => <div class="line split">{draw(r)}</div>)}
+    <div>{(all ? rows : rows.slice(0, few)).map((r) => open ? <button class="line split tap" onClick={() => open(r)}>{draw(r)}</button> : <div class="line split">{draw(r)}</div>)}
       {rows.length > few && <button onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button>}</div>
   )
 }
