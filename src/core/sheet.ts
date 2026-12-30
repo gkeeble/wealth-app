@@ -10,7 +10,7 @@ export type RawSheet = Record<string, Cell[][]>
 
 /** Which tabs to read. The share pool tab is found by its ending, because its name includes the company. */
 export const TABS: Record<string, { find: (title: string) => boolean; cells: string }> = {
-  'Our Portfolio': { find: (t) => t === 'Our Portfolio', cells: 'A1:O300' },
+  'Our Portfolio': { find: (t) => t === 'Our Portfolio', cells: 'A1:P300' },
   History: { find: (t) => t === 'History', cells: 'A1:I5000' },
   Dashboard: { find: (t) => t === 'Dashboard', cells: 'A1:L80' },
   Assumptions: { find: (t) => t === 'Assumptions', cells: 'A1:G120' },
@@ -44,6 +44,8 @@ export interface Holding {
   rate: number | null
   updated: Day | null
   paidIn: number | null
+  /** Monthly, Yearly or At maturity, or '' when the sheet does not say. */
+  pays: string
 }
 export interface HistoryRow { key: string; day: Day; value: number; flow: number }
 /** The amount is only there for a bill. */
@@ -157,6 +159,7 @@ export function parseSheet(raw: RawSheet): Sheet {
       rate: num(p.col(r, 'Fixed Interest')),
       updated: day(p.col(r, 'Last updated')),
       paidIn: num(p.col(r, 'Paid in')),
+      pays: text(p.col(r, 'Interest paid')),
     })
   }
   if (!holdings.length) throw new SheetProblem('The Our Portfolio tab has no holdings to show.')

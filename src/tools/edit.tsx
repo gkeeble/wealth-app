@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { clean, FormProblem, say, toSheetDay, type Change, type Field, type Form } from '../core/edit'
+import { clean, FormProblem, partsOf, say, toSheetDay, type Change, type Field, type Form } from '../core/edit'
 import { fromSheetDay, money, moneyChange, showDay } from '../core/format'
 import type { Cell } from '../core/sheet'
 import { actions, isViewer, useStore, whyNot } from '../core/store'
@@ -38,7 +38,7 @@ function Box({ f, base, put }: { f: Field; base: Cell; put: (v: Cell) => void })
 function Review({ change }: { change: Change }) {
   return (
     <>
-      <div>{change.cells.filter((c) => !c.silent).map((c) => (
+      <div>{partsOf(change).flatMap((p) => p.cells).filter((c) => !c.silent).map((c) => (
         <p class="line"><span class="mu sm">{c.label}</span><span class="was">{!change.whole && <>{c.before == null || c.before === '' ? <span class="mu">Empty</span> : <s>{say(c.kind, c.before)}</s>}<span aria-label="becomes">→</span></>}<strong>{say(c.kind, c.after)}</strong>
           {c.kind === 'money' && typeof c.before === 'number' && typeof c.after === 'number' && <span class="mu sm">{moneyChange(c.after - c.before, true)}</span>}</span></p>))}</div>
       {change.warn && <p class="note warn">{change.warn}</p>}

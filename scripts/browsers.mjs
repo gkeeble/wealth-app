@@ -126,7 +126,7 @@ async function twoDevices(browser) {
     if (u.hostname === 'sheets.googleapis.com') {
       if (u.pathname.endsWith(':batchUpdate')) {
         for (const { updateCells: c, insertDimension: d } of JSON.parse(q.postData()).requests) {
-          const rows = tabs.find(([t]) => t === 'Our Portfolio')[1]
+          const rows = tabs[c?.start.sheetId ?? d?.range.sheetId]?.[1]
           if (d) rows.splice(d.range.startIndex, 0, [])
           if (c) rows[c.start.rowIndex][c.start.columnIndex] = Object.values(c.rows[0].values[0].userEnteredValue ?? { empty: '' })[0]
         }
@@ -236,10 +236,16 @@ async function twoDevices(browser) {
     await field('New term').selectOption('24')
     await says('New maturity date', inYears(2))
     await says('New interest rate', '4.1')
+    await says('Interest for the Tax Return tab', '£3,650.25')
+    const pays = field('When interest is paid')
+    if ((await pays.locator('option').allTextContents()).join() !== 'Not set,Monthly,Yearly,At maturity') problems.push('maturity: a two-year term should offer yearly interest')
+    await pays.selectOption('Yearly')
     await fits('extend')
     await choose('Review'); await fits('extend-review')
     await choose('Save to sheet'); await phone.getByText('Saved to your sheet: Extend').waitFor()
     const account = (bank) => tabs.find(([t]) => t === 'Our Portfolio')[1].find((x) => x[0] === bank)
+    const taxed = tabs.find(([t]) => t === 'Tax Return')[1].filter((x) => x[0] === 'Bank B' && x[1] === 'Sam')[0]
+    if (!taxed.includes(3_650.25) || !taxed.some((x) => /^Annual interest statement Part of/.test(x))) problems.push('maturity: the interest did not reach the Tax Return tab')
     if (account('Bank B')[4] !== 83_650.25 || account('Bank B')[6] !== 0.041) problems.push('maturity: the extended account is wrong in the sheet')
     await phone.locator('.holdings tr', { hasText: 'Bank C' }).getByRole('button').first().click()
     await press(phone, 'It matured or closed'); await choose('Move')

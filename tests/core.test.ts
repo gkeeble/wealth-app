@@ -22,7 +22,7 @@ import { inHundred, PAST, pathOf, PATHS, summarise, swingOf } from '../src/core/
 import { actualGrowth, inForce, mergeLearning, monthlyDay, savedSheet, sawView, startedWith, startLearning, suggestions, type Learning } from '../src/core/learn'
 import { giftKey, netIncome, regularGifts, spareKey, spareOf, spareRecord, spareYears } from '../src/core/spare'
 import { basisOf, bestMix, fullYear, companyPays, compareChoices, fullMatch, salaryFrom, taxYearOf, allowanceFor, allowanceYear, chargeOn, lastPound, latest, mostWithoutCharge, parsePay, worthOf } from '../src/core/pay'
-import { interestOver, termIn, a1, accountForm, canClose, billForm, clean, maturityForm, confirmForm, differences, dividendForm, FormProblem, formulaCells, FORMULAS, giftForm, holdingForm, homeForm, interestForm, landed, logRows, onlyEdits, paperForm, pensionForm, requests, undo, type Change, type Look } from '../src/core/edit'
+import { interestOver, termIn, a1, accountForm, canClose, billForm, clean, maturityForm, confirmForm, differences, dividendForm, FormProblem, formulaCells, FORMULAS, giftForm, holdingForm, homeForm, interestForm, landed, logRows, onlyEdits, paperForm, partsOf, payOptions, pensionForm, requests, undo, type Change, type Look } from '../src/core/edit'
 import { openDay, partFor, planSales, poolOf, shareOf, startingSale, type SalePlan } from '../src/core/sell'
 import { movable, waysToSave } from '../src/core/ways'
 import { bandsFor, bandsNow, estateTax, homeBandPassed, personalTax } from '../src/core/tax'
@@ -791,6 +791,7 @@ describe('changing the sheet', () => {
     expect(landed(c, look)).toBe(true)
     return parseSheet(box.raw)
   }
+  const applyAll = (box: Box, c: Change) => partsOf(c).map((p) => apply(box, p)).at(-1)!
   const pick = (s: ReturnType<typeof parseSheet>, account: string, holder: string) => s.holdings.find((h) => h.account === account && h.holder === holder)!
 
   it('updates one holding, stamps the date, logs it and undoes it', () => {
@@ -893,6 +894,48 @@ describe('changing the sheet', () => {
     expect(g.review({ action: 'close' }).warn).toContain('ISA transfer')
     expect(g.review({ to: pick(b.s, 'Funds ISA', 'Sam').key }).warn).toBeUndefined()
   })
+  it('puts the interest in the Tax Return tab as part of the year, adds a second one, and undoes it', () => {
+    const box = start(), h = matured(box), year = taxYearOf(h.matures!), before = structuredClone(box.raw)
+    const c = maturityForm(box.raw, box.s, h, DAY).review({ rate: 0.04, term: '12' })
+    expect(c.also!.tab).toBe('Tax Return')
+    const row = (s: ReturnType<typeof parseSheet>) => s.taxReturns!.interest.rows.find((x) => x.provider === 'Bank B')!
+    const at = box.s.taxReturns!.interest.years.indexOf(year)
+    const one = applyAll(box, c)
+    expect(row(one).values[at]).toBe(3_600)
+    expect(interestToEnter(one.taxReturns!, 'Sam', year).map((x) => x.provider)).toContain('Bank B')
+    const mid = structuredClone(box.raw)
+    const again = maturityForm(box.raw, one, matured({ ...box, s: one }), DAY).review({ rate: 0.04, term: '12', total: 83_700, taxed: 100 })
+    // It now matures a year later, which has no column yet, so nothing is written and the person is told.
+    expect(again.also).toBeUndefined()
+    expect(again.warn).toContain('column yet')
+    const later = { ...matured({ ...box, s: one }), matures: h.matures }
+    const two = applyAll(box, { ...maturityForm(box.raw, one, later, DAY).review({ rate: 0.04, term: '24', total: 83_700 }) })
+    expect(row(two).values[at]).toBe(3_700)
+    // The yearly statement replaces the parts, even when the total is the same.
+    const done = apply(box, interestForm(box.raw, 'Bank B', 'Sam', year)!.review({}))
+    expect(row(done)).toMatchObject({ note: 'Annual interest statement' })
+    expect(interestToEnter(done.taxReturns!, 'Sam', year).map((x) => x.provider)).not.toContain('Bank B')
+    expect(maturityForm(box.raw, done, later, DAY).review({ rate: 0.04, term: '24', total: 90_000 }).warn).toContain('already there')
+    Object.assign(box.raw, mid)
+    for (const p of partsOf(c)) box.grid[p.tab] = structuredClone(box.raw[p.tab]) as unknown[][]
+    applyAll(box, undo(c))
+    expect(box.raw).toEqual(before)
+  })
+  it('works out what matured from how the interest is paid', () => {
+    const box = start(), h = matured(box)
+    const first = (pays: string, account = 'Two-year fixed') => Object.fromEntries(maturityForm(box.raw, box.s, { ...h, pays, account }, DAY).fields.map((f) => [f.id, f.value]))
+    expect(first('Monthly')).toMatchObject({ total: 80_000 })
+    expect(first('Monthly').ran).toBeUndefined()
+    expect(first('Yearly')).toMatchObject({ ran: '24', total: 83_600, taxed: 3_600 })
+    expect(first('At maturity')).toMatchObject({ total: 87_362 })
+    const names = (n: number) => payOptions(n).slice(1).map(([v]) => v)
+    expect([names(12), names(24), names(0)]).toEqual([['Monthly', 'At maturity'], ['Monthly', 'Yearly', 'At maturity'], ['Monthly', 'Yearly']])
+    const form = accountForm(box.raw, box.s, DAY), asked = (t: Record<string, string | number>) => form.next!(t).find((f) => f.id === 'Interest paid')?.options!.length
+    expect([asked({}), asked({ 'Asset class': 'Cash savings', Maturing: SERIAL + 365 }), asked({ 'Asset class': 'Cash savings', Maturing: SERIAL + 700 })]).toEqual([undefined, 3, 4])
+    const c = maturityForm(box.raw, box.s, h, DAY).review({ action: 'move', to: '+new', Institute: 'Bank Z', Account: 'Saver', rate: 0.04, term: '24', pays: 'Yearly' })
+    expect(applyAll(box, c).holdings.length).toBeGreaterThan(0)
+    expect(parseSheet(box.raw).holdings.find((x) => x.institute === 'Bank Z')!.pays).toBe('Yearly')
+  })
   it('reads a term from a name, and adds months without skipping short ones', () => {
     expect(['Bank - 1yr fixed', 'Bank - 6m fixed', 'One-year fixed', '18 month bond', '32d Notice', 'Saver Issue 3'].map(termIn)).toEqual(['12', '6', '12', '18', '', ''])
     const d = (y: number, m: number, n: number) => Date.UTC(y, m - 1, n) / 86_400_000
@@ -905,7 +948,7 @@ describe('changing the sheet', () => {
     const c = form.review(typed), last = Math.max(...box.s.holdings.map((h) => h.row))
     expect(c.insertAt).toBe(last)
     expect(c.cells.filter((x) => x.kind === 'formula').map((x) => x.after)).toEqual(['=E10*G10', '=E10*I10', '=IF(N10="",,E10-N10)'])
-    expect(c.cells.filter((x) => x.after === '').map((x) => x.label)).toEqual(['Fixed Interest', 'Potential Interest', 'Notes', 'Paid in'])
+    expect(c.cells.filter((x) => x.after === '').map((x) => x.label)).toEqual(['Fixed Interest', 'Potential Interest', 'Notes', 'Paid in', 'Interest paid'])
     const after = apply(box, c)
     expect(after.holdings.map((h) => h.account).slice(-2)).toEqual(['New saver', 'Old saver'])
     expect(logRows(c, 'x', 'y', 1)).toHaveLength(1)

@@ -26,6 +26,7 @@ function Detail({ h, sheet, day, show }: { h: Valued; sheet: Sheet; day: Day; sh
   const facts: [string, string][] = [
     ['Type', kindOf(h)],
     ...(h.rate ? [['Interest rate', pct2(h.rate)], ['Interest a year, before tax', money(h.value * h.rate, show)]] as [string, string][] : []),
+    ...(h.rate && h.pays ? [['Interest paid', h.pays]] as [string, string][] : []),
     ...(h.matures ? [['Matures', `${showDay(h.matures)} (${daysAway(h.matures, day).toLowerCase()})`]] as [string, string][] : []),
     ...past.map((p): [string, string] => [`Value on ${showDay(p.day)}`, money(p.value, show)]),
   ]

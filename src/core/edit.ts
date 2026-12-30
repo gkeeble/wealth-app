@@ -1,6 +1,8 @@
 import { addMonths, fromSheetDay, moneyBox, moneyExact, showDay, type Day } from './format'
+import { taxYearOf } from './pay'
 import { FSCS_LIMIT } from './risk'
 import { findLabel, GIFTS, table, text, type Cell, type Dividend, type Holding, type PensionIncome, type RawSheet, type Sheet } from './sheet'
+import { isGap, isPart, partNote, withoutPart } from './taxreturn'
 
 /**
  * Every change the app can make to the sheet. A change names each cell, what it held when it was read and what it will hold.
@@ -27,6 +29,8 @@ export interface Change {
   /** One row in the Change Log for the whole change, for a new entry. */
   whole?: boolean
   warn?: string
+  /** A change to another tab, saved and undone together with this one. */
+  also?: Change
 }
 
 export interface Field {
@@ -48,6 +52,8 @@ export interface Form {
   next?: (typed: Record<string, Cell>) => Field[]
   review: (typed: Record<string, Cell>) => Change
 }
+/** A change and the one that goes with it, each on its own tab. */
+export const partsOf = (c: Change): Change[] => [c, ...(c.also ? partsOf(c.also) : [])]
 /** Something the person can put right. */
 export class FormProblem extends Error {}
 
@@ -153,8 +159,16 @@ export function holdingForm(raw: RawSheet, h: Holding, day: Day): Form {
   const { col, head } = portfolio(raw)
   const f = (id: string, label: string, kind: Kind, hint?: string) => ({ id, label, kind, hint, col: col(id), value: '' as Cell })
   return rowForm(raw, PORTFOLIO, who(h), h.row, head, ID.map(col), [
-    { ...f('Amount', 'Value', 'money'), required: true }, f('Maturing', 'Matures on', 'date'), f('Fixed Interest', 'Interest rate (%)', 'percent'), f('Paid in', 'Paid in', 'money'), f('Notes', 'Notes', 'text', NOTE),
+    { ...f('Amount', 'Value', 'money'), required: true }, f('Maturing', 'Matures on', 'date'), f('Fixed Interest', 'Interest rate (%)', 'percent'), { ...f(PAYS, 'When interest is paid', 'choice'), options: payOptions(Number(termIn(h.account)) || (h.matures == null ? 0 : 24), h.pays), ...(isCash(h) ? {} : { col: -1 }) }, f('Paid in', 'Paid in', 'money'), f('Notes', 'Notes', 'text', NOTE),
   ], { col: col('Last updated'), day, label: 'Last updated' }, 'Figures updated', 'If the figures are still right, press Review without changing them. That records today as the date you checked.')
+}
+
+const PAYS = 'Interest paid'
+const isCash = (x: { assetClass: string }) => x.assetClass === 'Cash savings'
+/** Over a year or less, yearly and at maturity are the same payment. Without a fixed term nothing matures. */
+export function payOptions(months: number, now = ''): [string, string][] {
+  const list = months > 12 ? ['Monthly', 'Yearly', 'At maturity'] : months ? ['Monthly', 'At maturity'] : ['Monthly', 'Yearly']
+  return [['', 'Not set'], ...[...list, ...(now && !list.includes(now) ? [now] : [])].map((x): [string, string] => [x, x])]
 }
 
 /** Only accounts whose amount is typed in, not worked out, can be closed or paid into. */
@@ -174,30 +188,61 @@ const pennies = (n: number) => Math.round(n * 100) / 100
 /** Interest at a yearly rate, added once a year. */
 export const interestOver = (amount: number, rate: number, months: number) => pennies(amount * ((1 + rate) ** (months / 12) - 1))
 
+interface TaxPlace { row: number; col: number; note: number; head: { row: number; cells: string[] }; rows: Cell[][] }
+/** Where interest from an account goes in the Tax Return tab's list, or why it cannot go there. '' means it does not belong there. */
+function taxPlace(raw: RawSheet, h: Holding, year: string): TaxPlace | string {
+  const t = tax(raw, 'Provider', 'Holder')
+  if (!t || h.type === 'ISA' || !isCash(h) || /premium bond/i.test(h.account)) return ''
+  const yours = 'Its interest is not added to the Tax Return tab, because'
+  const end = t.rows.findIndex((r, i) => i > t.at && !text(r[0]))
+  const row = t.rows.findIndex((r, i) => i > t.at && (end < 0 || i < end) && text(r[0]).toLowerCase() === h.institute.toLowerCase() && text(r[1]) === h.holder)
+  if (row < 0) return `${yours} the list there has no ${h.institute} row for ${h.holder}.`
+  const col = t.head.cells.indexOf(year), note = t.head.cells.indexOf('Note')
+  if (col < 0 || note < 0) return `${yours} it has no ${col < 0 ? year : 'Note'} column yet.`
+  const now = t.rows[row][col]
+  if (isFormula(raw, 'Tax Return', row, col) || isFormula(raw, 'Tax Return', row, note)) return `${yours} a formula fills that cell.`
+  if (!isGap(typeof now === 'number' ? now : text(now) || null) && !isPart(text(t.rows[row][note]), year)) return `${yours} a total for ${year} is already there. Check that it includes this account.`
+  return { row, col, note, head: t.head, rows: t.rows }
+}
+/** Adds one account's interest, and notes that the year's total is not complete. */
+function taxEntry({ row, col, note, head, rows }: TaxPlace, h: Holding, year: string, sum: number, on: Day): Change {
+  const at = (c: number) => rows[row][c] ?? '', had = at(col), title = `${h.institute} interest, ${h.holder}`
+  const cells: CellEdit[] = [
+    { row, col, label: `Tax Return tab: ${title}, ${year}`, kind: 'money', before: had, after: pennies((typeof had === 'number' ? had : 0) + sum) },
+    { row, col: note, label: 'Tax Return tab: note', kind: 'text', before: at(note), after: [text(at(note)), partNote(year, moneyExact(sum, true), h.account, slashDay(toSheetDay(on)))].filter(Boolean).join(' ') },
+  ]
+  return { title, tab: 'Tax Return', reason: 'Interest from an account that matured', cells, anchors: [...[0, 1].map((c) => ({ row, col: c, value: at(c) })), ...headings(head, cells)] }
+}
+
 /** What to do when an account matures or closes: extend it, move the money, or close it. */
 export function maturityForm(raw: RawSheet, sheet: Sheet, h: Holding, day: Day): Form {
   const { col, head } = portfolio(raw)
   const others = sheet.holdings.filter((o) => o.key !== h.key && o.amount != null && !isFormula(raw, PORTFOLIO, o.row, col('Amount')))
   const places = others.map((o): [string, string] => [o.key, `${who(o)} (${o.holder})`])
   const fixed = h.matures != null, NEW = '+new'
-  const isCash = (x: Holding) => x.assetClass === 'Cash savings'
   const free = (name: string, x: Holding) => col(name) >= 0 && !isFormula(raw, PORTFOLIO, x.row, col(name))
+  /** Interest counts in the tax year it is paid. */
+  const earned = taxYearOf(h.matures ?? day)
   // A renewal runs from the day the old term ends, even when it is recorded late.
   const next = (typed: Record<string, Cell>): Field[] => {
     const at = (f: Field) => (f.id in typed ? typed[f.id] : f.value)
-    const action: Field = { id: 'action', label: 'What happens to the money', kind: 'choice', pills: true, value: fixed ? 'extend' : 'move', options: [...(fixed ? [['extend', 'Extend'] as [string, string]] : []), ['move', 'Move'], ['close', 'Close']], resets: ['stays', 'to', 'rate', 'term', 'until', 'rest'] }
+    const action: Field = { id: 'action', label: 'What happens to the money', kind: 'choice', pills: true, value: fixed ? 'extend' : 'move', options: [...(fixed ? [['extend', 'Extend'] as [string, string]] : []), ['move', 'Move'], ['close', 'Close']], resets: ['stays', 'to', 'rate', 'term', 'until', 'pays', 'rest'] }
     const doing = at(action), list = [action]
     const add = (f: Field) => { list.push(f); return at(f) }
     let total: Cell = h.amount, hint = 'With the interest, if it was added.'
-    if (fixed && h.rate) {
-      const ran = text(add({ id: 'ran', label: 'Length of the term that ended', kind: 'choice', value: termIn(h.account), options: [['', 'Choose'], ...TERMS], resets: ['total', 'stays'], hint: 'Used to work out the interest.' }))
-      const interest = ran ? interestOver(h.amount!, h.rate, Number(ran)) : 0
+    if (fixed && h.rate && h.pays === 'Monthly') hint = 'The balance only, because its interest was paid out each month. Change it if the last payment is included.'
+    else if (fixed && h.rate) {
+      const ran = Number(add({ id: 'ran', label: 'Length of the term that ended', kind: 'choice', value: termIn(h.account), options: [['', 'Choose'], ...TERMS], resets: ['total', 'stays', 'taxed'], hint: 'Used to work out the interest.' }))
+      // Interest paid out each year leaves only the last payment.
+      const interest = ran ? interestOver(h.amount!, h.rate, h.pays === 'Yearly' ? ran % 12 || 12 : ran) : 0
       total = pennies(h.amount! + interest)
-      hint = ran ? `An estimate: ${moneyExact(h.amount!, true)} plus ${moneyExact(interest, true)} interest at ${words('percent', h.rate)}. Use the bank’s figure if it differs.` : 'The balance without interest. Choose the length of the term to add it, or type the bank’s figure.'
+      hint = ran ? `An estimate: ${moneyExact(h.amount!, true)} plus ${moneyExact(interest, true)} ${h.pays === 'Yearly' ? 'for the last interest payment' : 'interest'} at ${words('percent', h.rate)}. Use the bank’s figure if it differs.` : 'The balance without interest. Choose the length of the term to add it, or type the bank’s figure.'
     }
-    const paid = add({ id: 'total', label: 'Total paid out, with interest', kind: 'money', value: total, required: true, hint, resets: ['stays'] })
+    const paid = add({ id: 'total', label: 'Total paid out, with interest', kind: 'money', value: total, required: true, hint, resets: ['stays', 'taxed'] })
+    const interest = typeof paid === 'number' ? pennies(paid - h.amount!) : 0
+    if (interest > 0 && typeof taxPlace(raw, h, earned) !== 'string') add({ id: 'taxed', label: `Interest for the Tax Return tab, ${earned}`, kind: 'money', value: interest, hint: `Added to ${h.holder}’s ${h.institute} interest. Lower it if some belongs to an earlier tax year, or enter 0 to leave it out.` })
     if (doing === 'close') return list
-    const to = doing === 'move' ? add({ id: 'to', label: 'Move it to', kind: 'choice', value: '', required: true, options: [['', 'Choose'], [NEW, 'A new account'], ...places], resets: ['rate', 'term', 'until', 'rest'] }) : ''
+    const to = doing === 'move' ? add({ id: 'to', label: 'Move it to', kind: 'choice', value: '', required: true, options: [['', 'Choose'], [NEW, 'A new account'], ...places], resets: ['rate', 'term', 'until', 'pays', 'rest'] }) : ''
     const target = others.find((o) => o.key === to)
     if (to === NEW) {
       add({ id: 'Institute', label: 'Bank or provider', kind: 'text', value: '', required: true, suggest: unique(sheet.holdings.map((x) => x.institute)) })
@@ -208,8 +253,13 @@ export function maturityForm(raw: RawSheet, sheet: Sheet, h: Holding, day: Day):
     if (doing === 'extend' || to === NEW || (target && isCash(target))) {
       add({ id: 'rate', label: 'New interest rate (%)', kind: 'percent', value: target?.rate ?? '', required: doing === 'extend', hint: doing === 'extend' && h.rate ? `It was ${words('percent', h.rate)}.` : undefined })
       const from = doing === 'extend' && h.matures != null ? h.matures : Math.max(day, h.matures ?? day)
-      const term = text(add({ id: 'term', label: 'New term', kind: 'choice', value: '', options: [['', target ? 'Leave as it is' : 'Choose'], ...TERMS, [NONE, 'No fixed term']], resets: ['until'] }))
-      if (term !== NONE) add({ id: 'until', label: 'New maturity date', kind: 'date', value: term ? toSheetDay(addMonths(from, Number(term))) : target?.matures != null ? toSheetDay(target.matures) : '', hint: term ? `Counted from ${showDay(from)}. Change it if the bank gives another date.` : 'Filled in from the term, or type it.' })
+      const term = text(add({ id: 'term', label: 'New term', kind: 'choice', value: '', options: [['', target ? 'Leave as it is' : 'Choose'], ...TERMS, [NONE, 'No fixed term']], resets: ['until', 'pays'] }))
+      const ends = term === NONE ? '' : add({ id: 'until', label: 'New maturity date', kind: 'date', value: term ? toSheetDay(addMonths(from, Number(term))) : target?.matures != null ? toSheetDay(target.matures) : '', hint: term ? `Counted from ${showDay(from)}. Change it if the bank gives another date.` : 'Filled in from the term, or type it.', resets: ['pays'] })
+      if (col(PAYS) >= 0) {
+        const months = Number(term) || (typeof ends !== 'number' ? 0 : ends <= toSheetDay(addMonths(from, 12)) ? 12 : 24)
+        const now = target ? target.pays : doing === 'extend' ? h.pays : '', options = payOptions(months, target && !term ? now : '')
+        add({ id: 'pays', label: 'When interest is paid', kind: 'choice', value: options.some(([v]) => v === now) ? now : '', options })
+      }
     }
     return list
   }
@@ -241,15 +291,16 @@ export function maturityForm(raw: RawSheet, sheet: Sheet, h: Holding, day: Day):
       }
       let made: { row: number; last: number; insertAt?: number; cells: CellEdit[] } | null = null
       if (fresh) {
-        const own: Record<string, Cell> = { Institute: got.Institute, Account: got.Account, Holder: h.holder, Type: h.type, 'Asset class': h.assetClass === 'Not set' ? '' : h.assetClass, Amount: stays, Maturing: until, 'Fixed Interest': rate }
+        const own: Record<string, Cell> = { Institute: got.Institute, Account: got.Account, Holder: h.holder, Type: h.type, 'Asset class': h.assetClass === 'Not set' ? '' : h.assetClass, Amount: stays, Maturing: until, 'Fixed Interest': rate, [PAYS]: got.pays }
         if (sheet.holdings.some((x) => ID.every((n, i) => x[(['institute', 'account', 'type', 'holder'] as const)[i]].toLowerCase() === text(own[n]).toLowerCase()))) throw new FormProblem('The sheet already has this account. Choose it in the list, or give this one a different name.')
-        const kinds: Record<string, [string, Kind]> = { Amount: ['value', 'money'], Maturing: ['matures on', 'date'], 'Fixed Interest': ['interest rate (%)', 'percent'] }
+        const kinds: Record<string, [string, Kind]> = { Amount: ['value', 'money'], Maturing: ['matures on', 'date'], 'Fixed Interest': ['interest rate (%)', 'percent'], [PAYS]: ['interest paid', 'choice'] }
         made = newRow(raw, sheet, Object.keys(own).map((id): Field => ({ id, label: `New account: ${kinds[id]?.[0] ?? { Institute: 'provider', Account: 'name', Holder: 'owner' }[id] ?? id.toLowerCase()}`, kind: kinds[id]?.[1] ?? 'text', value: '' })), own, day)
       }
       if (extend) {
         put(h, 'Amount', 'Value', 'money', stays)
         put(h, 'Fixed Interest', 'Interest rate (%)', 'percent', rate)
         put(h, 'Maturing', 'Matures on', 'date', until)
+        if ('pays' in got) put(h, PAYS, 'When interest is paid', 'choice', got.pays)
         // Interest is taken out before the money first paid in.
         if (h.paidIn != null) put(h, 'Paid in', 'Paid in', 'money', Math.min(h.paidIn, stays))
       } else {
@@ -265,14 +316,18 @@ export function maturityForm(raw: RawSheet, sheet: Sheet, h: Holding, day: Day):
         receive(target, stays)
         if ('rate' in got && !same(rate, target.rate)) put(target, 'Fixed Interest', `${target.account}: interest rate (%)`, 'percent', rate)
         if (term === NONE || until !== '') put(target, 'Maturing', `${target.account}: matures on`, 'date', until)
+        if ('pays' in got) put(target, PAYS, `${target.account}: when interest is paid`, 'choice', got.pays)
       }
       if (rest && spare) receive(spare, rest)
 
       const goes = shut ? [undefined] : [...(extend ? [] : [fresh ? h : target]), ...(rest ? [spare] : [])]
+      const place = isCash(h) && gain > 0 ? taxPlace(raw, h, earned) : ''
+      const also = typeof place !== 'string' && got.taxed ? taxEntry(place, h, earned, got.taxed as number, h.matures ?? day) : undefined
       const early = h.matures != null && h.matures > day
       const full = (x: Holding, value: number) => isCash(x) && !/^NS&I/i.test(x.institute) && value > FSCS_LIMIT
       const over = extend ? full(h, stays) : fresh ? full({ ...h, institute: text(got.Institute) }, stays) : !!target && full(target, target.amount! + stays)
       const warn = [
+        typeof place === 'string' && place,
         early && `This account does not mature until ${showDay(h.matures!)}. Save this once the bank has confirmed it.`,
         (shut ? total : spare ? 0 : rest) > 0 && `This lowers your total wealth, because ${moneyExact(shut ? total : rest, true)} is not added to another account.`,
         (over || (spare && full(spare, spare.amount! + rest))) && `An account would hold more than ${moneyBox(FSCS_LIMIT)}, the most that is protected for each person with each bank.`,
@@ -286,7 +341,7 @@ export function maturityForm(raw: RawSheet, sheet: Sheet, h: Holding, day: Day):
       const rows = [...new Set([...touched.map((x) => x.row), ...(insertAt == null ? [] : [made!.last])])]
       return {
         title: `${extend ? 'Extend' : shut ? 'Close' : 'Move'} ${who(h)}`, tab: PORTFOLIO, reason: extend ? 'Fixed term extended' : shut ? 'Account matured or closed' : 'Account matured, money moved', cells: all, insertAt,
-        anchors: [...rows.flatMap(names), ...headings(head, all)], warn: warn || undefined,
+        anchors: [...rows.flatMap(names), ...headings(head, all)], warn: warn || undefined, also,
       }
     },
   }
@@ -330,15 +385,18 @@ export function accountForm(raw: RawSheet, sheet: Sheet, day: Day): Form {
     { id: 'Type', label: 'Account type', kind: 'choice', value: '', required: true, options: choose(sheet.holdings.map((h) => h.type)) },
     { id: 'Asset class', label: 'What it holds', kind: 'choice', value: '', required: true, options: choose(sheet.holdings.filter((h) => h.assetClass !== 'Not set').map((h) => h.assetClass)) },
     { id: 'Amount', label: 'Value', kind: 'money', value: '', required: true },
-    { id: 'Maturing', label: 'Matures on', kind: 'date', value: '' },
+    { id: 'Maturing', label: 'Matures on', kind: 'date', value: '', resets: [PAYS] },
     { id: 'Fixed Interest', label: 'Interest rate (%)', kind: 'percent', value: '' },
+    { id: PAYS, label: 'When interest is paid', kind: 'choice', value: '' },
     { id: 'Paid in', label: 'Paid in', kind: 'money', value: '', hint: 'For investments, so growth can be shown.' },
     { id: 'Notes', label: 'Notes', kind: 'text', value: '', hint: NOTE },
   ]
+  const next = (typed: Record<string, Cell>) => fields.filter((f) => col(f.id) >= 0 && (f.id !== PAYS || isCash({ assetClass: text(typed['Asset class']) }))).map((f) => (f.id !== PAYS ? f
+    : { ...f, options: payOptions(typeof typed.Maturing !== 'number' ? 0 : typed.Maturing <= toSheetDay(addMonths(day, 12)) ? 12 : 24) }))
   return {
-    title: 'Add an account', fields: fields.filter((f) => col(f.id) >= 0),
+    title: 'Add an account', fields: next({}), next,
     review(typed) {
-      const got = Object.fromEntries(fields.map((f) => [f.id, clean(f, typed[f.id])]))
+      const got = Object.fromEntries(next(typed).map((f) => [f.id, clean(f, typed[f.id])]))
       const match = (h: Holding) => (['institute', 'account', 'type', 'holder'] as const).every((k, i) => h[k].toLowerCase() === text(got[ID[i]]).toLowerCase())
       if (sheet.holdings.some(match)) throw new FormProblem('The sheet already has this account. Update that one, or give this one a different name.')
       const { last, insertAt, cells } = newRow(raw, sheet, fields, got, day)
@@ -475,9 +533,23 @@ export function interestForm(raw: RawSheet, provider: string, holder: string, ye
   const t = tax(raw, 'Provider', 'Holder')
   const row = t ? t.rows.findIndex((r, i) => i > t.at && text(r[0]) === provider && text(r[1]) === holder) : -1
   if (!t || row < 0 || !t.head.cells.includes(year)) return null
-  return rowForm(raw, 'Tax Return', `${provider} interest, ${holder}`, row, t.head, [0, 1], [
+  const form = rowForm(raw, 'Tax Return', `${provider} interest, ${holder}`, row, t.head, [0, 1], [
     { id: 'interest', label: `Interest in ${year}`, kind: 'money', value: '', col: t.head.cells.indexOf(year), hint: 'The total from the yearly statement, or 0 if there was none.' },
   ], null, 'From the yearly statement')
+  const col = t.head.cells.indexOf(year), note = t.head.cells.indexOf('Note'), said = text(t.rows[row][note])
+  if (!isPart(said, year) || isFormula(raw, 'Tax Return', row, col)) return form
+  const field = { ...form.fields[0], hint: 'So far this holds only interest from accounts that matured. Type the total from the yearly statement, or 0 if there was none.' }
+  return {
+    ...form, fields: [field],
+    review(typed) {
+      const after = clean({ ...field, required: true }, 'interest' in typed ? typed.interest : field.value)
+      const cells: CellEdit[] = [
+        ...(same(after, field.value) ? [] : [{ row, col, label: field.label, kind: field.kind, before: field.value, after }]),
+        { row, col: note, label: 'Note', kind: 'text', before: t.rows[row][note], after: withoutPart(said, year) },
+      ]
+      return { title: form.title, tab: 'Tax Return', reason: 'From the yearly statement', cells, anchors: [...[0, 1].map((c) => ({ row, col: c, value: t.rows[row][c] ?? '' })), ...headings(t.head, cells)] }
+    },
+  }
 }
 /** The amount of a tax bill in the Dashboard's list of key dates. */
 export function billForm(raw: RawSheet, event: string): Form | null {
@@ -508,6 +580,7 @@ export function undo(c: Change): Change {
     title: `Undo: ${c.title}`, tab: c.tab, reason: 'Undone in the app', whole: c.whole,
     cells: c.cells.map((x) => ({ ...x, before: x.after, after: x.before })),
     // Rows from the new one down have moved by one. The emptied row stays, ready for the next new account.
+    also: c.also && undo(c.also),
     anchors: c.anchors.map((a) => (c.insertAt != null && a.row >= c.insertAt ? { ...a, row: a.row + 1 } : a)),
   }
 }
