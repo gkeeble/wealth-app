@@ -3,7 +3,7 @@ import { money } from '../core/format'
 import { GROUPS, SOURCES, type PlanYear } from '../core/plan'
 import { Layers } from './layers'
 import { MarketTest } from './market'
-import { Pills } from './parts'
+import { Pills, useBeside } from './parts'
 import { PlanOptions } from './options'
 import { Steps } from './steps'
 import type { PlanView } from './planning'
@@ -20,14 +20,17 @@ export function Retirement({ v }: { v: PlanView }) {
   const at = Math.min(picked ?? retireAt, r.years.length - 1)
   const y = r.years[at]
   const marks = r.years.map((x) => yearName(x, people))
-  return (
-    <>
-      <div class="planner">
-        <PlanOptions v={v} />
-        <div class="stack results">
+  const beside = useBeside()
+  const headline = (
       <section id="plan-result" class="card head"><div><div class="titled"><p class="big">{r.shortAt == null ? 'Lasts at steady growth' : `Runs short at ${r.shortAt}`}</p><Ask id="n-lasts" /></div>
         <p class="mu">{r.shortAt == null ? `to the end of this plan, when ${r.end.who} is ${r.end.age}` : `when ${worker} is ${r.shortAt}, before the end of this plan`}</p></div>
         <div class="row facts"><span><strong>{money(r.spent, show)}</strong><span class="mu sm">spent in retirement</span></span><span><strong>{money(r.taxPaid, show)}</strong><span class="mu sm">tax on savings and pensions</span></span><span><strong>{money(r.end.left, show)}</strong><span class="mu sm">left at the end</span></span></div></section>
+  )
+  return (
+    <>
+      <div class="planner">
+        {beside ? <PlanOptions v={v} /> : <>{headline}<PlanOptions v={v} folded /></>}
+        <div class="stack results">{beside && headline}
         <section class="card stack"><div class="head"><Title help="n-years">{chart === 'have' ? 'What you have each year' : 'Where the money comes from'}</Title>
           <Pills label="Chart" value={chart} pick={setChart} options={[['have', 'What you have'], ['income', 'Income']]} /></div>
           <div class="split"><strong>{marks[at]}</strong><span class="mu">{y.taxYear}/{String((y.taxYear + 1) % 100).padStart(2, '0')}</span></div>

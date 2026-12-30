@@ -130,9 +130,17 @@ async function walk(browser, name, options) {
       await page.getByLabel(`${who}, year`, { exact: true }).fill(year)
     }
     const group = (text) => page.locator('main button[aria-expanded]').filter({ hasText: text }).first().click()
-    await button('Inheritance').waitFor(); await look('retirement')
+    /** Where the options do not fit beside the results, the results come first and one press opens the options. */
+    const change = async () => { const b = page.locator('.change[aria-expanded=false]'); if (await b.count()) await b.click() }
+    const first = async (where) => {
+      await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(400)
+      if (await page.locator('#plan-result').evaluate((e) => e.getBoundingClientRect().top > innerHeight * .8)) bad(`${where} does not open on its result`)
+      await page.screenshot({ path: `${OUT}/${name}-${where}-first.png` })
+    }
+    await button('Inheritance').waitFor(); await first('retirement'); await look('retirement')
+    await change()
     // The result stays in sight while the options are changed.
-    if (await page.locator('#plan-result').evaluate((e) => e.getBoundingClientRect().top > innerHeight) && !(await page.locator('.glance>div').count())) bad('no result is in sight beside the plan options')
+    if (await page.locator('#plan-result').evaluate((e) => { const b = e.getBoundingClientRect(); return b.top > innerHeight || b.bottom < 0 }) && !(await page.locator('.glance>div').count())) bad('no result is in sight beside the plan options')
     await group('Pension and ISAs'); await button('Compare them').first().click(); await button('Compare them').click(); await look('retirement-pension')
     if (await page.locator('.trio').count() !== 6) bad('the pension comparisons do not show every choice')
     await page.getByRole('button', { name: /^Buy an income for life/ }).click()
@@ -140,9 +148,11 @@ async function walk(browser, name, options) {
     // One plan, two results: a gift set beside Inheritance is in the options beside Retirement too.
     await button('Inheritance').click()
     if (await button('End of this plan').getAttribute('aria-pressed') !== 'true') bad('Inheritance does not open on the end of the plan')
-    await group('All plan options'); await slide('Give to family', 50000); await look('inheritance-options')
+    await first('inheritance')
+    if (await page.locator('.change').count()) { await change() } else await group('All plan options')
+    await slide('Give to family', 50000); await look('inheritance-options')
     await button('From April 2027').click(); await page.getByText('plan options do not change it').waitFor()
-    await button('Retirement').click(); await page.getByText(/£50,000 when Alex is/).waitFor()
+    await button('Retirement').click(); await change(); await page.getByText(/£50,000 when Alex is/).waitFor()
     await button('Inheritance').click()
     await group('Gifts already made'); await group('Gifts from spare income')
     await page.getByLabel('Other, or everything together').fill('45000')

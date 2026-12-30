@@ -218,3 +218,7 @@ body:has(.corner){overflow-anchor:none}
 @media(max-width:370px){main>.head>.row[aria-label=View]{gap:4px}main>.head>.row[aria-label=View]>button{padding:0 3px;font-size:13px}}
 .tap{width:100%;border-width:1px 0 0;border-radius:0;background:none;text-align:left;font-weight:400}.tap>span:first-child strong,.tap .split>span:first-child strong,.tap.plain .split>span:first-child{color:var(--ac)}.tap.plain{border:0;padding:0}.moving .tap{pointer-events:none}
 .holdings tr,main .card,.pick,.mid-row{scroll-margin-top:calc(16px + env(safe-area-inset-top))}.holdings tr:focus{outline:0}.holdings tr.here{background:var(--soft)}
+.change{border:0;padding:0;background:none;min-height:48px}.change .says{flex:1;min-width:0}.change .tag,.change .turn{flex:none}.change:active{transform:none}.options:has(>.change[aria-expanded=false]){padding-block:12px}
+@media(max-width:760px){.row[aria-label=When]{gap:5px;flex-wrap:nowrap}.row[aria-label=When]>button{padding:0 6px;font-size:14px;flex:1 1 auto;white-space:nowrap}}
+@media(max-width:370px){.row[aria-label=When]{gap:4px}.row[aria-label=When]>button{padding:0 3px;font-size:12.5px}}
+@media(max-width:760px){#plan-result .facts{display:grid;grid-template-columns:repeat(3,auto);gap:8px 14px;justify-content:start;align-items:start;width:100%}#plan-result .facts strong{font-size:17px}}
