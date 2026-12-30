@@ -90,6 +90,7 @@ async function walk(browser, name, options) {
     }
     await button('Inheritance').waitFor(); await look('retirement')
     await button('Inheritance').click()
+    if (await button('End of this plan').getAttribute('aria-pressed') !== 'true') bad('Inheritance does not open on the end of the plan')
     await page.getByLabel('Other, or everything together').fill('45000')
     await page.getByLabel('Other, or everything together').blur()
     await page.getByText('more could be given this tax year').waitFor()

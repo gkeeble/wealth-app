@@ -17,7 +17,7 @@ const CHANGE = Date.UTC(2027, 3, 6) / 86_400_000
 export function Inheritance({ v }: { v: PlanView }) {
   const { raw } = useStore().vault
   const { plan, plans: { facts }, result, items, sheet, day, show, people, setPlan, setFacts, worker } = v
-  const [when, setWhen] = useState<'now' | 'after' | 'end'>(day < CHANGE ? 'after' : 'end')
+  const [when, setWhen] = useState<'now' | 'after' | 'end'>('end')
   const [age, setAge] = useState('')
   const pensions = totalOf(items.filter((h) => h.type === 'Pension'))
   const homeValue = homeOf(sheet, facts)
