@@ -1,10 +1,11 @@
 import type { Entered } from './boxes'
 import { mergeLearning, type Learning } from './learn'
 import type { Plans } from './plan'
+import type { SalePlan } from './sell'
 import type { Size } from './size'
 
 /** What the app keeps in its own Drive file. Account data stays in the sheet. */
-export const SCHEMA = 8
+export const SCHEMA = 9
 
 export interface Layout { order: string[]; hidden: string[]; sizes?: Record<string, Size>; at: number }
 export type Device = 'phone' | 'computer'
@@ -30,6 +31,8 @@ export interface AppData {
   risk?: RiskChoices
   plans?: Plans & { at: number }
   tax?: TaxChoices
+  /** The company share sale being planned. It is not in the shared copy. */
+  sale?: SalePlan & { at: number }
   dates?: { items: OwnDate[]; at: number }
   learn?: Learning
   /** Which sections of a tax return have been typed into HMRC's site, and the figures at the time. */
@@ -52,6 +55,7 @@ const steps: Record<number, (d: any) => any> = {
   5: (d) => d, // 6 adds sharing, which starts empty
   6: (d) => d, // 7 adds entered, which starts empty
   7: (d) => d, // 8 adds done, which starts empty
+  8: (d) => d, // 9 adds sale, which starts empty
 }
 
 export class NewerData extends Error {}
@@ -72,15 +76,49 @@ function each<T extends { at: number }>(a: Record<string, T> = {}, b: Record<str
   return out
 }
 
-/** Two devices may both have changes. The newest version of each part wins. */
-export function merge(a: AppData, b: AppData): AppData {
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+const same = (a: unknown, b: unknown): boolean => a === b || (Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((v, i) => same(v, b[i]))
+  : isObject(a) && isObject(b) && [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => same(a[k], b[k])))
+/** Keeps what each side changed since the copy they last had in common. Where both changed the same value, the winner's is kept. */
+function join(winner: any, other: any, base: any): any {
+  if (same(winner, other) || same(other, base)) return winner
+  if (same(winner, base)) return other
+  if (!isObject(winner) || !isObject(other)) return winner
+  const out: Record<string, unknown> = {}
+  for (const k of new Set([...Object.keys(winner), ...Object.keys(other)])) {
+    const v = join(winner[k], other[k], isObject(base) ? base[k] : undefined)
+    if (v !== undefined) out[k] = v
+  }
+  return out
+}
+function both<T extends { at: number }>(a?: T, b?: T, base?: T): T | undefined {
+  if (!a || !b || !base) return newer(a, b)
+  const [winner, other] = b.at > a.at ? [b, a] : [a, b]
+  return { ...join({ ...winner, at: 0 }, { ...other, at: 0 }, { ...base, at: 0 }), at: winner.at }
+}
+type Dates = NonNullable<AppData['dates']>
+const byId = (d?: Dates) => d && { at: d.at, items: Object.fromEntries(d.items.map((i) => [i.id, i])) }
+/** Before devices kept a common copy, only the newest plans were kept, so these typed figures are taken from both. */
+function bothPlans(a: AppData['plans'], b: AppData['plans'], base: AppData['plans']) {
+  if (!a || !b || base) return both(a, b, base)
+  const [winner, other] = b.at > a.at ? [b, a] : [a, b], { spare, givers } = other.facts
+  return { ...winner, facts: { ...winner.facts,
+    ...(spare && { spare: { ...spare, ...winner.facts.spare } }), ...(givers && { givers: { ...givers, ...winner.facts.givers } }) } }
+}
+
+/**
+ * Two devices may both have changes. With the copy they last had in common, plans, limits, tax choices, dates and the sale
+ * keep the changes from both. Without it, and for everything else, the newest version of each part wins.
+ */
+export function merge(a: AppData, b: AppData, base?: AppData): AppData {
   const out: AppData = { schema: SCHEMA, layouts: {} }
   const sheet = newer(a.sheet, b.sheet)
   const backup = newer(a.backup, b.backup)
-  const risk = newer(a.risk, b.risk)
-  const dates = newer(a.dates, b.dates)
-  const plans = newer(a.plans, b.plans)
-  const tax = newer(a.tax, b.tax)
+  const risk = both(a.risk, b.risk, base?.risk)
+  const joined = both(byId(a.dates), byId(b.dates), byId(base?.dates))
+  const dates = joined && { items: Object.values(joined.items), at: joined.at }
+  const plans = bothPlans(a.plans, b.plans, base?.plans)
+  const tax = both(a.tax, b.tax, base?.tax)
   const learn = a.learn && b.learn ? mergeLearning(a.learn, b.learn) : a.learn ?? b.learn
   if (learn) out.learn = learn
   const sharing = newer(a.sharing, b.sharing)
@@ -89,6 +127,8 @@ export function merge(a: AppData, b: AppData): AppData {
   if (a.entered || b.entered) out.entered = each(a.entered, b.entered)
   if (a.done || b.done) out.done = each(a.done, b.done)
   if (tax) out.tax = tax
+  const sale = both(a.sale, b.sale, base?.sale)
+  if (sale) out.sale = sale
   if (plans) out.plans = plans
   if (risk) out.risk = risk
   if (dates) out.dates = dates

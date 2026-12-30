@@ -21,6 +21,7 @@ import { actualGrowth, inForce, mergeLearning, monthlyDay, savedSheet, sawView, 
 import { giftKey, netIncome, regularGifts, spareKey, spareOf, spareRecord, spareYears } from '../src/core/spare'
 import { basisOf, bestMix, fullYear, companyPays, compareChoices, fullMatch, salaryFrom, taxYearOf, allowanceFor, allowanceYear, chargeOn, lastPound, latest, mostWithoutCharge, parsePay, worthOf } from '../src/core/pay'
 import { a1, accountForm, canClose, billForm, clean, closeForm, confirmForm, differences, dividendForm, FormProblem, formulaCells, FORMULAS, giftForm, holdingForm, homeForm, interestForm, landed, logRows, onlyEdits, paperForm, pensionForm, requests, undo, type Change, type Look } from '../src/core/edit'
+import { openDay, partFor, planSales, poolOf, shareOf, startingSale, type SalePlan } from '../src/core/sell'
 import { movable, waysToSave } from '../src/core/ways'
 import { bandsFor, bandsNow, estateTax, homeBandPassed, personalTax } from '../src/core/tax'
 import { bankOf, measures, mixOf, reachOf, startingChoices, stress } from '../src/core/risk'
@@ -126,6 +127,26 @@ describe('settings', () => {
   it('keeps the newest version of each part', () => {
     const m = merge({ schema: 2, layouts: { phone: layout(1), computer: layout(9) } }, { schema: 2, layouts: { phone: layout(5), computer: layout(2) }, sheet: { id: 'a', name: 'b', at: 1 } })
     expect([m.layouts.phone!.at, m.layouts.computer!.at, m.sheet!.id]).toEqual([5, 9, 'a'])
+  })
+  it('keeps the changes from both devices when it knows what they last had in common', () => {
+    const plans = (facts: object, at: number, spend = 60_000) => { const p = startingPlans(); return { ...p, facts: { ...p.facts, ...facts }, list: [{ ...p.list[0], spend }], at } }
+    const of = (p: object, day: object = {}) => ({ ...emptyAppData(), plans: p, ...day }) as any
+    const dates = (at: number, ...ids: string[]) => ({ dates: { at, items: ids.map((id) => ({ id, title: id, day: 1, kind: 'Other' })) } })
+    const spare = { '2026/27|Alex': { costs: { all: 45_000 } } }
+    const common = of(plans({ debts: 5, pay: { Alex: 1 } }, 1), dates(1, 'a', 'b'))
+    // The phone has the gift figures. The computer later changed the plan, and removed a figure and a date.
+    const phone = of(plans({ debts: 5, pay: { Alex: 1 }, spare }, 2), dates(2, 'a', 'b', 'c')), computer = of(plans({ debts: 5, pay: {} }, 3, 80_000), dates(3, 'a'))
+    for (const m of [merge(phone, computer, common), merge(computer, phone, common)]) {
+      expect(m.plans).toMatchObject({ at: 3, facts: { spare, debts: 5, pay: {} }, list: [{ spend: 80_000 }] })
+      expect(m.dates!.items.map((i) => i.id).sort()).toEqual(['a', 'c'])
+      expect(merge(m, computer, common)).toEqual(m)
+    }
+    // Both changed the same figure: the newer one is kept.
+    expect(merge(of(plans({ debts: 7 }, 2)), of(plans({ debts: 9 }, 3)), common).plans!.facts.debts).toBe(9)
+    // From a device that has no common copy yet, gift figures are still kept and other parts are the newest.
+    const first = merge(phone, computer)
+    expect(first.plans).toMatchObject({ facts: { spare, pay: {} }, list: [{ spend: 80_000 }] })
+    expect(first.dates!.items).toHaveLength(1)
   })
   it('refuses data from a newer version', () => expect(() => migrate({ schema: 99, layouts: {} })).toThrow(NewerData))
 })
@@ -1118,5 +1139,73 @@ describe('gifts from spare income', () => {
     expect(text).toContain('Nobody is set as the giver')
     expect(text).toContain('"Robin: Rent, ""x"""')
     expect(text).not.toMatch(/NaN|undefined/)
+  })
+})
+
+describe('planning a sale of company shares', () => {
+  const on = (t: string) => Date.parse(`${t}T00:00:00Z`) / 86_400_000
+  const pool = { shares: 1_000, cost: 100_000, price: 150 }, now = on('2027-01-04') // a Monday
+  const none = { other: 0, interest: 0, dividends: 0 }, high = { other: 200_000, interest: 0, dividends: 0 }
+  const run = (change: Partial<SalePlan>, p = pool, earns = high) => planSales(p, { ...startingSale(), ...change }, earns, now)
+  it('takes the average cost from the pool and taxes the gain', () => {
+    const r = run({ part: 0.5 })
+    expect(r).toMatchObject({ sold: 500, proceeds: 75_000, gain: 25_000, held: 500, losses: 0 })
+    expect(r.tax).toBeCloseTo((25_000 - 3_000) * 0.24, 6)
+    expect(run({ part: 0.5 }, pool, none).tax).toBeCloseTo(22_000 * 0.18, 6)
+  })
+  it('matches shares that vest within 30 days before using the pool, and no later ones', () => {
+    const r = run({ part: 0.5, vests: [{ day: now + 30, shares: 100 }, { day: now + 31, shares: 100 }] }).sales[0]
+    expect(r).toMatchObject({ matched: 100, cost: 100 * 150 + 400 * 100, gain: 20_000 })
+    expect(run({ part: 0.5, vests: [{ day: now, shares: 100 }] }).sales[0].matched).toBe(100)
+    // One batch of new shares can be matched only once, and the rest joins the pool.
+    const two = run({ part: 0.2, sales: 2, every: 'month', vests: [{ day: now + 20, shares: 150 }] })
+    expect(two.sales.map((s) => s.matched)).toEqual([100, 0])
+    expect(two.sales[1].cost).toBeCloseTo((100 * (100_000 + 50 * 150)) / 1_050, 6)
+    expect(two.held).toBe(950)
+  })
+  it('keeps a loss for later, and uses earlier losses only down to the tax-free amount', () => {
+    const loss = run({ part: 0.5 }, { ...pool, cost: 200_000 })
+    expect(loss).toMatchObject({ gain: -25_000, tax: 0, losses: 25_000 })
+    expect(run({ part: 0.5, losses: 40_000 })).toMatchObject({ tax: 0, losses: 18_000 })
+    expect(run({ part: 0.02, losses: 5_000 })).toMatchObject({ gain: 1_000, tax: 0, losses: 5_000 })
+  })
+  it('gives each tax year its own tax-free amount, and sells every share once', () => {
+    const r = run({ part: 0.33, sales: 4, every: 'quarter' })
+    expect(r.years.map((y) => y.taxYear)).toEqual(['2026/27', '2027/28'])
+    expect(r.sales.reduce((a, s) => a + s.shares, 0)).toBe(330)
+    expect(r.tax).toBeCloseTo((330 * 50 - 6_000) * 0.24, 6)
+  })
+  it('moves the price in even steps, and a single sale is at today’s price', () => {
+    const r = run({ part: 1, sales: 3, every: 'year', drift: -0.4 })
+    expect(r.sales[0].price).toBe(150)
+    expect(r.sales[2].price).toBeCloseTo(90, 6)
+    expect(run({ part: 1, drift: -0.4 }).sales[0].price).toBe(150)
+  })
+  it('skips weekends and dates when sales are not allowed', () => {
+    expect(openDay(on('2027-01-09'), [])).toBe(on('2027-01-11'))
+    expect(openDay(on('2027-01-08'), [{ from: on('2027-01-07'), to: on('2027-01-08') }])).toBe(on('2027-01-11'))
+    expect(openDay(on('2027-01-08'), [{ from: on('2027-01-11'), to: on('2027-01-12') }, { from: on('2027-01-07'), to: on('2027-01-10') }])).toBe(on('2027-01-13'))
+    expect(run({ closed: [{ from: now, to: now + 1 }] }).sales[0]).toMatchObject({ day: now + 2, moved: now })
+    // The end of a long month stays in the next one.
+    expect(run({ sales: 2, every: 'month', start: on('2027-03-31') }).sales[1].day).toBe(on('2027-04-30'))
+  })
+  it('shows the share of everything, and how much brings it within a limit', () => {
+    const half = run({ part: 0.5 }, { ...pool, cost: 150_000 })
+    expect(shareOf(pool, half, 150_000, 600_000)).toEqual({ now: 0.25, after: 0.125 })
+    expect([partFor(0.1, 150_000, 600_000), partFor(0.25, 150_000, 600_000)]).toEqual([0.6, null])
+  })
+  it('reads shares still to vest from the sheet, and does without the tab', () => {
+    const s = sheet()
+    expect(s.vesting.map((v) => v.shares)).toEqual([21, 25])
+    expect(s.vesting[1].day - s.vesting[0].day).toBe(90)
+    const { Vesting: _, ...rest } = demoSheet()
+    expect(parseSheet(rest as any).vesting).toEqual([])
+  })
+  it('needs the count, cost and price from the sheet, and is not in the shared copy', () => {
+    expect(poolOf(sheet())).toEqual({ shares: 500, cost: 81_000, price: 140 })
+    expect(poolOf({ ...sheet(), sharePrice: null })).toBeNull()
+    const sale = { ...startingSale(), at: 5 }, data = merge({ ...emptyAppData(), sale }, emptyAppData())
+    expect(data.sale).toEqual(sale)
+    expect(toShare(data, 'A')).not.toHaveProperty('sale')
   })
 })

@@ -1,0 +1,200 @@
+// Walks through the built app with made-up figures, in Safari's engine by default. Run "npm run build" first.
+//   node scripts/browsers.mjs            Safari's engine at iPhone and Mac sizes
+//   ENGINE=chromium node scripts/browsers.mjs   the same in Chrome's engine
+import { spawn } from 'node:child_process'
+import { mkdirSync, readFileSync } from 'node:fs'
+import playwright from 'playwright-core'
+import { createServer } from 'vite'
+
+const engine = process.env.ENGINE ?? 'webkit', { devices } = playwright, URL = 'http://localhost:4180/', OUT = 'browser-pictures'
+const phone = (name) => { const { defaultBrowserType: _, ...d } = devices[name]; return d }
+const SIZES = [['iphone-small', phone('iPhone SE')], ['iphone', phone('iPhone 15')], ['mac', { viewport: { width: 1280, height: 850 } }], ['iphone-dark', { ...phone('iPhone 15'), colorScheme: 'dark' }]]
+const phoneSize = phone('iPhone 15')
+mkdirSync(OUT, { recursive: true })
+const server = spawn('npx', ['vite', 'preview', '--port', '4180', '--strictPort'], { stdio: 'ignore', detached: true })
+const stop = () => { try { process.kill(-server.pid) } catch {} }
+const problems = []
+
+async function walk(browser, name, options) {
+  const page = await (await browser.newContext({ ...options, locale: 'en-GB', acceptDownloads: true })).newPage()
+  page.setDefaultTimeout(8_000)
+  const bad = (what) => problems.push(`${name}: ${what}`)
+  page.on('pageerror', (e) => bad(`error on the page: ${e.message}`))
+  page.on('console', (m) => { if (m.type() === 'error') bad(`console: ${m.text()}`) })
+  /** Nothing may be wider than the screen, and boxes need 16px text, or an iPhone zooms in when one is tapped. */
+  const look = async (where) => {
+    const seen = await page.evaluate(() => {
+      const wide = document.documentElement.scrollWidth - document.documentElement.clientWidth
+      const over = [...document.querySelectorAll('main *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > innerWidth + 1 && !e.closest('svg,.unseen') }).map((e) => `${e.tagName}.${e.className}`).slice(0, 3)
+      const small = matchMedia('(pointer: coarse)').matches ? [...document.querySelectorAll('input:not([type=range]):not([type=checkbox]):not(.unseen),select')].filter((e) => e.getClientRects().length && parseFloat(getComputedStyle(e).fontSize) < 16).map((e) => `${e.tagName} ${e.type}`) : []
+      return { wide, over, small: [...new Set(small)] }
+    })
+    if (seen.wide > 0) bad(`${where} is ${seen.wide}px too wide`)
+    if (seen.over.length) bad(`${where} runs off the screen: ${seen.over.join(', ')}`)
+    if (seen.small.length) bad(`${where} has boxes that make an iPhone zoom in: ${seen.small.join(', ')}`)
+    await page.screenshot({ path: `${OUT}/${name}-${where}.png`, fullPage: true })
+  }
+  const button = (text, exact = true) => page.getByRole('button', { name: text, exact })
+  const tool = (text) => page.getByRole('navigation').getByRole('button', { name: text }).click()
+  try {
+    await page.goto(URL)
+    await look('start')
+    // The encrypted copy on the device: set up, close, and open again.
+    await page.locator('[name=password]').fill('a made-up passphrase')
+    await page.locator('[name=password-again]').fill('a made-up passphrase')
+    await button('Continue').click()
+    await page.getByText('Sign in to Google').waitFor()
+    await page.reload()
+    await page.locator('[name=password]').fill('a made-up passphrase')
+    await button('Unlock').click()
+    await page.getByText('Sign in to Google').waitFor()
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => true))
+    await page.reload()
+    await button('I forgot my passphrase').click()
+    await button('Remove and start again').click()
+
+    await button('Look around with made-up figures').click()
+    await page.getByText('Show values').first().click()
+    await look('overview')
+    await tool('Portfolio'); await look('holdings')
+    await button('Income').click(); await look('income')
+    await button('Risk').click(); await look('risk')
+    await button('Plan a sale').click()
+    await page.getByRole('heading', { name: 'What it does' }).waitFor()
+    const slide = async (label, value) => { const s = page.getByLabel(label, { exact: true }); await s.fill(String(value)); await s.dispatchEvent('change') }
+    await slide('Sell', 60); await slide('Spread over', 4); await slide('Share price by the last sale', -20)
+    await page.getByText('Add other shares on their way').click()
+    const soon = new Date(Date.now() + 12 * 86_400_000).toISOString().slice(0, 10)
+    await page.getByLabel('Date', { exact: true }).fill(soon)
+    await page.getByLabel('Shares you will keep').fill('20')
+    await page.getByLabel('Shares you will keep').blur()
+    await button('Add').first().click()
+    await page.getByText(/shares are matched/).waitFor()
+    await page.getByText('2 vesting dates from your sheet, 46 shares kept').click()
+    await page.locator('.year button').nth(1).click()
+    await look('plan-a-sale')
+    await button('Back to holdings').click()
+    await page.getByRole('button', { name: 'Company shares' }).last().click()
+    await button('Plan a sale').click()
+    await page.getByText('300 shares (60%)').waitFor()
+
+    await tool('Calendar'); await look('calendar')
+    await button('Add a date').click(); await look('calendar-add')
+    await tool('Planning')
+    for (const [who, year] of [['Alex', '1966'], ['Sam', '1971']]) {
+      await page.getByLabel(`${who}, month`, { exact: true }).selectOption('05')
+      await page.getByLabel(`${who}, year`, { exact: true }).fill(year)
+    }
+    await button('Inheritance').waitFor(); await look('retirement')
+    await button('Inheritance').click()
+    await page.getByLabel('Other, or everything together').fill('45000')
+    await page.getByLabel('Other, or everything together').blur()
+    await page.getByText('more could be given this tax year').waitFor()
+    const [file] = await Promise.all([page.waitForEvent('download'), button('Save the record').click()])
+    if (!readFileSync(await file.path(), 'utf8').includes('Living costs,Total,45000.00')) bad('the saved record is missing its figures')
+    await look('inheritance')
+    await button('Compare plans').click(); await look('compare')
+    await tool('Tax'); await look('tax')
+    await button('Save tax').click(); await look('save-tax')
+    await button('Help').click(); await page.getByRole('dialog').waitFor(); await look('help')
+    await page.keyboard.press('Escape')
+    await button('Settings').first().click(); await look('settings')
+    console.log(`${name}: walked through`)
+  } catch (e) {
+    await page.screenshot({ path: `${OUT}/${name}-stopped.png` }).catch(() => {})
+    bad(`stopped: ${e.message.split('\n').slice(0, 4).join(' ')}`)
+  }
+}
+
+/** Two devices with the same made-up Google account. What is typed on each must reach the other. */
+async function twoDevices(browser) {
+  const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' })
+  const { demoSheet } = await vite.ssrLoadModule('/src/core/demo.ts')
+  await vite.close()
+  // Tabs are named as the app looks for them; the share pool's tab name ends in CGT.
+  const tabs = Object.entries(demoSheet()).filter(([k]) => !k.startsWith('Gifts') && /^[A-Z]/.test(k)).map(([k, rows]) => [({ 'Share pool': 'Company CGT', Vesting: 'Company vesting' })[k] ?? k, rows])
+  const drive = { data: null, writes: 0 }
+  const google = async (route) => {
+    const q = route.request(), u = new globalThis.URL(q.url()), method = q.method(), headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' }
+    const json = (body) => route.fulfill({ status: 200, headers, contentType: 'application/json', body: JSON.stringify(body) })
+    if (method === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    if (u.hostname === 'accounts.google.com') return route.fulfill({ contentType: 'text/javascript', body: `window.google={accounts:{oauth2:{hasGrantedAllScopes:()=>true,initTokenClient:(o)=>({requestAccessToken:()=>setTimeout(()=>o.callback({access_token:'made-up',expires_in:3600}),0)})}}}` })
+    if (u.hostname === 'sheets.googleapis.com') {
+      if (!u.pathname.endsWith('values:batchGet')) return json({ properties: { title: 'Made-up sheet' }, sheets: tabs.map(([title]) => ({ properties: { title } })) })
+      return json({ valueRanges: u.searchParams.getAll('ranges').map((r) => ({ values: tabs.find(([t]) => r.startsWith(`'${t}'!`))[1] })) })
+    }
+    if (method === 'PATCH') { drive.data = JSON.parse(q.postData()); drive.writes++; return json({}) }
+    if (method === 'POST') return json({ id: 'made-up' })
+    if (u.pathname.endsWith('/about')) return json({ user: { displayName: 'Alex' } })
+    if (u.pathname.endsWith('/files')) return json({ files: u.searchParams.get('q').includes("value='data'") ? [{ id: 'settings' }] : u.searchParams.get('q').includes("value='backups'") ? [{ id: 'folder' }] : [] })
+    if (u.searchParams.get('alt') === 'media') return json(drive.data)
+    return json({ capabilities: { canEdit: true } })
+  }
+  drive.data = { schema: 9, layouts: {}, sheet: { id: 'sheet', name: 'Made-up sheet', at: 1 } }
+  const device = async (options) => {
+    const context = await browser.newContext({ ...options, locale: 'en-GB', serviceWorkers: 'block' })
+    await context.route(/^https:\/\/([a-z]+\.)*(google|googleapis)\.com\//, google)
+    const page = await context.newPage()
+    page.setDefaultTimeout(8_000)
+    page.on('pageerror', (e) => problems.push(`two devices: ${e.message}`))
+    await page.goto(URL)
+    await page.locator('[name=password]').fill('a made-up passphrase')
+    await page.locator('[name=password-again]').fill('a made-up passphrase')
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.getByRole('button', { name: 'Sign in' }).click()
+    await page.getByText('Up to date.').waitFor()
+    return page
+  }
+  const press = (page, name) => page.getByRole('button', { name, exact: true }).first().click()
+  const costs = (page) => page.getByLabel('Other, or everything together')
+  const refresh = async (page) => { await press(page, 'Overview'); await press(page, 'Refresh'); await page.getByText('Up to date.').waitFor() }
+  let pages = []
+  try {
+    const phone = await device(phoneSize), mac = await device({ viewport: { width: 1280, height: 850 } })
+    pages = [phone, mac]
+    await press(phone, 'Planning')
+    for (const [who, year] of [['Alex', '1966'], ['Sam', '1971']]) {
+      await phone.getByLabel(`${who}, month`, { exact: true }).selectOption('05')
+      await phone.getByLabel(`${who}, year`, { exact: true }).fill(year)
+    }
+    await press(phone, 'Inheritance')
+    await refresh(mac)
+    // Opened again and not signed in: what is typed waits, the app says so, and one press sends it.
+    await phone.reload()
+    await phone.locator('[name=password]').fill('a made-up passphrase')
+    await press(phone, 'Unlock')
+    await press(phone, 'Planning'); await press(phone, 'Inheritance'); await phone.getByRole('switch').click()
+    await costs(phone).fill('45000'); await costs(phone).blur()
+    await phone.getByText('have not reached your other devices').waitFor()
+    await phone.waitForTimeout(600)
+    await phone.screenshot({ path: `${OUT}/iphone-waiting.png` })
+    // Meanwhile the other device changes something else in the same plans, which used to replace the gift figures.
+    await press(mac, 'Planning'); await press(mac, 'Inheritance')
+    await mac.getByRole('switch').click()
+    const before = drive.writes
+    await mac.getByLabel('Mortgage and other debts').fill('1234'); await mac.getByLabel('Mortgage and other debts').blur()
+    for (let i = 0; i < 50 && drive.writes === before; i++) await mac.waitForTimeout(100)
+    await press(phone, 'Send now')
+    await phone.getByText('Your changes are saved.').waitFor()
+    if (await phone.getByText('have not reached your other devices').count()) problems.push('two devices: still says changes are waiting after sending them')
+    await refresh(mac)
+    await press(mac, 'Planning'); await press(mac, 'Inheritance')
+    const facts = drive.data.plans.facts
+    if (facts.debts !== 1234 || !JSON.stringify(facts.spare ?? {}).includes('45000')) problems.push('two devices: the saved file lost a change')
+    if (!(await costs(mac).inputValue()).replace(/\D/g, '').startsWith('45000')) problems.push('two devices: living costs did not reach the other device')
+    if (!(await phone.getByLabel('Mortgage and other debts').inputValue()).replace(/\D/g, '').startsWith('1234')) problems.push('two devices: the debt did not reach the first device')
+    console.log('two devices: walked through')
+  } catch (e) {
+    await Promise.all(pages.map((p, i) => p.screenshot({ path: `${OUT}/two-devices-stopped-${i}.png` }).catch(() => {})))
+    problems.push(`two devices: stopped: ${e.message.split('\n').slice(0, 4).join(' ')}`)
+  }
+}
+
+try {
+  for (let i = 0; i < 50; i++) { try { await fetch(URL); break } catch { await new Promise((r) => setTimeout(r, 200)) } }
+  const browser = await playwright[engine].launch(process.env.BROWSER_PATH ? { executablePath: process.env.BROWSER_PATH } : {})
+  console.log(`${engine} ${browser.version()}`)
+  await Promise.all([...SIZES.map(([name, options]) => walk(browser, name, options)), twoDevices(browser)])
+  await browser.close()
+} finally { stop() }
+if (problems.length) { console.error([...new Set(problems)].join('\n')); process.exit(1) }

@@ -33,4 +33,6 @@ Turn on the Google Sheets, Google Drive and Google Picker APIs. The app asks for
 
 `npm run dev`, `npm test`, `npm run build`
 
+`npm run browsers` (after a build) walks the whole app with made-up figures at iPhone and Mac sizes and saves pictures in `browser-pictures`. It needs Safari's engine: `npx playwright-core install webkit`. The Check workflow runs it for every pull request, on Linux and on a Mac, so do not merge until it passes. If the Mac job says it was “not acquired”, GitHub had no Mac free and nothing was tested there: run it again. A new screen needs a step in `scripts/browsers.mjs`. Signing in to Google and Add to Home Screen can only be tested on a real iPhone.
+
 Test edits against a mocked sheet or a copy, never the real one.

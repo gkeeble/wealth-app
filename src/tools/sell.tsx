@@ -1,0 +1,113 @@
+import { useState } from 'preact/hooks'
+import { money, moneyChange, pct, showDay, type Day } from '../core/format'
+import { partFor, planSales, poolOf, shareOf, startingSale, type Every, type SalePlan } from '../core/sell'
+import { startingChoices } from '../core/risk'
+import { actions, choicesOf, useStore } from '../core/store'
+import type { Sheet } from '../core/sheet'
+import { RULES } from '../core/tax'
+import { totalOf, type Valued } from '../core/wealth'
+import { earnings } from '../core/ways'
+import { Columns, Meter } from './charts'
+import { Title } from './help'
+import { Pills, Typed } from './parts'
+import { Amount, Slide } from './planning'
+
+const MS = 86_400_000
+const iso = (d: Day) => new Date(d * MS).toISOString().slice(0, 10)
+const fromIso = (t: string): Day | null => { const n = Date.parse(`${t}T00:00:00Z`); return Number.isNaN(n) ? null : n / MS }
+const shares = (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'share' : 'shares'}`
+const by = (n: number) => (n ? `${n > 0 ? '+' : '-'}${Math.abs(Math.round(n * 100))}%` : 'No change')
+const shortDay = new Intl.DateTimeFormat('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' })
+const Out = ({ to, children }: { to: string; children: string }) => <a href={`https://www.gov.uk/${to}`} target="_blank" rel="noreferrer">{children}</a>
+
+/** The company holding the planner works on, or null when the sheet does not have what it needs. */
+export const sellable = (items: Valued[], sheet: Sheet) => (poolOf(sheet) ? items.find((h) => h.type === 'Shares' && h.value > 0) ?? null : null)
+export const openSale = () => actions.open('portfolio', 'sale', true)
+
+export function Sell({ h, items, sheet, day }: { h: Valued; items: Valued[]; sheet: Sheet; day: Day }) {
+  const s = useStore(), show = s.show, pool = poolOf(sheet)!, saved = choicesOf(s).sale ?? { ...startingSale(), at: 0 }
+  const [draft, setDraft] = useState<Partial<SalePlan>>({}), [after, setAfter] = useState(-0.3), [picked, setPicked] = useState('')
+  const { at: _, ...kept } = saved, plan: SalePlan = { ...kept, ...draft }
+  const put = (change: Partial<SalePlan>, keep = true) => { if (keep) { setDraft({}); actions.setSale({ ...plan, ...change }) } else setDraft({ ...draft, ...change }) }
+  const r = planSales(pool, { ...plan, vests: [...sheet.vesting, ...plan.vests] }, earnings(sheet, [h.holder])[h.holder], day)
+  const total = totalOf(items), limit = (choicesOf(s).risk ?? startingChoices()).limits.company, share = shareOf(pool, r, h.value, total), enough = partFor(limit, h.value, total)
+  const one = r.sales.length === 1 ? r.sales[0] : r.sales.find((x, i) => String(i) === picked), cash = r.proceeds - r.tax
+  const coming = sheet.vesting.filter((v) => v.day >= day), late = sheet.vesting.length > coming.length
+  const matched = r.sales.reduce((a, x) => a + x.matched, 0), moved = r.sales.filter((x) => x.moved != null), past = plan.vests.filter((v) => v.day < day)
+  const swing = r.sold * r.lastPrice * after
+  return (
+    <>
+      <div class="split mid-row"><button onClick={() => actions.open('portfolio', '', true)}>Back to holdings</button><span class="mu">{h.account}, {h.holder}</span></div>
+      <div class="grid">
+        <section class="card stack w3"><Title help="z-plan">Plan a sale</Title>
+          <Slide help="k-part" label="Sell" value={Math.round(plan.part * 100)} min={0} max={100} step={1} say={`${shares(r.sold)} (${Math.round(plan.part * 100)}%)`} set={(n, keep) => put({ part: n / 100 }, keep)} />
+          {enough != null && Math.abs(enough - plan.part) > 0.001 && <div><button onClick={() => put({ part: enough })}>Sell enough to reach my {pct(limit)} limit</button></div>}
+          <Slide help="k-sales" label="Spread over" value={plan.sales} min={1} max={12} step={1} say={plan.sales === 1 ? 'One sale' : `${plan.sales} sales`} set={(n, keep) => put({ sales: n }, keep)} />
+          {plan.sales > 1 && <Pills label="How often" value={plan.every} pick={(every: Every) => put({ every })} options={[['month', 'Monthly'], ['quarter', 'Every 3 months'], ['year', 'Yearly']]} />}
+          {plan.sales > 1 && <Slide help="k-drift" label="Share price by the last sale" value={Math.round(plan.drift * 100)} min={-60} max={60} step={5} say={by(plan.drift)} set={(n, keep) => put({ drift: n / 100 }, keep)} />}
+          <label>First sale<input type="date" min={iso(day)} value={iso(Math.max(day, plan.start ?? day))} onChange={(e) => { const d = fromIso(e.currentTarget.value); if (d != null) put({ start: d <= day ? null : d }) }} /></label>
+        </section>
+        <section class="card stack w3"><Title help="z-result">What it does</Title>
+          <div><p class="mid">{money(cash, show)}</p><p class="mu">cash after an estimated {money(r.tax, show)} of Capital Gains Tax</p></div>
+          <p class="line split"><span>Sold for</span><strong>{money(r.proceeds, show)}</strong></p>
+          <p class="line split"><span>{r.gain < 0 ? 'Loss' : 'Gain'} for tax</span><strong>{moneyChange(r.gain, show)}</strong></p>
+          {r.losses > 0 && <p class="line split"><span>Losses to use later<br /><span class="mu sm">Only if you claim them on a tax return</span></span><strong>{money(r.losses, show)}</strong></p>}
+          <div><div class="split"><span>Share of everything you both have</span><strong>{pct(share.now)} now, {pct(share.after)} after</strong></div><Meter now={share.after} limit={limit} over={share.after > limit} /><p class="mu sm" style="margin-top:8px">The mark is your {pct(limit)} limit for one company, set under Risk.</p></div>
+        </section>
+      </div>
+      {r.sold > 0 && <section class="card stack"><Title help="z-sales">{r.sales.length === 1 ? 'The sale' : 'Sale by sale'}</Title>
+        {r.sales.length > 1 && <><Columns items={r.sales.map((x, i) => ({ id: String(i), name: shortDay.format(x.day * MS), value: x.held, label: x.held.toLocaleString('en-GB'), say: `${shares(x.held)} left` }))} picked={picked} pick={(id) => setPicked(id === picked ? '' : id)} /><p class="mu sm">Shares you would still hold after each sale. Tap one for its details.</p></>}
+        {one && <div><p class="line split"><span>{showDay(one.day)}<br /><span class="mu sm">{shares(one.shares)} at {show ? `£${one.price.toFixed(2)}` : money(0, false)}</span></span><strong>{money(one.proceeds, show)}</strong></p>
+          <p class="line split"><span>Cost for tax<br /><span class="mu sm">{one.matched ? `${shares(one.matched)} matched to new ones, ${one.shares - one.matched} from the pool` : 'All from the pool, at its average cost'}</span></span><strong>{money(one.cost, show)}</strong></p>
+          <p class="line split"><span>{one.gain < 0 ? 'Loss' : 'Gain'}</span><strong>{moneyChange(one.gain, show)}</strong></p></div>}
+        {moved.length > 0 && <p class="note">{moved.length === 1 ? 'One sale moves' : `${moved.length} sales move`} to the next day you can sell: {moved.map((x) => showDay(x.day)).join(', ')}.</p>}
+        {matched > 0 && <p class="note">{shares(matched)} {matched === 1 ? 'is' : 'are'} matched to shares that vest on the day of a sale or in the 30 days after it. Those use the new shares’ cost, so they add little gain or loss.</p>}
+        {r.years.length > 1 && <details><summary>By tax year</summary>{r.years.map((y) => <p class="line split"><span>{y.taxYear}<br /><span class="mu sm">{moneyChange(y.gain, show)} {y.gain < 0 ? 'loss' : 'gain'}{y.used > 0 && `, with ${money(y.used, show)} of losses used`}</span></span><strong>{money(y.tax, show)} tax</strong></p>)}</details>}
+      </section>}
+      {r.sold > 0 && <section class="card stack"><Title help="z-after">If the price then changes</Title>
+        <Slide help="k-after" label="Share price after your last sale" value={Math.round(after * 100)} min={-60} max={60} step={5} say={by(after)} set={(n) => setAfter(n / 100)} />
+        <p>{after === 0 ? 'With no change, selling or keeping comes to the same before tax.' : <>Having sold would leave you <strong>{money(Math.abs(swing), show)} {after < 0 ? 'better' : 'worse'} off</strong> than keeping those shares.</>}</p>
+        <p class="mu sm">Before tax, dividends and anything the cash earns. It is a test you set, not a forecast. Nobody can say which way the price will go.</p></section>}
+      <section class="card stack"><Title help="z-dates">Vesting and dates you cannot sell</Title>
+        {coming.length > 0 && <details><summary>{coming.length === 1 ? 'One vesting date' : `${coming.length} vesting dates`} from your sheet, {shares(coming.reduce((a, v) => a + v.shares, 0))} kept</summary>{coming.map((v) => <p class="line split"><span>{showDay(v.day)}</span><strong>{shares(v.shares)}</strong></p>)}<p class="mu sm">These are what the sheet expects you to keep after shares are sold to pay the tax.</p></details>}
+        {late && <p class="note warn">Some vesting dates on your sheet have passed. Check those shares are in the sheet’s share count, because the planner no longer adds them.</p>}
+        {plan.vests.length + coming.length === 0 && <p class="mu">No future vesting is entered, so the 30-day rule is not tested.</p>}
+        <Rows list={plan.vests} say={(v) => `${showDay(v.day)}, ${shares(v.shares)}${v.day < day ? ' (passed)' : ''}`} drop={(i) => put({ vests: plan.vests.filter((_, k) => k !== i) })} />
+        {past.length > 0 && <p class="note warn">Dates you typed that have passed are not counted. Check those shares are on your sheet, then remove them here.</p>}
+        <AddVest day={day} add={(v) => put({ vests: [...plan.vests, v].sort((a, b) => a.day - b.day) })} />
+        <Rows list={plan.closed} say={(c) => `No sales from ${showDay(c.from)} to ${showDay(c.to)}`} drop={(i) => put({ closed: plan.closed.filter((_, k) => k !== i) })} />
+        <AddClosed day={day} add={(c) => put({ closed: [...plan.closed, c].sort((a, b) => a.from - b.from) })} />
+        <div class="fields"><Amount label="Losses from earlier years" hint="(claimed, not yet used)" value={plan.losses || null} show={show} set={(n) => put({ losses: n ?? 0 })} /></div></section>
+      <section class="card stack"><h2>Before you sell</h2>
+        <ol><li>Check your share count. Your sheet has {shares(pool.shares)}, so add any that vested or were bought since.</li>
+          <li>Check your employer’s rules on when you may sell. The app knows only the no-sale dates you type here.</li>
+          <li>To use a loss, <Out to="capital-gains-tax/losses">claim it</Out> within four years of the end of the tax year. A loss on shares sold or given to a husband, wife or civil partner cannot be claimed.</li></ol>
+        <details><summary>How this is worked out</summary><ul class="mu">
+          <li>Prices are in pounds at today’s share price and exchange rate, moved evenly to the change you set. Dealing fees are not taken off.</li>
+          <li>Sales are matched to shares from the same day, then the next 30 days, then the pool, as in <Out to="government/publications/shares-and-capital-gains-tax-hs284-self-assessment-helpsheet/hs284-shares-and-capital-gains-tax-2026">HMRC’s helpsheet HS284</Out>. New shares cost their price on the day they vest.</li>
+          <li>Shares bought through an employee share plan can be typed in as vesting, using the date you get them. Shares sold automatically to pay tax on vesting are not counted, and they can use up some of the 30-day matching.</li>
+          <li>Tax uses {pct(RULES.gains[0])} and {pct(RULES.gains[1])} after the first {money(RULES.gainsFree, true)} each tax year, with {h.holder}’s income staying as it is now. Your other gains and losses are not counted, so the tax can be higher.</li>
+          <li>Share of everything assumes the cash is kept and the rest stays at today’s value.</li></ul></details>
+        <p class="mu sm">This is a planning tool, not advice to sell or keep. Nothing here places an order.</p></section>
+    </>
+  )
+}
+
+const Rows = <T,>({ list, say, drop }: { list: T[]; say: (t: T) => string; drop: (i: number) => void }) => (
+  <>{list.map((x, i) => <div class="line split"><span>{say(x)}</span><button aria-label={`Remove ${say(x)}`} onClick={() => drop(i)}>Remove</button></div>)}</>
+)
+
+function AddVest({ day, add }: { day: Day; add: (v: { day: Day; shares: number }) => void }) {
+  const [on, setOn] = useState(''), [n, setN] = useState('')
+  const d = fromIso(on), count = Math.floor(Number(n)), ready = d != null && d >= day && count > 0
+  return <details><summary>Add other shares on their way</summary><div class="fields"><label>Date<input type="date" min={iso(day)} value={on} onInput={(e) => setOn(e.currentTarget.value)} /></label>
+    <label>Shares you will keep<Typed type="number" inputMode="numeric" min="1" step="1" value={n} done={setN} /></label>
+    <button disabled={!ready} onClick={() => { add({ day: d!, shares: count }); setOn(''); setN('') }}>Add</button></div><p class="mu sm">Enter the number left after shares are sold to pay the tax.</p></details>
+}
+
+function AddClosed({ day, add }: { day: Day; add: (c: { from: Day; to: Day }) => void }) {
+  const [a, setA] = useState(''), [b, setB] = useState('')
+  const from = fromIso(a), to = fromIso(b), ready = from != null && to != null && to >= from && to >= day
+  return <details><summary>Add dates you cannot sell</summary><div class="fields"><label>From<input type="date" value={a} onInput={(e) => setA(e.currentTarget.value)} /></label><label>To<input type="date" min={a || iso(day)} value={b} onInput={(e) => setB(e.currentTarget.value)} /></label>
+    <button disabled={!ready} onClick={() => { add({ from: from!, to: to! }); setA(''); setB('') }}>Add</button></div></details>
+}

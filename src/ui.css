@@ -201,3 +201,11 @@ body:has(.corner){overflow-anchor:none}
 .topped{margin:14px 0 4px}.part:first-child .topped{margin-top:0}.topped h3{margin:0;flex:1 1 220px}.tick{min-height:44px;font-size:14px;font-weight:600;cursor:pointer}.span i.okay{background:var(--ok)}.note .plain{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .event>.tick{flex:none;min-height:0;padding:2px 4px 8px 0}.ticked>div>strong,.ticked .when{text-decoration:line-through;color:var(--mu);font-weight:400}.event .tag{display:inline-block;margin-top:4px}
 .years{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}.years button{display:grid;gap:2px;justify-items:center;padding:8px 4px;height:auto}.years .sm{font-weight:400}@media(max-width:480px){.years{grid-auto-flow:row;grid-template-columns:1fr 1fr}}
+
+/* An iPhone zooms in on a box with text under 16px. */
+@media(pointer:coarse){input,select,.gate label input{font-size:16px}}
+/* The narrowest iPhones, and larger ones with Display Zoom on. */
+@media(max-width:350px){.shell main>header,.shell main>header .row{flex-wrap:wrap}.nav button{padding:0 4px;font-size:12px}}
+/* Stays in sight, because it often appears while someone types far down the page. */
+.waiting{position:sticky;top:calc(8px + env(safe-area-inset-top));z-index:3;box-shadow:0 4px 16px #0002}
+.waiting button{white-space:nowrap}

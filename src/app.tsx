@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks'
-import { actions, isViewer, useStore } from './core/store'
+import { actions, isViewer, isWaiting, useStore } from './core/store'
 import { askHelp, HelpPanel } from './tools/help'
 import { tools } from './tools/registry'
 import { ViewerNote } from './tools/sharing'
@@ -86,6 +86,7 @@ export function App() {
           {s.problem && <section class="card note bad split"><span>{s.problem}</span><button onClick={actions.dismiss}>Close</button></section>}
           {s.notice && <section class="card note split"><span>{s.notice}</span><span class="row">{s.undoable > 0 && <button onClick={() => void actions.undoChange(s.undoable)}>Undo</button>}<button onClick={actions.dismiss}>Close</button></span></section>}
         </div>
+        {isWaiting(s) && <section class="card note split waiting"><span>Changes made here have not reached your other devices yet.</span><button onClick={() => void actions.send()}>Send now</button></section>}
         <ViewerNote />
         {tool.id !== 'settings' && !s.sheet ? <Connect /> : <View key={`${id}${s.visit}`} />}
       </main>
