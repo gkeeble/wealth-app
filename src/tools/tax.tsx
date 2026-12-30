@@ -32,7 +32,7 @@ function Sent({ name, year, at, day, open, show }: { name: string; year: string;
   )
 }
 
-function Return({ data, name, year, setYear, day, show }: { data: TaxReturns; name: string; year: string; setYear: (y: string) => void; day: number; show: boolean }) {
+function Return({ data, name, year, setYear, compare: seeFiled, day, show }: { data: TaxReturns; name: string; year: string; setYear: (y: string) => void; compare: () => void; day: number; show: boolean }) {
   const person = data.people.find((p) => p.name === name)!
   const [line, setLine] = useState('')
   const { sheet, vault: { raw, app } } = useStore()
@@ -53,6 +53,10 @@ function Return({ data, name, year, setYear, day, show }: { data: TaxReturns; na
   const interest = data.interest.rows.filter((r) => r.holder === name)
   const finished = yearEnd(year) < day
   const key = sentKey(year, name), sent = isTicked(app.done, key)
+  // The sheet lists what was sent for earlier years, so those need no tick.
+  const filed = (y: string) => data.past.name === name && data.past.years.includes(y)
+  const status = (y: string) => (filed(y) || isTicked(app.done, sentKey(y, name)) ? 'Sent' : yearEnd(y) >= day ? 'Still running' : deadline(y) < day ? 'None recorded' : 'To send')
+  const boxed = sheet!.boxes?.year
   const share = Math.min(1, Math.max(0, (day - (finished ? yearEnd(year) : yearStart(year))) / ((finished ? due : yearEnd(year)) - (finished ? yearEnd(year) : yearStart(year)))))
   const detail = (
     <>
@@ -64,17 +68,20 @@ function Return({ data, name, year, setYear, day, show }: { data: TaxReturns; na
   )
   return (
     <>
+      <div class="years" role="group" aria-label="Tax year">{person.years.map((y) => <button key={y} class={y === year ? 'on' : ''} aria-pressed={y === year} onClick={() => setYear(y)}><strong>{y}</strong><span class="sm">{status(y)}</span></button>)}</div>
       <div class="grid">
-        <section class="card stack w3"><Title help="t-due">{sent ? `${name}’s ${year} return` : due >= day ? (finished ? `Send the ${year} return` : `${year} is still running`) : `The ${year} deadline has passed`}</Title>
-          {sent ? <Sent name={name} year={year} at={app.done![key].at} day={day} open={boxes.filter((b) => b.state === 'part' || b.state === 'check').length} show={show} /> : <><div><p class="big">{due >= day ? daysAway(finished ? due : yearEnd(year), day) : showDay(due)}</p>
+        <section class="card stack w3"><Title help="t-due">{sent || filed(year) ? `${name}’s ${year} return` : due >= day ? (finished ? `Send the ${year} return` : `${year} is still running`) : `The ${year} deadline has passed`}</Title>
+          {sent ? <Sent name={name} year={year} at={app.done![key].at} day={day} open={boxes.filter((b) => b.state === 'part' || b.state === 'check').length} show={show} /> : filed(year) ? <div><p class="big">Sent</p><p class="mu">The sheet has what was filed. {lastChange(year) >= day ? <>You can <a href="https://www.gov.uk/self-assessment-tax-returns/corrections" target="_blank" rel="noreferrer">correct it</a> until {showDay(lastChange(year))}.</> : 'The usual time to change it has ended.'}</p></div> : <><div><p class="big">{due >= day ? daysAway(finished ? due : yearEnd(year), day) : showDay(due)}</p>
             <p class="mu">{due < day ? (lastChange(year) >= day ? `If you sent it, you can change it until ${showDay(lastChange(year))}` : 'The usual time to change it has ended') : finished ? `until ${showDay(due)}, to send it online and pay` : `until the tax year ends on ${showDay(yearEnd(year))}. The return is due by ${showDay(due)}`}</p></div>
           {due >= day && <div class="span" role="img" aria-label={`${Math.round(share * 100)}% of the time has gone`}><i style={{ width: `${share * 100}%` }} /></div>}</>}
-          {finished && <label class="inline tick"><input type="checkbox" checked={sent} onChange={(ev) => actions.setDone(key, ev.currentTarget.checked)} />{name}’s return is sent to HMRC</label>}</section>
+          {filed(year) && <div><button onClick={seeFiled}>Compare with what was filed</button></div>}
+          {finished && !filed(year) && <label class="inline tick"><input type="checkbox" checked={sent} onChange={(ev) => actions.setDone(key, ev.currentTarget.checked)} />{name}’s return is sent to HMRC</label>}</section>
         <section class="card stack w3"><Title help="t-needed">What is still needed</Title>
           {needed.length > 0 && <><div class="split"><span>{name}’s papers collected</span><strong>{got} of {needed.length}</strong></div><div class="chips" aria-hidden="true">{needed.map((p) => <i class={p.have ? 'done' : ''} />)}</div></>}
           {done.of > 0 ? <><div class="split"><span>Boxes ready to enter</span><strong>{done.ready} of {done.of}</strong></div><div class="span" aria-hidden="true"><i style={{ width: `${(done.ready / done.of) * 100}%` }} /></div></> : <><div class="split"><span>Lines not complete</span><strong>{gaps.length} of {person.lines.length}</strong></div><div class="chips" aria-hidden="true">{person.lines.map((l) => <i class={missing(l) ? '' : 'done'} />)}</div></>}
           {typeof person.missing[at] === 'number' && <p class="mu sm">The sheet counts {person.missing[at]} missing items, because it also counts each blank interest and dividend cell.</p>}</section>
       </div>
+      {!boxes.length && boxed && person.years.includes(boxed) && <p class="mu">The box by box list covers {boxed} only. For {year}, these are the sheet’s figures for each line. <button class="link" onClick={() => setYear(boxed)}>Open {boxed}</button></p>}
       {boxes.length > 0 && <BoxList key={name + year} entered={app.entered} list={boxes} about={aboutOf(sheet!.boxes, name, year)} name={name} year={year} show={show} needed={person.lines.find((l) => /^return needed/i.test(l.label))?.values[at] ?? null} />}
       <div class="grid">
         <section class="card w3 stack"><div class="head"><Title help="t-figures">{boxes.length > 0 ? `Figures behind the ${year} return` : `Figures for ${year}`}</Title>{gaps.length > 0 && <button class={only ? 'on' : ''} aria-pressed={only} onClick={() => setOnly(!only)}>Only what is missing</button>}</div>
@@ -92,9 +99,9 @@ function Return({ data, name, year, setYear, day, show }: { data: TaxReturns; na
   )
 }
 
-function Past({ data, name, day, show }: { data: TaxReturns; name: string; day: number; show: boolean }) {
+function Past({ data, name, first, day, show }: { data: TaxReturns; name: string; first: string; day: number; show: boolean }) {
   const { past, extra } = data
-  const [year, setYear] = useState(past.years[past.years.length - 1] ?? '')
+  const [year, setYear] = useState(past.years.includes(first) ? first : past.years[past.years.length - 1] ?? '')
   const [open, setOpen] = useState('')
   if (past.name !== name || !past.years.length) return <section class="card"><p class="mu">The sheet has no filed returns for {name} yet.</p></section>
   const at = past.years.indexOf(year), ex = extra.years.indexOf(year)
@@ -132,7 +139,7 @@ export function TaxReturn() {
     <>
       <div class="head"><Pills label="View" value={view} pick={(x) => { setView(x); actions.saw('tax', x === 'now' ? '' : x) }} options={[['now', 'Return'], ['save', 'Save tax'], ['past', 'Past returns']]} />
         {data && view !== 'save' && <Pills label="Whose return" value={name} pick={setName} options={data.people.map((p) => [p.name, p.name] as const)} />}</div>
-      {view === 'save' ? <SaveTax day={day} show={s.show} /> : !data ? none : view === 'now' ? <Return key={name} data={data} name={name} year={year} setYear={setYear} day={day} show={s.show} /> : <Past key={name} data={data} name={name} day={day} show={s.show} />}
+      {view === 'save' ? <SaveTax day={day} show={s.show} /> : !data ? none : view === 'now' ? <Return key={name} data={data} name={name} year={year} setYear={setYear} compare={() => { setView('past'); actions.saw('tax', 'past'); scrollTo(0, 0) }} day={day} show={s.show} /> : <Past key={name} first={year} data={data} name={name} day={day} show={s.show} />}
       {view !== 'save' && <p class="mu sm">Figures come from the sheet’s Tax Return tab. Check them against your own papers before you send a return. The app does not send anything to HMRC.</p>}
     </>
   )
