@@ -8,6 +8,7 @@ import * as google from './google'
 import { inForce, savedSheet, sawView, startedWith, startLearning, type Learning, type Suggestion } from './learn'
 import type { Plans } from './plan'
 import { startingChoices } from './risk'
+import type { SalePlan } from './sell'
 import { parseSheet, SheetProblem, type RawSheet, type Sheet } from './sheet'
 import { eraseVault, newKey, openVault, saveVault, vaultExists, WrongPassphrase, type Key } from './vault'
 import { rememberGood, type LastGood } from './wealth'
@@ -55,7 +56,7 @@ export interface State {
   vault: Vault
   sheet: Sheet | null
   /** Changes a viewer is trying out. They are never saved anywhere. */
-  trial: Shareable
+  trial: Shareable & Pick<AppData, 'sale'>
   /** Who can open the sheet, once asked for. Never kept. */
   people: Sharer[] | null
 }
@@ -89,7 +90,9 @@ export function useStore(): State {
 /** Google says this account may look at the sheet but not change it. */
 export const isViewer = (s: State) => s.vault.rights?.canEdit === false
 /** The plans, limits, tax choices and dates in force: a viewer's come from the owner, never from the viewer's own file. */
-export const choicesOf = (s: State): Shareable => (isViewer(s) ? { ...s.vault.shared?.parts, ...s.trial } : s.vault.app)
+/** What this device may use: the owner's own choices, or for a viewer the shared copy with anything they try. */
+type Choices = Shareable & Pick<AppData, 'sale'>
+export const choicesOf = (s: State): Choices => (isViewer(s) ? { ...s.vault.shared?.parts, ...s.trial } : s.vault.app)
 
 export const device = (): Device => (matchMedia('(max-width: 760px)').matches ? 'phone' : 'computer')
 
@@ -112,7 +115,7 @@ function changeApp(change: Partial<AppData>) {
 }
 
 /** For the parts a viewer may not change, a change lasts only until it is put back. */
-function changeShared(change: Shareable) {
+function changeShared(change: Choices) {
   if (isViewer(state)) set({ trial: { ...state.trial, ...change } })
   else changeApp(change)
 }
@@ -345,6 +348,7 @@ export const actions = {
   /** Ticks a section of the return as entered with HMRC, keeping the figures shown now. Unticking is kept too, so another device follows. */
   setEntered: (key: string, on: boolean, boxes: Box[]) => changeApp({ entered: { ...state.vault.app.entered, [key]: { at: Date.now(), on, was: on ? snapshot(boxes) : {} } } }),
   setDone: (key: string, on: boolean) => changeApp({ done: { ...state.vault.app.done, [key]: { at: Date.now(), on } } }),
+  setSale: (sale: SalePlan) => changeShared({ sale: { ...sale, at: Date.now() } }),
   setDates: (items: OwnDate[]) => changeShared({ dates: { items, at: Date.now() } }),
 
   endTrial: () => set({ trial: {} }),

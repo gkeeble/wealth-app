@@ -1,10 +1,11 @@
 import type { Entered } from './boxes'
 import { mergeLearning, type Learning } from './learn'
 import type { Plans } from './plan'
+import type { SalePlan } from './sell'
 import type { Size } from './size'
 
 /** What the app keeps in its own Drive file. Account data stays in the sheet. */
-export const SCHEMA = 8
+export const SCHEMA = 9
 
 export interface Layout { order: string[]; hidden: string[]; sizes?: Record<string, Size>; at: number }
 export type Device = 'phone' | 'computer'
@@ -30,6 +31,8 @@ export interface AppData {
   risk?: RiskChoices
   plans?: Plans & { at: number }
   tax?: TaxChoices
+  /** The company share sale being planned. It is not in the shared copy. */
+  sale?: SalePlan & { at: number }
   dates?: { items: OwnDate[]; at: number }
   learn?: Learning
   /** Which sections of a tax return have been typed into HMRC's site, and the figures at the time. */
@@ -52,6 +55,7 @@ const steps: Record<number, (d: any) => any> = {
   5: (d) => d, // 6 adds sharing, which starts empty
   6: (d) => d, // 7 adds entered, which starts empty
   7: (d) => d, // 8 adds done, which starts empty
+  8: (d) => d, // 9 adds sale, which starts empty
 }
 
 export class NewerData extends Error {}
@@ -89,6 +93,8 @@ export function merge(a: AppData, b: AppData): AppData {
   if (a.entered || b.entered) out.entered = each(a.entered, b.entered)
   if (a.done || b.done) out.done = each(a.done, b.done)
   if (tax) out.tax = tax
+  const sale = newer(a.sale, b.sale)
+  if (sale) out.sale = sale
   if (plans) out.plans = plans
   if (risk) out.risk = risk
   if (dates) out.dates = dates

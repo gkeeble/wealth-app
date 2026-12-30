@@ -10,6 +10,7 @@ import { Income } from './income'
 import { Bars, Few, Owners, Pills } from './parts'
 import { Risk } from './risk'
 import { Trend } from './trend'
+import { openSale, Sell, sellable } from './sell'
 import { Title } from './help'
 
 const SORTS = [['value', 'Largest first'], ['name', 'By name'], ['updated', 'Oldest value first'], ['matures', 'Maturing soonest first']] as const
@@ -35,6 +36,7 @@ function Detail({ h, sheet, day, show }: { h: Valued; sheet: Sheet; day: Day; sh
       {cost && h.value > 0 ? <PaidIn paid={cost} value={h.value} show={show} /> : null}
       {new Set(points.map((p) => Math.round(p.value))).size > 1 && <Trend points={points} show={show} />}
       <dl>{facts.map(([k, v]) => <div class="split line"><dt class="mu">{k}</dt><dd>{v}</dd></div>)}</dl>
+      {sellable([h], sheet) && <div><button onClick={openSale}>Plan a sale</button></div>}
       {raw && <div class="acts"><Edit label="Update" make={() => holdingForm(raw, h, day)} />{canClose(raw, h) && <Edit label="It matured or closed" make={() => closeForm(raw, sheet, h, day)} />}</div>}
     </div>
   )
@@ -174,6 +176,8 @@ export function Portfolio() {
   const day = today()
   const everyone = valueHoldings(sheet, s.vault.lastGood)
   const items = owner ? everyone.filter((h) => h.holder === owner) : everyone
+  const company = sellable(everyone, sheet)
+  if (s.part === 'sale' && company) return <Sell h={company} items={everyone} sheet={sheet} day={day} />
   return (
     <>
       <div class="head"><Pills label="View" value={view} pick={(x) => { setView(x); actions.saw('portfolio', x === 'holdings' ? '' : x) }} options={[['holdings', 'Holdings'], ['income', 'Income'], ['risk', 'Risk']]} />

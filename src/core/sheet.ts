@@ -92,6 +92,9 @@ export interface Sheet {
   vct: Vct | null
   /** Pooled cost of the company shares, used for the gain or loss. */
   shareCost: number | null
+  /** Company shares held, and today's price of one in pounds. */
+  shareCount: number | null
+  sharePrice: number | null
   /** The newest changes first. */
   log: Logged[]
   staleAfterDays: number
@@ -303,7 +306,7 @@ export function parseSheet(raw: RawSheet): Sheet {
     holdings, history, keyDates, dividends, payers, gifts, notGifts, pensions, home, inside, vct, log,
     taxReturns: parseTaxReturn(raw['Tax Return']), boxes: parseBoxes(raw['Return Boxes']),
     pay: parsePay(raw.Pay), choices,
-    shareCost: num(beside(raw['Share pool'], 'Cost of the pool')),
+    shareCost: num(beside(raw['Share pool'], 'Cost of the pool')), shareCount: num(beside(raw['Share pool'], 'Shares in the pool')), sharePrice: num(beside(raw['Share pool'], 'Share price now')),
     sheetTotal: total ? num(dash[total.r + 1]?.[total.c]) : null,
     staleAfterDays: setting('Value is out of date after (days)', 30),
     maturingWithinDays: setting('Highlight maturities within (days)', 90),

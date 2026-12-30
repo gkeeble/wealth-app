@@ -100,7 +100,7 @@ export function demoSheet(now = today()): RawSheet {
       ['Pay date', 'Tax year', 'Tax month', 'Taxable pay to date (£)', 'Tax to date (£)', 'Your pension to date (£)', 'Employer pension to date (£)'],
       ...[[2025, 8_042, 600, 480], [2026, 7_889, 640, 500]].flatMap(([y, pay, own, emp]) => Array.from({ length: y === 2025 ? 12 : 9 }, (_, i) => ['', `${y}/${y - 1999}`, i + 1, pay * (i + 1), 0, own * (i + 1), emp * (i + 1)])),
     ],
-    'Share pool': [['Cost of the pool', 81_000]],
+    'Share pool': [['Shares in the pool', 500], ['Cost of the pool', 81_000], ['Share price now', 140]],
     Assumptions: [['Assumptions'], ['Value is out of date after (days)', 30], ['Highlight maturities within (days)', 90], [], ['Pensions that pay an income'],
       ['Pension', 'Holder', 'Yearly amount', 'Paid from age', 'Note'], ['Old employer', 'Alex', 4_000, 65, 'Before tax'], ['State Pension', 'Alex', 12_000, 67, ''], [],
       ['Workplace pension choices'], ['Own payment', 'Holder', 'Company match', 'From National Insurance', 'Company total', 'Chosen now'],

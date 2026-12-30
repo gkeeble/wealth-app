@@ -1,14 +1,15 @@
 {
   "name": "wealth-app",
   "private": true,
-  "version": "0.24.0",
+  "version": "0.25.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "check": "tsc --noEmit",
     "test": "vitest run",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "browsers": "node scripts/browsers.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^6.0.0",
