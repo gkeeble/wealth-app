@@ -19,6 +19,10 @@ interface Vault {
   appFileId?: string
   /** Settings changed here but not yet saved to Drive. */
   unsaved: boolean
+  /** Whether those include something the person typed or chose, and not only notes about use. */
+  waiting?: boolean
+  /** The settings as this device and Drive last had in common, so changes from two devices can be joined. */
+  common?: AppData
   raw?: RawSheet
   readAt?: number
   lastGood: LastGood
@@ -89,10 +93,12 @@ export function useStore(): State {
 
 /** Google says this account may look at the sheet but not change it. */
 export const isViewer = (s: State) => s.vault.rights?.canEdit === false
-/** The plans, limits, tax choices and dates in force: a viewer's come from the owner, never from the viewer's own file. */
 /** What this device may use: the owner's own choices, or for a viewer the shared copy with anything they try. */
 type Choices = Shareable & Pick<AppData, 'sale'>
 export const choicesOf = (s: State): Choices => (isViewer(s) ? { ...s.vault.shared?.parts, ...s.trial } : s.vault.app)
+
+/** Something typed here has not reached the person's other devices, and will not until they sign in. */
+export const isWaiting = (s: State) => !s.demo && !s.busy && !!s.vault.app.sheet && (s.vault.waiting ?? s.vault.unsaved) && !google.signedIn()
 
 export const device = (): Device => (matchMedia('(max-width: 760px)').matches ? 'phone' : 'computer')
 
@@ -109,7 +115,7 @@ function keep(change: Partial<Vault>) {
 
 /** Saves here at once, and to Drive when signed in. Otherwise Drive catches up at the next refresh. */
 function changeApp(change: Partial<AppData>) {
-  void keep({ app: { ...state.vault.app, ...change }, unsaved: true })
+  void keep({ app: { ...state.vault.app, ...change }, unsaved: true, waiting: true })
     .then(() => (google.signedIn() && !state.busy ? saveSettings() : undefined))
     .catch((e) => set({ problem: words(e) }))
 }
@@ -268,7 +274,7 @@ export const actions = {
     if (state.demo) return
     await google.signIn()
     const found = await google.findAppFile()
-    let app = found ? merge(state.vault.app, migrate(found.data)) : state.vault.app
+    let app = found ? merge(state.vault.app, migrate(found.data), state.vault.common) : state.vault.app
     if (!app.sheet && !chooseAgain) return set({ needsSheet: true })
     set({ trial: {}, people: null })
     if (chooseAgain) {
@@ -291,6 +297,13 @@ export const actions = {
     await saveSettings()
     set({ notice: 'Up to date.' })
     setTimeout(() => { if (state.notice === 'Up to date.') set({ notice: '' }) }, 4000)
+  }),
+
+  /** Signs in, then sends the changes made here and brings in those from other devices. */
+  send: () => task('Sending your changes', async () => {
+    await google.signIn()
+    await saveSettings()
+    set({ notice: 'Your changes are saved. On another device, press Refresh on Overview to see them.' })
   }),
 
   backUpNow: () => task('Making a backup', async () => {
@@ -317,6 +330,7 @@ export const actions = {
 
   switchAccount() {
     google.signOut()
+    void keep({ common: undefined })
     set({ needsSheet: false, problem: '', notice: '', undoable: 0 })
   },
 
@@ -409,9 +423,13 @@ let settingsQueue: Promise<void> = Promise.resolve()
 function saveSettings() {
   settingsQueue = settingsQueue.catch(() => {}).then(async () => {
     if (!state.vault.unsaved || state.demo || !key) return
-    const sent = state.vault.app
-    const id = await google.saveAppFile(state.vault.appFileId, sent)
-    await keep({ appFileId: id, unsaved: state.vault.app !== sent })
+    const mine = state.vault.app
+    // Another device may have saved since this one last read the file, so its changes are read and kept.
+    const found = await google.findAppFile()
+    const sent = found ? merge(mine, migrate(found.data), state.vault.common) : mine
+    const id = await google.saveAppFile(found?.id, sent)
+    const more = state.vault.app !== mine
+    await keep({ app: more ? merge(state.vault.app, sent, mine) : sent, appFileId: id, common: sent, unsaved: more, waiting: more && state.vault.waiting })
     await updateShared(sent)
   })
   return settingsQueue

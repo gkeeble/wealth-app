@@ -128,6 +128,26 @@ describe('settings', () => {
     const m = merge({ schema: 2, layouts: { phone: layout(1), computer: layout(9) } }, { schema: 2, layouts: { phone: layout(5), computer: layout(2) }, sheet: { id: 'a', name: 'b', at: 1 } })
     expect([m.layouts.phone!.at, m.layouts.computer!.at, m.sheet!.id]).toEqual([5, 9, 'a'])
   })
+  it('keeps the changes from both devices when it knows what they last had in common', () => {
+    const plans = (facts: object, at: number, spend = 60_000) => { const p = startingPlans(); return { ...p, facts: { ...p.facts, ...facts }, list: [{ ...p.list[0], spend }], at } }
+    const of = (p: object, day: object = {}) => ({ ...emptyAppData(), plans: p, ...day }) as any
+    const dates = (at: number, ...ids: string[]) => ({ dates: { at, items: ids.map((id) => ({ id, title: id, day: 1, kind: 'Other' })) } })
+    const spare = { '2026/27|Alex': { costs: { all: 45_000 } } }
+    const common = of(plans({ debts: 5, pay: { Alex: 1 } }, 1), dates(1, 'a', 'b'))
+    // The phone has the gift figures. The computer later changed the plan, and removed a figure and a date.
+    const phone = of(plans({ debts: 5, pay: { Alex: 1 }, spare }, 2), dates(2, 'a', 'b', 'c')), computer = of(plans({ debts: 5, pay: {} }, 3, 80_000), dates(3, 'a'))
+    for (const m of [merge(phone, computer, common), merge(computer, phone, common)]) {
+      expect(m.plans).toMatchObject({ at: 3, facts: { spare, debts: 5, pay: {} }, list: [{ spend: 80_000 }] })
+      expect(m.dates!.items.map((i) => i.id).sort()).toEqual(['a', 'c'])
+      expect(merge(m, computer, common)).toEqual(m)
+    }
+    // Both changed the same figure: the newer one is kept.
+    expect(merge(of(plans({ debts: 7 }, 2)), of(plans({ debts: 9 }, 3)), common).plans!.facts.debts).toBe(9)
+    // From a device that has no common copy yet, gift figures are still kept and other parts are the newest.
+    const first = merge(phone, computer)
+    expect(first.plans).toMatchObject({ facts: { spare, pay: {} }, list: [{ spend: 80_000 }] })
+    expect(first.dates!.items).toHaveLength(1)
+  })
   it('refuses data from a newer version', () => expect(() => migrate({ schema: 99, layouts: {} })).toThrow(NewerData))
 })
 

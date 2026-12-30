@@ -206,3 +206,6 @@ body:has(.corner){overflow-anchor:none}
 @media(pointer:coarse){input,select,.gate label input{font-size:16px}}
 /* The narrowest iPhones, and larger ones with Display Zoom on. */
 @media(max-width:350px){.shell main>header,.shell main>header .row{flex-wrap:wrap}.nav button{padding:0 4px;font-size:12px}}
+/* Stays in sight, because it often appears while someone types far down the page. */
+.waiting{position:sticky;top:calc(8px + env(safe-area-inset-top));z-index:3;box-shadow:0 4px 16px #0002}
+.waiting button{white-space:nowrap}

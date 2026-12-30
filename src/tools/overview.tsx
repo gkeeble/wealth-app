@@ -145,7 +145,7 @@ export function Overview() {
       <div class="head">
         <Owners names={names} value={owner} pick={setOwner} />
         <div class="row">
-          <span class="mu sm">Sheet read {showTime(s.vault.readAt!)}</span>
+          <span class="mu sm">Refreshed {showTime(s.vault.readAt!)}</span>
           <button disabled={!!s.busy || s.demo} onClick={() => actions.refresh()}>Refresh</button>
           <button class={editing ? 'on' : ''} onClick={() => setEditing(!editing)}>{editing ? 'Done' : 'Edit widgets'}</button>
         </div>

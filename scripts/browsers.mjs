@@ -4,10 +4,12 @@
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync } from 'node:fs'
 import playwright from 'playwright-core'
+import { createServer } from 'vite'
 
 const engine = process.env.ENGINE ?? 'webkit', { devices } = playwright, URL = 'http://localhost:4180/', OUT = 'browser-pictures'
 const phone = (name) => { const { defaultBrowserType: _, ...d } = devices[name]; return d }
 const SIZES = [['iphone-small', phone('iPhone SE')], ['iphone', phone('iPhone 15')], ['mac', { viewport: { width: 1280, height: 850 } }], ['iphone-dark', { ...phone('iPhone 15'), colorScheme: 'dark' }]]
+const phoneSize = phone('iPhone 15')
 mkdirSync(OUT, { recursive: true })
 const server = spawn('npx', ['vite', 'preview', '--port', '4180', '--strictPort'], { stdio: 'ignore', detached: true })
 const stop = () => { try { process.kill(-server.pid) } catch {} }
@@ -103,11 +105,95 @@ async function walk(browser, name, options) {
   }
 }
 
+/** Two devices with the same made-up Google account. What is typed on each must reach the other. */
+async function twoDevices(browser) {
+  const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' })
+  const { demoSheet } = await vite.ssrLoadModule('/src/core/demo.ts')
+  await vite.close()
+  // Tabs are named as the app looks for them; the share pool's tab name ends in CGT.
+  const tabs = Object.entries(demoSheet()).filter(([k]) => !k.startsWith('Gifts') && /^[A-Z]/.test(k)).map(([k, rows]) => [k === 'Share pool' ? 'Company CGT' : k, rows])
+  const drive = { data: null, writes: 0 }
+  const google = async (route) => {
+    const q = route.request(), u = new globalThis.URL(q.url()), method = q.method(), headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' }
+    const json = (body) => route.fulfill({ status: 200, headers, contentType: 'application/json', body: JSON.stringify(body) })
+    if (method === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    if (u.hostname === 'accounts.google.com') return route.fulfill({ contentType: 'text/javascript', body: `window.google={accounts:{oauth2:{hasGrantedAllScopes:()=>true,initTokenClient:(o)=>({requestAccessToken:()=>setTimeout(()=>o.callback({access_token:'made-up',expires_in:3600}),0)})}}}` })
+    if (u.hostname === 'sheets.googleapis.com') {
+      if (!u.pathname.endsWith('values:batchGet')) return json({ properties: { title: 'Made-up sheet' }, sheets: tabs.map(([title]) => ({ properties: { title } })) })
+      return json({ valueRanges: u.searchParams.getAll('ranges').map((r) => ({ values: tabs.find(([t]) => r.startsWith(`'${t}'!`))[1] })) })
+    }
+    if (method === 'PATCH') { drive.data = JSON.parse(q.postData()); drive.writes++; return json({}) }
+    if (method === 'POST') return json({ id: 'made-up' })
+    if (u.pathname.endsWith('/about')) return json({ user: { displayName: 'Alex' } })
+    if (u.pathname.endsWith('/files')) return json({ files: u.searchParams.get('q').includes("value='data'") ? [{ id: 'settings' }] : u.searchParams.get('q').includes("value='backups'") ? [{ id: 'folder' }] : [] })
+    if (u.searchParams.get('alt') === 'media') return json(drive.data)
+    return json({ capabilities: { canEdit: true } })
+  }
+  drive.data = { schema: 9, layouts: {}, sheet: { id: 'sheet', name: 'Made-up sheet', at: 1 } }
+  const device = async (options) => {
+    const context = await browser.newContext({ ...options, locale: 'en-GB', serviceWorkers: 'block' })
+    await context.route(/^https:\/\/([a-z]+\.)*(google|googleapis)\.com\//, google)
+    const page = await context.newPage()
+    page.setDefaultTimeout(8_000)
+    page.on('pageerror', (e) => problems.push(`two devices: ${e.message}`))
+    await page.goto(URL)
+    await page.locator('[name=password]').fill('a made-up passphrase')
+    await page.locator('[name=password-again]').fill('a made-up passphrase')
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.getByRole('button', { name: 'Sign in' }).click()
+    await page.getByText('Up to date.').waitFor()
+    return page
+  }
+  const press = (page, name) => page.getByRole('button', { name, exact: true }).first().click()
+  const costs = (page) => page.getByLabel('Other, or everything together')
+  const refresh = async (page) => { await press(page, 'Overview'); await press(page, 'Refresh'); await page.getByText('Up to date.').waitFor() }
+  let pages = []
+  try {
+    const phone = await device(phoneSize), mac = await device({ viewport: { width: 1280, height: 850 } })
+    pages = [phone, mac]
+    await press(phone, 'Planning')
+    for (const [who, year] of [['Alex', '1966'], ['Sam', '1971']]) {
+      await phone.getByLabel(`${who}, month`, { exact: true }).selectOption('05')
+      await phone.getByLabel(`${who}, year`, { exact: true }).fill(year)
+    }
+    await press(phone, 'Inheritance')
+    await refresh(mac)
+    // Opened again and not signed in: what is typed waits, the app says so, and one press sends it.
+    await phone.reload()
+    await phone.locator('[name=password]').fill('a made-up passphrase')
+    await press(phone, 'Unlock')
+    await press(phone, 'Planning'); await press(phone, 'Inheritance'); await phone.getByRole('switch').click()
+    await costs(phone).fill('45000'); await costs(phone).blur()
+    await phone.getByText('have not reached your other devices').waitFor()
+    await phone.waitForTimeout(600)
+    await phone.screenshot({ path: `${OUT}/iphone-waiting.png` })
+    // Meanwhile the other device changes something else in the same plans, which used to replace the gift figures.
+    await press(mac, 'Planning'); await press(mac, 'Inheritance')
+    await mac.getByRole('switch').click()
+    const before = drive.writes
+    await mac.getByLabel('Mortgage and other debts').fill('1234'); await mac.getByLabel('Mortgage and other debts').blur()
+    for (let i = 0; i < 50 && drive.writes === before; i++) await mac.waitForTimeout(100)
+    await press(phone, 'Send now')
+    await phone.getByText('Your changes are saved.').waitFor()
+    if (await phone.getByText('have not reached your other devices').count()) problems.push('two devices: still says changes are waiting after sending them')
+    await refresh(mac)
+    await press(mac, 'Planning'); await press(mac, 'Inheritance')
+    const facts = drive.data.plans.facts
+    if (facts.debts !== 1234 || !JSON.stringify(facts.spare ?? {}).includes('45000')) problems.push('two devices: the saved file lost a change')
+    if (!(await costs(mac).inputValue()).replace(/\D/g, '').startsWith('45000')) problems.push('two devices: living costs did not reach the other device')
+    if (!(await phone.getByLabel('Mortgage and other debts').inputValue()).replace(/\D/g, '').startsWith('1234')) problems.push('two devices: the debt did not reach the first device')
+    console.log('two devices: walked through')
+  } catch (e) {
+    await Promise.all(pages.map((p, i) => p.screenshot({ path: `${OUT}/two-devices-stopped-${i}.png` }).catch(() => {})))
+    problems.push(`two devices: stopped: ${e.message.split('\n').slice(0, 4).join(' ')}`)
+  }
+}
+
 try {
   for (let i = 0; i < 50; i++) { try { await fetch(URL); break } catch { await new Promise((r) => setTimeout(r, 200)) } }
   const browser = await playwright[engine].launch(process.env.BROWSER_PATH ? { executablePath: process.env.BROWSER_PATH } : {})
   console.log(`${engine} ${browser.version()}`)
-  await Promise.all(SIZES.map(([name, options]) => walk(browser, name, options)))
+  await Promise.all([...SIZES.map(([name, options]) => walk(browser, name, options)), twoDevices(browser)])
   await browser.close()
 } finally { stop() }
 if (problems.length) { console.error([...new Set(problems)].join('\n')); process.exit(1) }
