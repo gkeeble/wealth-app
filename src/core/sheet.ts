@@ -20,6 +20,7 @@ export const TABS: Record<string, { find: (title: string) => boolean; cells: str
   Pay: { find: (t) => t === 'Pay', cells: 'A1:M400' },
   'Change Log': { find: (t) => t === 'Change Log', cells: 'A1:I3000' },
   'Share pool': { find: (t) => / CGT$/.test(t), cells: 'A1:C40' },
+  Vesting: { find: (t) => / vesting$/i.test(t), cells: 'A1:D60' },
 }
 /** Gift tabs are named after the person, so any one-word tab not listed above may be one. parseSheet keeps only those with the right headings. */
 export const GIFTS = 'Gifts: '
@@ -95,6 +96,8 @@ export interface Sheet {
   /** Company shares held, and today's price of one in pounds. */
   shareCount: number | null
   sharePrice: number | null
+  /** Company shares still to vest, after an estimate of those sold to pay the tax. */
+  vesting: { day: Day; shares: number }[]
   /** The newest changes first. */
   log: Logged[]
   staleAfterDays: number
@@ -275,6 +278,16 @@ export function parseSheet(raw: RawSheet): Sheet {
     for (const [k, c] of Object.entries(choices)) if (c.chosen) c.steps.sort((x, y) => x.own - y.own); else delete choices[k]
   }
 
+  const vesting: Sheet['vesting'] = []
+  if (raw.Vesting?.length) {
+    const t = table(raw.Vesting, 'vesting', ['Vesting date', 'Shares kept (estimate)'])
+    for (const r of t.body) {
+      const when = day(t.col(r, 'Vesting date')), shares = num(t.col(r, 'Shares kept (estimate)'))
+      if (when != null && shares != null && shares > 0) vesting.push({ day: when, shares: Math.round(shares) })
+    }
+    vesting.sort((x, y) => x.day - y.day)
+  }
+
   const gifts: GiftMade[] = [], notGifts: Reference[] = []
   for (const [tab, rows] of Object.entries(raw)) {
     if (!tab.startsWith(GIFTS) || !['Date', 'Item', 'Amount'].every((n, i) => text(rows[0]?.[i]) === n)) continue
@@ -307,6 +320,7 @@ export function parseSheet(raw: RawSheet): Sheet {
     taxReturns: parseTaxReturn(raw['Tax Return']), boxes: parseBoxes(raw['Return Boxes']),
     pay: parsePay(raw.Pay), choices,
     shareCost: num(beside(raw['Share pool'], 'Cost of the pool')), shareCount: num(beside(raw['Share pool'], 'Shares in the pool')), sharePrice: num(beside(raw['Share pool'], 'Share price now')),
+    vesting,
     sheetTotal: total ? num(dash[total.r + 1]?.[total.c]) : null,
     staleAfterDays: setting('Value is out of date after (days)', 30),
     maturingWithinDays: setting('Highlight maturities within (days)', 90),

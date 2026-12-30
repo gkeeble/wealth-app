@@ -63,13 +63,14 @@ async function walk(browser, name, options) {
     await page.getByRole('heading', { name: 'What it does' }).waitFor()
     const slide = async (label, value) => { const s = page.getByLabel(label, { exact: true }); await s.fill(String(value)); await s.dispatchEvent('change') }
     await slide('Sell', 60); await slide('Spread over', 4); await slide('Share price by the last sale', -20)
-    await page.getByText('Add shares that will vest').click()
+    await page.getByText('Add other shares on their way').click()
     const soon = new Date(Date.now() + 12 * 86_400_000).toISOString().slice(0, 10)
     await page.getByLabel('Date', { exact: true }).fill(soon)
     await page.getByLabel('Shares you will keep').fill('20')
     await page.getByLabel('Shares you will keep').blur()
     await button('Add').first().click()
-    await page.getByText(/20 shares are matched/).waitFor()
+    await page.getByText(/shares are matched/).waitFor()
+    await page.getByText('2 vesting dates from your sheet, 46 shares kept').click()
     await page.locator('.year button').nth(1).click()
     await look('plan-a-sale')
     await button('Back to holdings').click()
@@ -111,7 +112,7 @@ async function twoDevices(browser) {
   const { demoSheet } = await vite.ssrLoadModule('/src/core/demo.ts')
   await vite.close()
   // Tabs are named as the app looks for them; the share pool's tab name ends in CGT.
-  const tabs = Object.entries(demoSheet()).filter(([k]) => !k.startsWith('Gifts') && /^[A-Z]/.test(k)).map(([k, rows]) => [k === 'Share pool' ? 'Company CGT' : k, rows])
+  const tabs = Object.entries(demoSheet()).filter(([k]) => !k.startsWith('Gifts') && /^[A-Z]/.test(k)).map(([k, rows]) => [({ 'Share pool': 'Company CGT', Vesting: 'Company vesting' })[k] ?? k, rows])
   const drive = { data: null, writes: 0 }
   const google = async (route) => {
     const q = route.request(), u = new globalThis.URL(q.url()), method = q.method(), headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' }

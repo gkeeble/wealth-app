@@ -1194,6 +1194,13 @@ describe('planning a sale of company shares', () => {
     expect(shareOf(pool, half, 150_000, 600_000)).toEqual({ now: 0.25, after: 0.125 })
     expect([partFor(0.1, 150_000, 600_000), partFor(0.25, 150_000, 600_000)]).toEqual([0.6, null])
   })
+  it('reads shares still to vest from the sheet, and does without the tab', () => {
+    const s = sheet()
+    expect(s.vesting.map((v) => v.shares)).toEqual([21, 25])
+    expect(s.vesting[1].day - s.vesting[0].day).toBe(90)
+    const { Vesting: _, ...rest } = demoSheet()
+    expect(parseSheet(rest as any).vesting).toEqual([])
+  })
   it('needs the count, cost and price from the sheet, and is not in the shared copy', () => {
     expect(poolOf(sheet())).toEqual({ shares: 500, cost: 81_000, price: 140 })
     expect(poolOf({ ...sheet(), sharePrice: null })).toBeNull()

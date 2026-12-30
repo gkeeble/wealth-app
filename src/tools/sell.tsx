@@ -29,9 +29,10 @@ export function Sell({ h, items, sheet, day }: { h: Valued; items: Valued[]; she
   const [draft, setDraft] = useState<Partial<SalePlan>>({}), [after, setAfter] = useState(-0.3), [picked, setPicked] = useState('')
   const { at: _, ...kept } = saved, plan: SalePlan = { ...kept, ...draft }
   const put = (change: Partial<SalePlan>, keep = true) => { if (keep) { setDraft({}); actions.setSale({ ...plan, ...change }) } else setDraft({ ...draft, ...change }) }
-  const r = planSales(pool, plan, earnings(sheet, [h.holder])[h.holder], day)
+  const r = planSales(pool, { ...plan, vests: [...sheet.vesting, ...plan.vests] }, earnings(sheet, [h.holder])[h.holder], day)
   const total = totalOf(items), limit = (choicesOf(s).risk ?? startingChoices()).limits.company, share = shareOf(pool, r, h.value, total), enough = partFor(limit, h.value, total)
   const one = r.sales.length === 1 ? r.sales[0] : r.sales.find((x, i) => String(i) === picked), cash = r.proceeds - r.tax
+  const coming = sheet.vesting.filter((v) => v.day >= day), late = sheet.vesting.length > coming.length
   const matched = r.sales.reduce((a, x) => a + x.matched, 0), moved = r.sales.filter((x) => x.moved != null), past = plan.vests.filter((v) => v.day < day)
   const swing = r.sold * r.lastPrice * after
   return (
@@ -68,16 +69,18 @@ export function Sell({ h, items, sheet, day }: { h: Valued; items: Valued[]; she
         <p>{after === 0 ? 'With no change, selling or keeping comes to the same before tax.' : <>Having sold would leave you <strong>{money(Math.abs(swing), show)} {after < 0 ? 'better' : 'worse'} off</strong> than keeping those shares.</>}</p>
         <p class="mu sm">Before tax, dividends and anything the cash earns. It is a test you set, not a forecast. Nobody can say which way the price will go.</p></section>}
       <section class="card stack"><Title help="z-dates">Vesting and dates you cannot sell</Title>
-        {plan.vests.length === 0 && <p class="mu">No future vesting is entered, so the 30-day rule is not tested.</p>}
+        {coming.length > 0 && <details><summary>{coming.length === 1 ? 'One vesting date' : `${coming.length} vesting dates`} from your sheet, {shares(coming.reduce((a, v) => a + v.shares, 0))} kept</summary>{coming.map((v) => <p class="line split"><span>{showDay(v.day)}</span><strong>{shares(v.shares)}</strong></p>)}<p class="mu sm">These are what the sheet expects you to keep after shares are sold to pay the tax.</p></details>}
+        {late && <p class="note warn">Some vesting dates on your sheet have passed. Check those shares are in the sheet’s share count, because the planner no longer adds them.</p>}
+        {plan.vests.length + coming.length === 0 && <p class="mu">No future vesting is entered, so the 30-day rule is not tested.</p>}
         <Rows list={plan.vests} say={(v) => `${showDay(v.day)}, ${shares(v.shares)}${v.day < day ? ' (passed)' : ''}`} drop={(i) => put({ vests: plan.vests.filter((_, k) => k !== i) })} />
-        {past.length > 0 && <p class="note warn">Vesting dates that have passed are not counted. Check those shares are on your sheet, then remove them here.</p>}
+        {past.length > 0 && <p class="note warn">Dates you typed that have passed are not counted. Check those shares are on your sheet, then remove them here.</p>}
         <AddVest day={day} add={(v) => put({ vests: [...plan.vests, v].sort((a, b) => a.day - b.day) })} />
         <Rows list={plan.closed} say={(c) => `No sales from ${showDay(c.from)} to ${showDay(c.to)}`} drop={(i) => put({ closed: plan.closed.filter((_, k) => k !== i) })} />
         <AddClosed day={day} add={(c) => put({ closed: [...plan.closed, c].sort((a, b) => a.from - b.from) })} />
         <div class="fields"><Amount label="Losses from earlier years" hint="(claimed, not yet used)" value={plan.losses || null} show={show} set={(n) => put({ losses: n ?? 0 })} /></div></section>
       <section class="card stack"><h2>Before you sell</h2>
         <ol><li>Check your share count. Your sheet has {shares(pool.shares)}, so add any that vested or were bought since.</li>
-          <li>Check your employer’s rules on when you may sell. The app knows only the dates you type here.</li>
+          <li>Check your employer’s rules on when you may sell. The app knows only the no-sale dates you type here.</li>
           <li>To use a loss, <Out to="capital-gains-tax/losses">claim it</Out> within four years of the end of the tax year. A loss on shares sold or given to a husband, wife or civil partner cannot be claimed.</li></ol>
         <details><summary>How this is worked out</summary><ul class="mu">
           <li>Prices are in pounds at today’s share price and exchange rate, moved evenly to the change you set. Dealing fees are not taken off.</li>
@@ -97,7 +100,7 @@ const Rows = <T,>({ list, say, drop }: { list: T[]; say: (t: T) => string; drop:
 function AddVest({ day, add }: { day: Day; add: (v: { day: Day; shares: number }) => void }) {
   const [on, setOn] = useState(''), [n, setN] = useState('')
   const d = fromIso(on), count = Math.floor(Number(n)), ready = d != null && d >= day && count > 0
-  return <details><summary>Add shares that will vest</summary><div class="fields"><label>Date<input type="date" min={iso(day)} value={on} onInput={(e) => setOn(e.currentTarget.value)} /></label>
+  return <details><summary>Add other shares on their way</summary><div class="fields"><label>Date<input type="date" min={iso(day)} value={on} onInput={(e) => setOn(e.currentTarget.value)} /></label>
     <label>Shares you will keep<Typed type="number" inputMode="numeric" min="1" step="1" value={n} done={setN} /></label>
     <button disabled={!ready} onClick={() => { add({ day: d!, shares: count }); setOn(''); setN('') }}>Add</button></div><p class="mu sm">Enter the number left after shares are sold to pay the tax.</p></details>
 }
